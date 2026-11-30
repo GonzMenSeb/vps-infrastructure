@@ -76,3 +76,13 @@ variable "ansible_host_alias" {
     error_message = "ansible_host_alias must not reuse the names of the existing production hosts (vps, jenkins)."
   }
 }
+
+variable "plan_options" {
+  description = "Add-ons ordered with the plan. The catalog marks storage and automatedBackup mandatory for vps-2027-model3; make quote previews the order."
+  type = list(object({
+    plan_code    = string
+    duration     = optional(string)
+    pricing_mode = optional(string)
+  }))
+  default = []
+}

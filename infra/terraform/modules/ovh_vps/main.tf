@@ -24,6 +24,16 @@ resource "ovh_vps" "this" {
       ]
     },
   ]
+
+  plan_option = [
+    for option in var.plan_options : {
+      duration      = coalesce(option.duration, var.duration)
+      plan_code     = option.plan_code
+      pricing_mode  = coalesce(option.pricing_mode, var.pricing_mode)
+      quantity      = 1
+      configuration = []
+    }
+  ]
 }
 
 data "ovh_vps" "this" {

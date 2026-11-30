@@ -17,6 +17,7 @@ module "server" {
   os                   = var.os
   duration             = var.duration
   pricing_mode         = var.pricing_mode
+  plan_options         = var.plan_options
   image_id             = var.image_id
   public_ssh_key       = local.public_ssh_key
   do_not_send_password = var.do_not_send_password

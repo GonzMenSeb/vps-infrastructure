@@ -14,6 +14,7 @@ The two servers that already exist in the OVH account (the main VPS and the stop
 | `scripts/ovh.sh` | Read-only signed API helper (`images`, `catalog`, `get PATH`). |
 | `scripts/check-destructive.sh` | Blocks `make up` when the plan terminates or reinstalls a server. |
 | `scripts/check-stock.sh` | Blocks `make up` when OVH reports the plan out of stock in the configured datacenter. |
+| `scripts/quote.sh` | Builds the real cart, previews it with OVH's checkout preview and prints the total without ordering. Blocks `make up` when OVH would reject the order. |
 | `scripts/backup-vps.sh`, `restore-vps.sh`, `resume-old.sh` | Cold backup of the current main VPS, restore onto the new one, rollback of the old one. |
 | `scripts/cutover.sh`, `set-vault-var.sh` | Point `vault_main_vps_ip` at the new server and run the playbook. |
 | `scripts/retire-old.sh`, `retire/` | Terminate the old server through a throwaway Terraform root. |
@@ -27,7 +28,8 @@ The two servers that already exist in the OVH account (the main VPS and the stop
 | `make plan` | Read-only preview. |
 | `make key` | Lists any right the API key lacks and the days left before it expires. |
 | `make stock` | Says whether the configured datacenter has stock for the plan, and lists the ones that do. |
-| `make up` | Checks the key and the stock, plans, runs the destructive-change guard, asks for `yes`, applies, writes `.generated/inventory.yml`. |
+| `make quote` | Previews the order OVH would receive and its total, without placing it. |
+| `make up` | Checks the key, the stock and the order preview, plans, runs the destructive-change guard, asks for `yes`, applies, writes `.generated/inventory.yml`. |
 | `make down` | Checks the key, runs `terraform destroy` (asks for `yes`), removes the generated inventory. |
 | `make status` / `make ssh` / `make ping` | Outputs, shell on the server, Ansible reachability. |
 | `make catalog` / `make images` | Plan codes with prices; OS image UUIDs offered by a running VPS. |
@@ -49,8 +51,8 @@ The rules it needs are listed in `scripts/check-key.sh`, which `make up` and `ma
 
 ## What costs money or data
 
-- `make up` places a real order. With the committed spec that is `vps-2027-model3` at 14.50 USD/month under `default` pricing. The `upfront6` and `upfront12` modes look like prepaid terms from their catalog names; that has not been verified.
-- Editing `plan_code`, `datacenter`, `os`, `duration` or `pricing_mode` changes the `plan` block, which the provider treats as replace: terminate and order a new server with a new IP.
+- `make up` places a real order. The catalog marks the local storage and automated backup add-ons mandatory for `vps-2027-model3`, so `plan_options` in `terraform.tfvars` lists them: the plan at 14.50, storage at 0 and the Standard backup at 0.80, less an "Autobackup option offer" of 0.80, which the preview on 2026-11-04 totalled at 14.50 USD with no tax. Whether that offer also applies when the service renews is unverified; without it the monthly cost is 15.30. `make quote` shows the current figure, all under `default` pricing. The `upfront6` and `upfront12` modes look like prepaid terms from their catalog names; that has not been verified.
+- Editing `plan_code`, `datacenter`, `os`, `duration`, `pricing_mode` or `plan_options` changes the order blocks, which the provider treats as replace: terminate and order a new server with a new IP.
 - Editing `image_id` or the SSH key reinstalls the server in place and wipes its disk.
 - `check-destructive.sh` stops both cases unless `ALLOW_DESTRUCTIVE=1` is set.
 - The provider saves state right after the order, before it reinstalls the OS. If that step fails (for example a wrong `image_id`), a paid server exists and is marked tainted, and the next plan wants to replace it. The guard stops that. The expected recovery, read from the provider source and not yet tried: `terraform untaint module.server.ovh_vps.this`, then `make images SERVICE=<new service name>`, put the right UUID in `image_id`, then `ALLOW_DESTRUCTIVE=1 make up`, which reinstalls in place.

@@ -1,6 +1,6 @@
 SHELL := bash
 .DEFAULT_GOAL := help
-.PHONY: help init fmt validate test key stock plan up down status inventory ping ssh images catalog backup resume-old cutover restore converge jenkins migrate retire
+.PHONY: help init fmt validate test key stock quote plan up down status inventory ping ssh images catalog backup resume-old cutover restore converge jenkins migrate retire
 
 ROOT := $(abspath ../..)
 GENERATED := .generated
@@ -36,10 +36,13 @@ key: ## Check the OVH API key rights and expiry
 stock: ## Check that the configured datacenter has stock for the plan
 	scripts/check-stock.sh
 
+quote: init ## Preview the real order and its total without placing it
+	scripts/quote.sh
+
 plan: init ## Show what would change (read-only)
 	terraform plan
 
-up: key stock init ## Order or update the server, then write the Ansible inventory
+up: key stock quote ## Order or update the server, then write the Ansible inventory
 	terraform plan -out=$(PLAN)
 	scripts/check-destructive.sh $(PLAN)
 	@read -r -p "Apply this plan? Type yes: " answer && [ "$$answer" = yes ]

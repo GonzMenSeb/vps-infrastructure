@@ -64,17 +64,37 @@ EOF
 
 cat >"$T/bin/ovh" <<'EOF'
 #!/usr/bin/env bash
-[ "$1" = get ] || exit 2
-case $2 in
-  /vps) echo '["svc-new.vps.test","svc-old.vps.test"]' ;;
-  /vps/svc-old.vps.test/ips) echo '["2001:db8::1","10.0.0.1"]' ;;
-  /vps/svc-new.vps.test/ips) echo '["10.0.0.2"]' ;;
-  /vps/svc-new.vps.test) echo '{"state":"running","zone":"z"}' ;;
-  /vps/svc-old.vps.test) echo '{"state":"stopped","zone":"z"}' ;;
-  /vps/svc-old.vps.test/serviceInfos)
+log=${FAKE_OVH_LOG:-/dev/null}
+case "$1 $2" in
+  "get /vps") echo '["svc-new.vps.test","svc-old.vps.test"]' ;;
+  "get /vps/svc-old.vps.test/ips") echo '["2001:db8::1","10.0.0.1"]' ;;
+  "get /vps/svc-new.vps.test/ips") echo '["10.0.0.2"]' ;;
+  "get /vps/svc-new.vps.test") echo '{"state":"running","zone":"z"}' ;;
+  "get /vps/svc-old.vps.test") echo '{"state":"stopped","zone":"z"}' ;;
+  "get /vps/svc-old.vps.test/serviceInfos")
     echo '{"status":"ok","expiration":"2026-12-03","renew":{"automatic":true,"deleteAtExpiration":false}}'
     ;;
-  *) exit 1 ;;
+  "get /me") echo '{"ovhSubsidiary":"WE"}' ;;
+  "post /order/cart") echo '{"cartId":"cart1"}' ;;
+  "post /order/cart/cart1/assign") ;;
+  "post /order/cart/cart1/vps") echo '{"itemId":7}' ;;
+  "post /order/cart/cart1/item/7/configuration") echo '{}' ;;
+  "post /order/cart/cart1/vps/options")
+    echo "$3" >>"$log"
+    echo '{}'
+    ;;
+  "get /order/cart/cart1/checkout")
+    if grep -q option-storage-local "$log" && grep -q option-auto-backup "$log"; then
+      echo '{"prices":{"originalWithoutTax":{"text":"$15.30 USD","value":15.3},"reduction":{"text":"$0.80 USD","value":0.8},"tax":{"text":"$0.00 USD","value":0},"withTax":{"text":"$14.50 USD","value":14.5}},"details":[{"description":"VPS-3 2027 Monthly fees","totalPrice":{"text":"$14.50 USD","value":14.5}},{"description":"Option Local Storage","totalPrice":{"text":"$0.00 USD","value":0}}]}'
+    else
+      echo "Addon of type storage is missing" >&2
+      exit 22
+    fi
+    ;;
+  *)
+    echo "fake ovh: unexpected $1 $2" >&2
+    exit 1
+    ;;
 esac
 EOF
 cat >"$T/bin/terraform" <<'EOF'
@@ -210,6 +230,22 @@ sed -i 's/BHS/SGP/' "$tfvars"
 no "stock guard fails when out of stock" env STOCK_JSON="$stock" TFVARS="$tfvars" "$scripts/check-stock.sh"
 sed -i 's/SGP/GRA/' "$tfvars"
 no "stock guard fails when the datacenter is not offered" env STOCK_JSON="$stock" TFVARS="$tfvars" "$scripts/check-stock.sh"
+
+quote_ok=$T/quote-ok.json
+quote_bare=$T/quote-bare.json
+echo '{"plan_code":"vps-2027-model3","duration":"P1M","pricing_mode":"default","datacenter":"BHS","os":"Ubuntu 26.04","plan_options":[{"plan_code":"option-storage-local-2027-model3","duration":null,"pricing_mode":null},{"plan_code":"option-auto-backup-2027-1-model3","duration":null,"pricing_mode":null}]}' >"$quote_ok"
+echo '{"plan_code":"vps-2027-model3","duration":"P1M","pricing_mode":"default","datacenter":"BHS","os":"Ubuntu 26.04","plan_options":[]}' >"$quote_bare"
+export FAKE_OVH_LOG=$T/ovh-posts.log
+: >"$FAKE_OVH_LOG"
+ok "quote previews an order that has its add-ons" env QUOTE_VARS_JSON="$quote_ok" "$scripts/quote.sh"
+ok "quote prints the total" bash -c "QUOTE_VARS_JSON='$quote_ok' '$scripts/quote.sh' | grep -q 'total \$14.50 USD'"
+ok "quote inherits duration and pricing mode for options" bash -c "grep -q '\"duration\":\"P1M\"' '$FAKE_OVH_LOG' && grep -q '\"pricingMode\":\"default\"' '$FAKE_OVH_LOG'"
+: >"$FAKE_OVH_LOG"
+no "quote fails when a mandatory add-on is missing" env QUOTE_VARS_JSON="$quote_bare" "$scripts/quote.sh"
+ovh_env="OVH_ENDPOINT=ovh-ca OVH_APPLICATION_KEY=x OVH_APPLICATION_SECRET=x OVH_CONSUMER_KEY=x"
+ok "ovh.sh refuses post outside /order/cart" bash -c "env $ovh_env '$scripts/ovh.sh' post /vps/x/terminate; [ \$? = 2 ]"
+ok "ovh.sh refuses to post a checkout" bash -c "env $ovh_env '$scripts/ovh.sh' post /order/cart/x/checkout; [ \$? = 2 ]"
+ok "quote never posts a checkout" bash -c "! grep -rq checkout '$scripts/quote.sh' || ! grep -E 'post.*checkout' '$scripts/quote.sh'"
 
 printf 'vault_a: "1"\nvault_main_vps_ip: "10.0.0.1"\nvault_b: "x"\n' >"$T/vault.yml"
 (cd "$root" && ansible-vault encrypt "$T/vault.yml" >/dev/null 2>&1)

@@ -116,3 +116,23 @@ variable "netboot_mode" {
     error_message = "netboot_mode must be local or rescue."
   }
 }
+
+variable "plan_options" {
+  description = "Add-ons ordered with the plan, such as the storage and automated backup options the catalog marks mandatory. duration and pricing_mode default to the plan's."
+  type = list(object({
+    plan_code    = string
+    duration     = optional(string)
+    pricing_mode = optional(string)
+  }))
+  default = []
+
+  validation {
+    condition     = alltrue([for option in var.plan_options : can(regex("^option-[a-z0-9.-]+$", option.plan_code))])
+    error_message = "Each plan_options plan_code must look like option-storage-local-2027-model3."
+  }
+
+  validation {
+    condition     = length(distinct([for option in var.plan_options : option.plan_code])) == length(var.plan_options)
+    error_message = "plan_options must not list the same plan_code twice."
+  }
+}

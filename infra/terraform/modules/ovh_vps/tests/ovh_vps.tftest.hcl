@@ -41,6 +41,59 @@ run "orders_the_requested_spec" {
   }
 }
 
+run "orders_the_requested_options" {
+  command = apply
+
+  variables {
+    plan_options = [
+      { plan_code = "option-storage-local-2027-model3" },
+      { plan_code = "option-auto-backup-2027-1-model3", duration = "P1M", pricing_mode = "default" },
+    ]
+  }
+
+  assert {
+    condition     = length(ovh_vps.this.plan_option) == 2 && ovh_vps.this.plan_option[0].plan_code == "option-storage-local-2027-model3"
+    error_message = "Every plan option must be passed to the order."
+  }
+
+  assert {
+    condition     = alltrue([for o in ovh_vps.this.plan_option : o.duration == "P1M" && o.pricing_mode == "default"])
+    error_message = "An option without its own duration and pricing mode must inherit the plan's."
+  }
+}
+
+run "orders_no_options_by_default" {
+  command = apply
+
+  assert {
+    condition     = length(ovh_vps.this.plan_option) == 0
+    error_message = "No add-ons are ordered unless plan_options asks for them."
+  }
+}
+
+run "rejects_a_malformed_option_code" {
+  command = plan
+
+  variables {
+    plan_options = [{ plan_code = "storage-local" }]
+  }
+
+  expect_failures = [var.plan_options]
+}
+
+run "rejects_a_duplicate_option" {
+  command = plan
+
+  variables {
+    plan_options = [
+      { plan_code = "option-storage-local-2027-model3" },
+      { plan_code = "option-storage-local-2027-model3" },
+    ]
+  }
+
+  expect_failures = [var.plan_options]
+}
+
 run "picks_the_ipv4_address" {
   command = apply
 
