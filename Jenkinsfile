@@ -9,7 +9,7 @@ pipeline {
     options {
         ansiColor('xterm')
         disableConcurrentBuilds()
-        timeout(time: 15, unit: 'MINUTES')
+        timeout(time: 25, unit: 'MINUTES')
     }
 
     stages {

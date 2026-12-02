@@ -45,11 +45,11 @@
 - name: Refuse to deploy panel without its OAuth and session secrets
   assert:
     that:
-      - vault_panel_github_client_id | length > 0
-      - vault_panel_github_client_secret | length > 0
+      - vault_github_oauth_client_id | length > 0
+      - vault_github_oauth_client_secret | length > 0
       - vault_panel_session_secret | length >= 32
       - vault_panel_jenkins_token | length > 0
-    fail_msg: "vault_panel_* must all be set (session secret 32+ chars); the panel is root-equivalent on this host"
+    fail_msg: "vault_github_oauth_client_id/_secret and vault_panel_* must all be set (session secret 32+ chars); the panel is root-equivalent on this host"
   no_log: true
 
 - name: Create panel .env file

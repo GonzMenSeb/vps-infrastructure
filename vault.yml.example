@@ -2,13 +2,21 @@
 # Copy this to vault.yml and encrypt with: ansible-vault encrypt vault.yml
 # Decrypt to edit: ansible-vault edit vault.yml
 
+# The one GitHub OAuth app behind every GitHub sign-in (github.com/settings/developers). Register
+# each of these redirect URIs on it, with web.<domain> being web_subdomain:
+#   https://panel.web.<domain>/auth/github/callback               panel
+#   https://grafana.web.<domain>/login/github                     Grafana
+#   https://dns.web.<domain>/oauth2/callback                      pdns-auth (oauth2-proxy gate)
+#   https://dns.web.<domain>/github/authorized                    PowerDNS-Admin, behind the gate
+#   https://forgejo.web.<domain>/user/oauth2/github/callback      Forgejo
+vault_github_oauth_client_id: "CHANGE_ME_GITHUB_OAUTH_CLIENT_ID"
+vault_github_oauth_client_secret: "CHANGE_ME_GITHUB_OAUTH_CLIENT_SECRET"
+
 # DNS / PowerDNS
 vault_pdns_db_root_password: "CHANGE_ME"
 vault_pdns_db_password: "CHANGE_ME"
 vault_pdns_admin_secret_key: "CHANGE_ME"
 vault_pdns_api_key: "CHANGE_ME"
-vault_pdns_admin_github_client_id: "CHANGE_ME_GITHUB_OAUTH_CLIENT_ID"
-vault_pdns_admin_github_client_secret: "CHANGE_ME_GITHUB_OAUTH_CLIENT_SECRET"
 vault_pdns_admin_cookie_secret: "CHANGE_ME_BASE64URL_32_BYTES"
 
 # Vaultwarden
@@ -19,8 +27,6 @@ vault_grafana_admin_password: "CHANGE_ME"
 
 # Observability (Phase 1)
 vault_observability_push_token: "CHANGE_ME_32_BYTE_HEX"
-vault_grafana_oauth_client_id: "CHANGE_ME_GITHUB_OAUTH_CLIENT_ID"
-vault_grafana_oauth_client_secret: "CHANGE_ME_GITHUB_OAUTH_CLIENT_SECRET"
 vault_grafana_secret_key: "CHANGE_ME_32_BYTE_HEX"
 # Alertmanager: leave empty to keep the default/null receiver only.
 # Set to a Slack incoming-webhook URL to enable Slack routing for critical alerts.
@@ -137,8 +143,7 @@ vault_forgejo_admin_password: "CHANGE_ME_MIN_12_CHARS"
 # judicabot UI password (single password, no username); min 12 chars
 vault_judicabot_password: "CHANGE_ME_MIN_12_CHARS"
 
-# Panel (admin panel at panel.web.<domain>); the Zot login reuses vault_zot_registry_password
-vault_panel_github_client_id: "CHANGE_ME_GITHUB_OAUTH_CLIENT_ID"
-vault_panel_github_client_secret: "CHANGE_ME_GITHUB_OAUTH_CLIENT_SECRET"
+# Panel (admin panel at panel.web.<domain>); GitHub sign-in uses vault_github_oauth_*, the Zot login
+# reuses vault_zot_registry_password
 vault_panel_session_secret: "CHANGE_ME_32_BYTE_HEX"
 vault_panel_jenkins_token: "CHANGE_ME_JENKINS_API_TOKEN"   # created by hand for user admin; JCasC cannot provision it

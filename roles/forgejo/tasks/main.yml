@@ -4,8 +4,11 @@
     that:
       - vault_forgejo_secret_key | length >= 32
       - vault_forgejo_admin_password | length >= 12
+      - vault_github_oauth_client_id | length > 0
+      - vault_github_oauth_client_secret | length > 0
     fail_msg: >-
-      vault_forgejo_secret_key (32+ chars) and vault_forgejo_admin_password (12+ chars) must be set.
+      vault_forgejo_secret_key (32+ chars), vault_forgejo_admin_password (12+ chars) and the shared
+      vault_github_oauth_client_id / vault_github_oauth_client_secret must be set.
       An empty SECRET_KEY makes Forgejo fall back to a public constant and encrypt 2FA secrets with it.
   no_log: true
 
@@ -110,6 +113,9 @@
     forgejo_admin_user not in
     ((forgejo_admins.stdout_lines | default([]))[1:] | map('split') | select | map(attribute='1') | list)
   no_log: true
+
+# GitHub sign-in through the shared OAuth app; a file of its own so it can be run against a lab.
+- import_tasks: github.yml
 
 - name: Wait for forgejo over HTTPS (first run waits for the Let's Encrypt certificate)
   uri:
