@@ -1,0 +1,125 @@
+---
+- name: Refuse to deploy forgejo without its secret key and admin password
+  assert:
+    that:
+      - vault_forgejo_secret_key | length >= 32
+      - vault_forgejo_admin_password | length >= 12
+    fail_msg: >-
+      vault_forgejo_secret_key (32+ chars) and vault_forgejo_admin_password (12+ chars) must be set.
+      An empty SECRET_KEY makes Forgejo fall back to a public constant and encrypt 2FA secrets with it.
+  no_log: true
+
+- name: Create forgejo directories
+  file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "0755"
+  loop:
+    - { path: "{{ forgejo_dir }}" }
+    - { path: "{{ forgejo_dir }}/data", owner: "{{ forgejo_container_uid }}", group: "{{ forgejo_container_gid }}" }
+
+- name: Look up the proxy network's subnets (the only peers Forgejo trusts for X-Forwarded-For)
+  command: docker network inspect proxy --format '{% raw %}{{range .IPAM.Config}}{{.Subnet}} {{end}}{% endraw %}'
+  register: forgejo_proxy_net
+  check_mode: false
+  changed_when: false
+
+- name: Create forgejo .env file
+  template:
+    src: env.j2
+    dest: "{{ forgejo_dir }}/.env"
+    owner: root
+    group: "{{ ssh_allowed_users }}"
+    mode: "0640"
+  vars:
+    forgejo_proxy_subnets: "{{ forgejo_proxy_net.stdout.split() | join(',') }}"
+
+# Registered before the template below writes it: under --check (Jenkins' Dry Run) nothing is
+# written, and on the run before the first deploy compose would fail on a missing project dir.
+- name: Check whether the forgejo stack was deployed before
+  stat:
+    path: "{{ forgejo_dir }}/docker-compose.yml"
+  register: forgejo_compose_file
+
+- name: Copy docker-compose file
+  template:
+    src: docker-compose.yml.j2
+    dest: "{{ forgejo_dir }}/docker-compose.yml"
+    owner: root
+    group: "{{ ssh_allowed_users }}"
+    mode: "0644"
+
+# Before `up`, so Traefik's HTTP-01 challenge can resolve the name as soon as the router appears.
+- name: Ensure DNS A record for forgejo
+  command: >
+    docker exec pdns pdnsutil replace-rrset
+    {{ web_subdomain }}
+    forgejo
+    A 3600 {{ vps_public_ip }}
+  register: forgejo_dns
+  changed_when: "'New rrset' in forgejo_dns.stdout or 'Current rrset' in forgejo_dns.stdout"
+
+# Public image from codeberg.org, so the pull is strict: there is no empty-Zot bootstrap case here.
+- name: Start forgejo
+  community.docker.docker_compose_v2:
+    project_src: "{{ forgejo_dir }}"
+    state: present
+    pull: missing
+  when: forgejo_compose_file.stat.exists or not ansible_check_mode
+
+- name: Wait for forgejo to answer inside its container
+  command: docker exec forgejo curl -fsS -o /dev/null http://localhost:{{ forgejo_app_port }}/api/healthz
+  register: forgejo_up
+  until: forgejo_up.rc == 0
+  retries: 30
+  delay: 2
+  changed_when: false
+
+# Command tasks are skipped under --check (Jenkins' Dry Run), so the register can lack stdout_lines.
+# Output is a header row, then `ID  Username  Email  IsActive`; column 2 is the username.
+- name: List forgejo administrators
+  command: docker exec forgejo forgejo admin user list --admin
+  register: forgejo_admins
+  changed_when: false
+
+# Seeded once. The password is never re-applied, so rotating vault_forgejo_admin_password later
+# changes nothing (it is in panel_secret_locked for that reason): change it in the UI instead.
+# It travels on stdin, so it stays out of Ansible's command line (which -vvv prints despite
+# no_log). The forgejo CLI has no stdin or file option, so for the second the create takes, the
+# password is in that process's argv inside the container, visible to root on the host.
+- name: Seed the forgejo administrator
+  command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - forgejo
+      - sh
+      - -c
+      - >-
+        IFS= read -r p;
+        exec forgejo admin user create --admin --username "$1" --email "$2"
+        --password "$p" --must-change-password=false
+      - sh
+      - "{{ forgejo_admin_user }}"
+      - "{{ forgejo_admin_email }}"
+    stdin: "{{ vault_forgejo_admin_password }}"
+  when: >-
+    forgejo_admin_user not in
+    ((forgejo_admins.stdout_lines | default([]))[1:] | map('split') | select | map(attribute='1') | list)
+  no_log: true
+
+- name: Wait for forgejo over HTTPS (first run waits for the Let's Encrypt certificate)
+  uri:
+    url: "https://{{ forgejo_host }}/api/healthz"
+    status_code: 200
+    validate_certs: true
+  register: forgejo_ready
+  until: forgejo_ready.status == 200
+  retries: 30
+  delay: 5
+  delegate_to: localhost
+  become: false
+  when: not ansible_check_mode

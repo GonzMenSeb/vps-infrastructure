@@ -1,0 +1,14 @@
+---
+forgejo_dir: /opt/forgejo
+forgejo_app_port: 3000
+
+# The rootless image runs as git (1000:1000) and has no other user in its passwd; its setup
+# script exits with "... is not writable" when the data mount is owned by anyone else.
+forgejo_container_uid: 1000
+forgejo_container_gid: 1000
+
+# Idle single-user SQLite instance measured ~110 MiB; git gc / pack-objects run as children in
+# the same cgroup and spike, hence ~4x headroom. Raise it before pushing large repositories.
+forgejo_mem_limit: "512m"
+
+forgejo_admin_email: "{{ acme_email }}"

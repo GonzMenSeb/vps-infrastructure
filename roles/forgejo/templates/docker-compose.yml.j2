@@ -1,0 +1,33 @@
+networks:
+  proxy:
+    external: true
+
+services:
+  forgejo:
+    image: {{ forgejo_image }}
+    container_name: forgejo
+    restart: unless-stopped
+    user: "{{ forgejo_container_uid }}:{{ forgejo_container_gid }}"
+    networks: [proxy]
+    env_file: .env
+    # The whole state (repositories, SQLite, custom/conf/app.ini) lives in this one bind mount,
+    # so make backup/restore carry it with /opt and no named volume has to pre-exist on restore.
+    volumes:
+      - {{ forgejo_dir }}/data:/var/lib/gitea
+    mem_limit: {{ forgejo_mem_limit }}
+    # The image declares no HEALTHCHECK. /api/healthz sits outside the sign-in wall.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:{{ forgejo_app_port }}/api/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.forgejo.rule=Host(`{{ forgejo_host }}`)"
+      - "traefik.http.routers.forgejo.entrypoints=websecure"
+      - "traefik.http.routers.forgejo.tls.certresolver=letsencrypt"
+      - "traefik.http.services.forgejo.loadbalancer.server.port={{ forgejo_app_port }}"
+      # No auth or compress middleware: git clients speak basic auth to Forgejo itself, and
+      # buffering would break the /user/events server-sent-event stream.
