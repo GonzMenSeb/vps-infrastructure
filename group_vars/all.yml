@@ -140,6 +140,17 @@ forgejo_image: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
 forgejo_host: "forgejo.{{ web_subdomain }}"
 # Not "admin": Forgejo reserves that username and the create fails.
 forgejo_admin_user: "{{ grafana_github_admin_login }}"
+# GitHub sign-in through the shared OAuth app (vault_github_oauth_*); here and not in the role's
+# defaults because tests/health-check.yml reads them too. The source name is part of the redirect
+# URI registered on GitHub, https://<forgejo_host>/user/oauth2/<name>/callback, and a rename adds a
+# second source while the old one stays enabled (CLAUDE.md, Forgejo).
+forgejo_github_source: github
+# The source's required claim: Forgejo refuses every other GitHub login, case-sensitively, before it
+# signs in or links anyone.
+forgejo_github_login: "{{ forgejo_admin_user }}"
+# The administrator account is bound to this GitHub user id (the one the panel pins), so a GitHub
+# sign-in lands in it directly: no Forgejo password, no linking.
+forgejo_github_user_id: "{{ panel_github_allowed_id }}"
 
 # Transaction categorizer (Colombian-Spanish cascade).
 # Self-hosted, no Claude fallback in production (per user policy).
@@ -402,7 +413,7 @@ panel_service_auth:
       note: "The same login protects the Prometheus UI. vps-deploy does not update the Jenkins host's dashboard; run jenkins-playbook.yml for that."
   dns:
     kind: env
-    vault_vars: [vault_pdns_db_root_password, vault_pdns_db_password, vault_pdns_admin_secret_key, vault_pdns_api_key]
+    vault_vars: [vault_pdns_db_root_password, vault_pdns_db_password, vault_pdns_admin_secret_key, vault_pdns_api_key, vault_github_oauth_client_id, vault_github_oauth_client_secret]
     env_keys: [DB_ROOT_PASSWORD, DB_PASSWORD, ADMIN_SECRET_KEY, PDNS_API_KEY]
     env_vars:
       DB_ROOT_PASSWORD: vault_pdns_db_root_password
@@ -417,7 +428,7 @@ panel_service_auth:
       ADMIN_TOKEN: vault_vaultwarden_admin_token
   monitoring:
     kind: vault
-    vault_vars: [vault_grafana_admin_password, vault_grafana_oauth_client_id, vault_grafana_oauth_client_secret, vault_grafana_secret_key, vault_observability_push_token]
+    vault_vars: [vault_grafana_admin_password, vault_github_oauth_client_id, vault_github_oauth_client_secret, vault_grafana_secret_key, vault_observability_push_token]
     env_keys: []
   zot:
     kind: vault
@@ -482,11 +493,11 @@ panel_service_auth:
       JUDICABOT_PASSWORD: vault_judicabot_password
   forgejo:
     kind: vault
-    vault_vars: [vault_forgejo_admin_password, vault_forgejo_secret_key]
+    vault_vars: [vault_forgejo_admin_password, vault_forgejo_secret_key, vault_github_oauth_client_id, vault_github_oauth_client_secret]
     env_keys: []
   panel:
     kind: vault
-    vault_vars: [vault_panel_github_client_id, vault_panel_github_client_secret, vault_panel_session_secret, vault_panel_jenkins_token]
+    vault_vars: [vault_github_oauth_client_id, vault_github_oauth_client_secret, vault_panel_session_secret, vault_panel_jenkins_token]
     env_keys: []
 
 # Every vault variable in panel_service_auth must be in exactly one of panel_secret_editable and
@@ -498,8 +509,6 @@ panel_secret_editable:
   - vault_brujula_password
   - vault_decabot_gemini_api_key
   - vault_decabot_password
-  - vault_grafana_oauth_client_id
-  - vault_grafana_oauth_client_secret
   - vault_huella_password
   - vault_judicabot_password
   - vault_miplata_admin_password
@@ -522,13 +531,13 @@ panel_secret_locked:
   vault_categorizer_db_password: "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database."
   vault_miplata_ro_password: "The playbook changes the Postgres role, but Metabase keeps its own copy of the password, written only during its first setup."
   vault_metabase_admin_password: "The metabase role uses it only to create the admin during first setup."
-  vault_forgejo_admin_password: "The forgejo role uses it only to create the administrator on the first run, so changing it here would not change the account's password."
+  vault_forgejo_admin_password: "The forgejo role creates the administrator with it and signs in to Forgejo's API with it on every run, and nothing changes the account's password, so a new value here fails the deploy."
   vault_forgejo_secret_key: "It is an encryption key: Forgejo derives the keys for stored 2FA secrets, webhook headers and mirror credentials from it, and cannot read them after the change."
   vault_miplata_encryption_key: "It is an encryption key: data already encrypted with the old key cannot be read after the change."
   vault_grafana_secret_key: "Grafana encrypts the secrets it stores with it and cannot read them back after the change."
   vault_grafana_admin_password: "Grafana reads admin_password only when it first creates its database."
-  vault_panel_github_client_id: "It is the panel's own sign-in, and a wrong value locks the panel out."
-  vault_panel_github_client_secret: "It is the panel's own sign-in, and a wrong value locks the panel out."
+  vault_github_oauth_client_id: "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others."
+  vault_github_oauth_client_secret: "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others."
   vault_panel_session_secret: "It is the panel's own sign-in, and changing it signs everyone out mid-flow."
   vault_panel_jenkins_token: "The panel uses it to reach Jenkins, including this edit."
 

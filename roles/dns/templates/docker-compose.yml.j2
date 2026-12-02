@@ -14,7 +14,8 @@ services:
     container_name: pdns-db
     restart: unless-stopped
     networks: [dns_internal]
-    env_file: .env
+    # No env_file: it would hand MariaDB every secret in .env, and a change to any of them (the
+    # shared GitHub OAuth secret included) would recreate the database under a running pdns.
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MYSQL_DATABASE: pdns
@@ -77,6 +78,8 @@ services:
       - "--email-domain=*"
       - --upstream=http://pdns-admin:80
       - --http-address=0.0.0.0:4180
+      # Registered on the shared GitHub OAuth app (vault_github_oauth_*), like PowerDNS-Admin's
+      # own /github/authorized.
       - --redirect-url=https://{{ pdns_admin_host }}/oauth2/callback
       - --skip-provider-button=true
       - --cookie-secure=true

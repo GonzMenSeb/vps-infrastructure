@@ -4,8 +4,6 @@
       "vault_brujula_password",
       "vault_decabot_gemini_api_key",
       "vault_decabot_password",
-      "vault_grafana_oauth_client_id",
-      "vault_grafana_oauth_client_secret",
       "vault_huella_password",
       "vault_judicabot_password",
       "vault_miplata_admin_password",
@@ -17,6 +15,8 @@
     "locked": {
       "vault_categorizer_api_token": "The Jenkins host keeps a copy as the categorizer-api-token credential, and vps-deploy does not update that host.",
       "vault_categorizer_db_password": "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.",
+      "vault_github_oauth_client_id": "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.",
+      "vault_github_oauth_client_secret": "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.",
       "vault_grafana_admin_password": "Grafana reads admin_password only when it first creates its database.",
       "vault_grafana_secret_key": "Grafana encrypts the secrets it stores with it and cannot read them back after the change.",
       "vault_metabase_admin_password": "The metabase role uses it only to create the admin during first setup.",
@@ -25,8 +25,6 @@
       "vault_miplata_encryption_key": "It is an encryption key: data already encrypted with the old key cannot be read after the change.",
       "vault_miplata_ro_password": "The playbook changes the Postgres role, but Metabase keeps its own copy of the password, written only during its first setup.",
       "vault_observability_push_token": "The agent on the Jenkins host sends with it and vps-deploy does not update that host, so metrics and logs would stop arriving.",
-      "vault_panel_github_client_id": "It is the panel's own sign-in, and a wrong value locks the panel out.",
-      "vault_panel_github_client_secret": "It is the panel's own sign-in, and a wrong value locks the panel out.",
       "vault_panel_jenkins_token": "The panel uses it to reach Jenkins, including this edit.",
       "vault_panel_session_secret": "It is the panel's own sign-in, and changing it signs everyone out mid-flow.",
       "vault_pdns_admin_secret_key": "PowerDNS-Admin signs its sessions and may store data encrypted with it; changing it can lock the DNS admin UI out of its own data; check that before unlocking.",
@@ -106,7 +104,9 @@
           "vault_pdns_db_root_password",
           "vault_pdns_db_password",
           "vault_pdns_admin_secret_key",
-          "vault_pdns_api_key"
+          "vault_pdns_api_key",
+          "vault_github_oauth_client_id",
+          "vault_github_oauth_client_secret"
         ]
       },
       "containers": [
@@ -177,8 +177,8 @@
         "kind": "vault",
         "vault_vars": [
           "vault_grafana_admin_password",
-          "vault_grafana_oauth_client_id",
-          "vault_grafana_oauth_client_secret",
+          "vault_github_oauth_client_id",
+          "vault_github_oauth_client_secret",
           "vault_grafana_secret_key",
           "vault_observability_push_token"
         ]
@@ -573,8 +573,8 @@
         "env_keys": [],
         "kind": "vault",
         "vault_vars": [
-          "vault_panel_github_client_id",
-          "vault_panel_github_client_secret",
+          "vault_github_oauth_client_id",
+          "vault_github_oauth_client_secret",
           "vault_panel_session_secret",
           "vault_panel_jenkins_token"
         ]

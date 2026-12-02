@@ -18,10 +18,12 @@ disable_login_form = false
 oauth_auto_login = false
 
 [auth.github]
+# The shared GitHub OAuth app (vault_github_oauth_*); https://{{ grafana_host }}/login/github is
+# registered on it as a redirect URI.
 enabled = true
 allow_sign_up = true
-client_id = {{ vault_grafana_oauth_client_id }}
-client_secret = {{ vault_grafana_oauth_client_secret }}
+client_id = {{ vault_github_oauth_client_id }}
+client_secret = {{ vault_github_oauth_client_secret }}
 scopes = user:email,read:org
 auth_url = https://github.com/login/oauth/authorize
 token_url = https://github.com/login/oauth/access_token

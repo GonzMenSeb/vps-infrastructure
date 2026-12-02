@@ -63,6 +63,14 @@ loki.source.docker "containers" {
 loki.process "containers" {
   forward_to = [loki.write.local.receiver]
 
+  // Forgejo's router log and oauth2-proxy's request log print OAuth callback URLs whole. A code
+  // that failed its state check there is still unredeemed, and Forgejo sends GitHub no PKCE, so a
+  // code read from Loki could be replayed into a fresh login. Only the value is replaced.
+  stage.replace {
+    expression = "[?&](?:code|state)=([^&\\s\"']+)"
+    replace    = "REDACTED"
+  }
+
   stage.match {
     selector = "{compose_service=~\"miplata-api|categorizer-api|llama-server\"}"
 

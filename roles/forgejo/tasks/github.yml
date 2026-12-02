@@ -1,0 +1,188 @@
+---
+# Output is a header row, then `ID  Name  Type  Enabled`; column 2 is the source name. Skipped
+# under --check like every command task, hence the defaults below.
+- name: List forgejo login sources
+  command: docker exec forgejo forgejo admin auth list
+  register: forgejo_auth_sources
+  changed_when: false
+
+# A login source lives in the database, not app.ini, and update-oauth cannot be compared with what
+# is stored without printing the secret, so the role keeps a hash of what it last applied.
+- name: Read the GitHub login source settings last applied
+  slurp:
+    src: "{{ forgejo_dir }}/github-source.sha256"
+  register: forgejo_github_applied
+  failed_when: false
+
+- name: Work out whether the GitHub login source needs adding or updating
+  set_fact:
+    forgejo_github_source_id: >-
+      {{ ((forgejo_auth_sources.stdout_lines | default([]))[1:] | map('split')
+          | selectattr('1', 'equalto', forgejo_github_source) | map(attribute='0') | first) | default('') }}
+    forgejo_github_fingerprint: >-
+      {{ [vault_github_oauth_client_id, vault_github_oauth_client_secret, forgejo_github_login]
+         | join('\n') | hash('sha256') }}
+    forgejo_github_applied_fingerprint: "{{ (forgejo_github_applied.content | default('')) | b64decode | trim }}"
+
+# The secret travels on stdin like the admin password, so it stays out of Ansible's command line;
+# the CLI has no other way to take it, so it is in the in-container process's argv for a moment.
+# The required claim refuses every GitHub login but forgejo_github_login before any sign-in or link.
+- name: Add the GitHub login source
+  command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - forgejo
+      - sh
+      - -c
+      - >-
+        IFS= read -r s;
+        exec forgejo admin auth add-oauth --name "$1" --provider github --key "$2" --secret "$s"
+        --required-claim-name login --required-claim-value "$3"
+      - sh
+      - "{{ forgejo_github_source }}"
+      - "{{ vault_github_oauth_client_id }}"
+      - "{{ forgejo_github_login }}"
+    stdin: "{{ vault_github_oauth_client_secret }}"
+  register: forgejo_github_added
+  when: forgejo_github_source_id == ''
+  no_log: true
+
+# update-oauth changes only the flags given and keeps the rest of the source as it is.
+- name: Update the GitHub login source to the current app credentials
+  command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - forgejo
+      - sh
+      - -c
+      - >-
+        IFS= read -r s;
+        exec forgejo admin auth update-oauth --id "$1" --key "$2" --secret "$s"
+        --required-claim-name login --required-claim-value "$3"
+      - sh
+      - "{{ forgejo_github_source_id }}"
+      - "{{ vault_github_oauth_client_id }}"
+      - "{{ forgejo_github_login }}"
+    stdin: "{{ vault_github_oauth_client_secret }}"
+  register: forgejo_github_updated
+  when:
+    - forgejo_github_source_id != ''
+    - forgejo_github_applied_fingerprint != forgejo_github_fingerprint
+  no_log: true
+
+# The server builds its GitHub provider when it starts and keeps it: update-oauth rewrites only the
+# database row, so the old credentials stay in use until a restart. An add would go live without
+# one only while no provider of that name is loaded; after a source was deleted outside the server
+# the deleted one would still answer (seen in the lab), so an add restarts too.
+- name: Restart forgejo so it signs in with the GitHub source as stored
+  community.docker.docker_compose_v2:
+    project_src: "{{ forgejo_dir }}"
+    state: restarted
+  when: forgejo_github_added is changed or forgejo_github_updated is changed
+
+- name: Wait for forgejo to answer again after the restart
+  command: docker exec forgejo curl -fsS -o /dev/null http://localhost:{{ forgejo_app_port }}/api/healthz
+  register: forgejo_up_again
+  until: forgejo_up_again.rc == 0
+  retries: 30
+  delay: 2
+  changed_when: false
+  when: forgejo_github_added is changed or forgejo_github_updated is changed
+
+- name: Record the GitHub login source settings as applied
+  copy:
+    content: "{{ forgejo_github_fingerprint }}\n"
+    dest: "{{ forgejo_dir }}/github-source.sha256"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: List forgejo login sources again after adding the GitHub one
+  command: docker exec forgejo forgejo admin auth list
+  register: forgejo_auth_sources_added
+  changed_when: false
+  when: forgejo_github_added is changed
+
+- name: Note the id of the GitHub login source
+  set_fact:
+    forgejo_github_source_id: >-
+      {{ (((forgejo_auth_sources_added if forgejo_github_added is changed else forgejo_auth_sources).stdout_lines
+          | default([]))[1:] | map('split')
+          | selectattr('1', 'equalto', forgejo_github_source) | map(attribute='0') | first) | default('') }}
+
+# Binding the account to the GitHub user id through the login source is what an account that
+# signed up with GitHub has: Forgejo matches source + login name before it looks for any link, so a
+# GitHub sign-in lands in the account with no password and no link step. Only the API sets that.
+# The role reaches it with basic auth and the vault password (an OAuth2-sourced account keeps its
+# password; only the web form is off), sent as a base64 header in curl config on stdin, so it stays
+# out of every argv and no quote or backslash in it can be misread. Basic auth with a password
+# fails once the account has Forgejo 2FA, so never enroll it (GitHub's 2FA guards the sign-in).
+- name: Read how the forgejo administrator signs in
+  command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - forgejo
+      - curl
+      - -sS
+      - -K
+      - "-"
+      - -w
+      - "\n%{http_code}"
+      - "http://localhost:{{ forgejo_app_port }}/api/v1/users/{{ forgejo_admin_user }}"
+    stdin: >-
+      header = "Authorization: Basic {{ (forgejo_admin_user ~ ':' ~ vault_forgejo_admin_password) | b64encode }}"
+  register: forgejo_admin_info
+  changed_when: false
+  no_log: true
+
+- name: Check that the forgejo API let the role in
+  assert:
+    that: (forgejo_admin_info.stdout_lines | last) == '200'
+    fail_msg: >-
+      Forgejo's API answered HTTP {{ forgejo_admin_info.stdout_lines | default(['none']) | last }} for
+      {{ forgejo_admin_user }} with vault_forgejo_admin_password. The role signs in to the API with it,
+      so it must not be changed in Forgejo, and the account must not have Forgejo 2FA.
+  when: not ansible_check_mode
+
+- name: Bind the forgejo administrator to the GitHub account
+  command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - forgejo
+      - curl
+      - -fsS
+      - -K
+      - "-"
+      - -X
+      - PATCH
+      - -H
+      - "Content-Type: application/json"
+      - --data
+      - "{{ {'source_id': forgejo_github_source_id | int, 'login_name': forgejo_github_user_id | string} | to_json }}"
+      - "http://localhost:{{ forgejo_app_port }}/api/v1/admin/users/{{ forgejo_admin_user }}"
+    stdin: >-
+      header = "Authorization: Basic {{ (forgejo_admin_user ~ ':' ~ vault_forgejo_admin_password) | b64encode }}"
+  register: forgejo_admin_bound
+  when:
+    - not ansible_check_mode
+    - forgejo_github_source_id != ''
+    - >-
+      ((forgejo_admin_info.stdout_lines[:-1] | join('\n') | from_json).source_id | string) != (forgejo_github_source_id | string)
+      or ((forgejo_admin_info.stdout_lines[:-1] | join('\n') | from_json).login_name | string) != (forgejo_github_user_id | string)
+  no_log: true
+
+- name: Check the forgejo administrator is now bound to the GitHub account
+  assert:
+    that:
+      - ((forgejo_admin_bound.stdout | from_json).source_id | string) == (forgejo_github_source_id | string)
+      - ((forgejo_admin_bound.stdout | from_json).login_name | string) == (forgejo_github_user_id | string)
+    fail_msg: "Forgejo did not bind {{ forgejo_admin_user }} to the GitHub login source"
+  when: forgejo_admin_bound is changed

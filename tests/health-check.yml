@@ -100,6 +100,39 @@
         that: forgejo_admin_user in (forgejo_admins.stdout_lines[1:] | map('split') | select | map(attribute='1') | list)
         fail_msg: "Forgejo has no administrator named {{ forgejo_admin_user }}"
 
+    - name: List Forgejo login sources
+      command: docker exec forgejo forgejo admin auth list
+      register: forgejo_auth_sources
+      changed_when: false
+
+    # Columns are ID, Name, Type, Enabled.
+    - name: Verify Forgejo has its GitHub login source, enabled
+      assert:
+        that: >-
+          (forgejo_auth_sources.stdout_lines[1:] | map('split') | selectattr('1', 'equalto', forgejo_github_source)
+           | selectattr('2', 'equalto', 'OAuth2') | selectattr('3', 'equalto', 'true') | list | length) == 1
+        fail_msg: "Forgejo has no enabled OAuth2 login source named {{ forgejo_github_source }}"
+
+    # The vault password goes to curl as a header in config on stdin, never on a command line.
+    - name: Read how the Forgejo administrator signs in
+      command:
+        argv: [docker, exec, -i, forgejo, curl, -fsS, -K, "-", "http://localhost:3000/api/v1/users/{{ forgejo_admin_user }}"]
+        stdin: >-
+          header = "Authorization: Basic {{ (forgejo_admin_user ~ ':' ~ vault_forgejo_admin_password) | b64encode }}"
+      register: forgejo_admin_info
+      changed_when: false
+      no_log: true
+
+    - name: Verify the Forgejo administrator signs in with the GitHub account, not a password
+      assert:
+        that:
+          - (forgejo_admin_info.stdout | from_json).login_name | string == forgejo_github_user_id | string
+          - >-
+            (forgejo_admin_info.stdout | from_json).source_id | string in
+            (forgejo_auth_sources.stdout_lines[1:] | map('split') | selectattr('1', 'equalto', forgejo_github_source)
+             | map(attribute='0') | list)
+        fail_msg: "Forgejo's {{ forgejo_admin_user }} is not bound to the GitHub login source and user id"
+
     - name: Verify Zot registry is running
       assert:
         that: "'zot' in running_containers.stdout_lines"
@@ -655,6 +688,45 @@
       delegate_to: localhost
       become: false
       when: panel_image_check.stdout | length > 0
+
+    # Every GitHub sign-in goes through the one shared OAuth app, and each callback must be one of
+    # the redirect URIs registered on it (vault.yml.example lists them). This proves the deployed
+    # client id and callback, not the secret: only a real sign-in uses that.
+    - name: Verify every GitHub sign-in starts at the shared OAuth app with its registered callback
+      uri:
+        url: "{{ item.start }}"
+        follow_redirects: none
+        status_code: [302, 303, 307]
+        validate_certs: true
+        timeout: 10
+      register: github_signin
+      failed_when: >-
+        github_signin.status not in [302, 303, 307]
+        or not (github_signin.location | default('')).startswith('https://github.com/login/oauth/authorize?')
+        or ('client_id=' ~ vault_github_oauth_client_id) not in (github_signin.location | urldecode)
+        or ('redirect_uri=' ~ item.callback) not in (github_signin.location | urldecode)
+      loop:
+        - name: panel
+          start: "https://{{ panel_host }}/auth/github"
+          callback: "https://{{ panel_host }}/auth/github/callback"
+          enabled: "{{ panel_image_check.stdout | length > 0 }}"
+        - name: grafana
+          start: "https://{{ grafana_host }}/login/github"
+          callback: "https://{{ grafana_host }}/login/github"
+          enabled: true
+        - name: pdns-auth
+          start: "https://{{ pdns_admin_host }}/"
+          callback: "https://{{ pdns_admin_host }}/oauth2/callback"
+          enabled: true
+        - name: forgejo
+          start: "https://{{ forgejo_host }}/user/oauth2/{{ forgejo_github_source }}"
+          callback: "https://{{ forgejo_host }}/user/oauth2/{{ forgejo_github_source }}/callback"
+          enabled: true
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.enabled | bool
+      delegate_to: localhost
+      become: false
 
     # ── DNS ──
     - name: Verify DNS responds on port 53

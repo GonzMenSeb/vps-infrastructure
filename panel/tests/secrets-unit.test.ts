@@ -22,8 +22,6 @@ describe("allowlist and credentials", () => {
       "vault_brujula_password",
       "vault_decabot_gemini_api_key",
       "vault_decabot_password",
-      "vault_grafana_oauth_client_id",
-      "vault_grafana_oauth_client_secret",
       "vault_huella_password",
       "vault_judicabot_password",
       "vault_miplata_admin_password",
