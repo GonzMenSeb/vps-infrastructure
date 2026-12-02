@@ -24,6 +24,7 @@ encrypted `vault.yml`. Nothing sensitive lives in plaintext in this repo.
 | `miplata` | App stack (Postgres + Redis + API + Web) |
 | `metabase` | BI dashboard on a read-only replica (switched off, `metabase_enabled`) |
 | `decabot` | DecaBot expedition concierge (Reflex, single-port, in-app password gate) |
+| `forgejo` | Lightweight Git forge (SQLite, HTTPS-only git, sign-up closed, admin seeded from the vault) |
 | `monitoring` | Prometheus, Loki, Grafana, Alloy, cAdvisor, blackbox-exporter |
 
 **Jenkins VPS**

@@ -84,6 +84,22 @@
       changed_when: false
       failed_when: "'HTTP/1.1 404' not in pdns_admin_register.stderr and 'HTTP/1.1 500' not in pdns_admin_register.stderr"
 
+    # Public image, always expected: no `docker images -q` guard, same as Vaultwarden.
+    - name: Verify Forgejo is running
+      assert:
+        that: "'forgejo' in running_containers.stdout_lines"
+        fail_msg: "Forgejo container is not running"
+
+    - name: List Forgejo administrators
+      command: docker exec forgejo forgejo admin user list --admin
+      register: forgejo_admins
+      changed_when: false
+
+    - name: Verify the Forgejo administrator was seeded
+      assert:
+        that: forgejo_admin_user in (forgejo_admins.stdout_lines[1:] | map('split') | select | map(attribute='1') | list)
+        fail_msg: "Forgejo has no administrator named {{ forgejo_admin_user }}"
+
     - name: Verify Zot registry is running
       assert:
         that: "'zot' in running_containers.stdout_lines"
@@ -254,6 +270,32 @@
         status_code: 200
         validate_certs: true
         timeout: 10
+      delegate_to: localhost
+      become: false
+
+    - name: Verify Forgejo serves its health endpoint over TLS
+      uri:
+        url: "https://{{ forgejo_host }}/api/healthz"
+        status_code: 200
+        validate_certs: true
+        timeout: 10
+      register: forgejo_tls
+      until: forgejo_tls.status == 200
+      retries: 6
+      delay: 5
+      delegate_to: localhost
+      become: false
+
+    # REQUIRE_SIGNIN_VIEW: an anonymous visitor must be sent to the login, not shown any repository.
+    - name: Verify Forgejo hides its repositories from anonymous visitors
+      uri:
+        url: "https://{{ forgejo_host }}/explore/repos"
+        follow_redirects: none
+        status_code: [303]
+        validate_certs: true
+        timeout: 10
+      register: forgejo_explore
+      failed_when: forgejo_explore.status != 303 or '/user/login' not in (forgejo_explore.location | default(''))
       delegate_to: localhost
       become: false
 

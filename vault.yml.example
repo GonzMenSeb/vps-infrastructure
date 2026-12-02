@@ -126,6 +126,14 @@ vault_ssh_authorized_keys:
 # Cloudflare API token with Zone > DNS > Edit on the project domain (delegation + glue records)
 vault_cloudflare_api_token: "CHANGE_ME"
 
+# Forgejo (forgejo.web.<domain>)
+# The secret key must exist before the FIRST start and never change afterwards: Forgejo derives
+# the keys for stored 2FA secrets, webhook headers and mirror credentials from it. Generate with
+#     python3 -c "import secrets; print(secrets.token_hex(32))"
+vault_forgejo_secret_key: "CHANGE_ME_64_HEX_CHARS"
+# Applied once, when the role first creates the administrator; change it in the UI afterwards.
+vault_forgejo_admin_password: "CHANGE_ME_MIN_12_CHARS"
+
 # judicabot UI password (single password, no username); min 12 chars
 vault_judicabot_password: "CHANGE_ME_MIN_12_CHARS"
 

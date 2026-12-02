@@ -133,6 +133,14 @@ brujula_image: "{{ zot_host }}/coros/brujula:latest"
 huella_host: "huella.{{ web_subdomain }}"
 huella_image: "{{ zot_host }}/coros/huella:latest"
 
+# Forgejo: lightweight Git forge (SQLite, HTTPS-only git). Public image, so no Zot and no Jenkins
+# job. 15.x is the LTS line (supported to 2027-07-15); a major bump needs Forgejo's manual upgrade
+# check, so move between majors deliberately rather than by editing the tag.
+forgejo_image: "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+forgejo_host: "forgejo.{{ web_subdomain }}"
+# Not "admin": Forgejo reserves that username and the create fails.
+forgejo_admin_user: "{{ grafana_github_admin_login }}"
+
 # Transaction categorizer (Colombian-Spanish cascade).
 # Self-hosted, no Claude fallback in production (per user policy).
 # Image is built by Jenkins job `categorizer-deploy` and pushed to Zot.
@@ -334,6 +342,20 @@ panel_services:
     db: []
     core: false
     auth: "{{ panel_service_auth['judicabot'] }}"
+  - id: forgejo
+    name: Forgejo
+    role: forgejo
+    tags: [forgejo]
+    playbook: playbook.yml
+    host: vps
+    dir: /opt/forgejo
+    containers: [forgejo]
+    images: ["{{ forgejo_image }}"]
+    hostname: "{{ forgejo_host }}"
+    jenkins_job: vps-deploy
+    db: []
+    core: false
+    auth: "{{ panel_service_auth['forgejo'] }}"
   - id: panel
     name: Panel
     role: panel
@@ -458,6 +480,10 @@ panel_service_auth:
     env_keys: [JUDICABOT_PASSWORD]
     env_vars:
       JUDICABOT_PASSWORD: vault_judicabot_password
+  forgejo:
+    kind: vault
+    vault_vars: [vault_forgejo_admin_password, vault_forgejo_secret_key]
+    env_keys: []
   panel:
     kind: vault
     vault_vars: [vault_panel_github_client_id, vault_panel_github_client_secret, vault_panel_session_secret, vault_panel_jenkins_token]
@@ -496,6 +522,8 @@ panel_secret_locked:
   vault_categorizer_db_password: "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database."
   vault_miplata_ro_password: "The playbook changes the Postgres role, but Metabase keeps its own copy of the password, written only during its first setup."
   vault_metabase_admin_password: "The metabase role uses it only to create the admin during first setup."
+  vault_forgejo_admin_password: "The forgejo role uses it only to create the administrator on the first run, so changing it here would not change the account's password."
+  vault_forgejo_secret_key: "It is an encryption key: Forgejo derives the keys for stored 2FA secrets, webhook headers and mirror credentials from it, and cannot read them after the change."
   vault_miplata_encryption_key: "It is an encryption key: data already encrypted with the old key cannot be read after the change."
   vault_grafana_secret_key: "Grafana encrypts the secrets it stores with it and cannot read them back after the change."
   vault_grafana_admin_password: "Grafana reads admin_password only when it first creates its database."

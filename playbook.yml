@@ -25,6 +25,7 @@
     - { role: brujula, tags: [brujula] }
     - { role: huella, tags: [huella] }
     - { role: judicabot, tags: [judicabot] }
+    - { role: forgejo, tags: [forgejo] }
     - { role: panel, tags: [panel] }
 
   post_tasks:
