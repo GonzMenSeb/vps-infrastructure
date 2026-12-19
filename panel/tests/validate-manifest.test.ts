@@ -17,7 +17,7 @@ describe("validate-manifest", () => {
     expect(r.err).toBe("");
   });
 
-  test("reads the manifest from stdin, which is how the panel role feeds it without writing a file", () => {
+  test("also reads the manifest from stdin", () => {
     const r = run(["/dev/stdin"], good);
     expect(r.code).toBe(0);
   });

@@ -8,11 +8,14 @@
 #   bash tests/panel-manifest-guard-lab.sh
 #
 # It builds the real panel image from panel/ and runs the role's real tasks (roles/panel/tasks/
-# manifest.yml and its templates) over the real group_vars. What it proves:
+# manifest.yml and its templates) over the real group_vars. It runs under whatever ansible-playbook
+# is first on PATH, so the same lab proves the role on each ansible-core the Jenkins image could
+# have (the image installs an unpinned `ansible`). What it proves:
 #   1. first bootstrap (no image anywhere): the play succeeds, installs the manifest unchecked
 #      and starts nothing;
 #   2. the normal first deploy pulls, checks, installs and starts, and a converged re-run changes
-#      nothing and never restarts the panel;
+#      nothing and never restarts the panel; a manifest installed by the pre-change template task
+#      is byte-identical to what the role installs (changed=0, no restart on the first deploy);
 #   3. a good change is checked, installed and picked up by a restart;
 #   4. the 2026-12-19 incident (a bare `label: Off`, which YAML 1.1 renders as false) fails the
 #      play with the panel's own parser error BEFORE the file is installed or the panel touched,
@@ -120,8 +123,10 @@ EOF
   play_head
   cat <<'EOF'
     - name: pre-change task 1, render the manifest
+      tags: [render]
       template: { src: "{{ role_templates }}/services.json.j2", dest: "{{ panel_dir }}/services.json", owner: root, group: "{{ ssh_allowed_users }}", mode: "0644" }
     - name: pre-change task 2, restart the panel
+      tags: [restart]
       command: docker restart panel
 EOF
 } >"$W/control.yml"
@@ -164,7 +169,11 @@ play() {
   local gv=$1; shift
   ansible-playbook -i localhost, "${BECOME[@]}" "$W/lab.yml" -e "@$W/lab-vars.yml" -e "lab_group_vars=$gv" "$@" 2>&1
 }
-control() { ansible-playbook -i localhost, "${BECOME[@]}" "$W/control.yml" -e "@$W/lab-vars.yml" -e "lab_group_vars=$1" 2>&1; }
+control() {
+  local gv=$1; shift
+  ansible-playbook -i localhost, "${BECOME[@]}" "$W/control.yml" -e "@$W/lab-vars.yml" -e "lab_group_vars=$gv" "$@" 2>&1
+}
+scratch_left() { find /tmp -maxdepth 1 -name '*.panel-manifest' 2>/dev/null | wc -l; }
 recap_changed() { sed -n 's/.*changed=\([0-9]*\).*/\1/p' <<<"$1" | tail -1; }
 cid() { docker inspect -f '{{.Id}}' panel; }
 started() { docker inspect -f '{{.State.StartedAt}}' panel; }
@@ -203,11 +212,22 @@ ID1=$(cid); S1=$(started); SUM1=$(manifest_sum)
 out=$(play "$GV") || die "converged re-run failed: $out"
 check "a converged re-run changes nothing" test "$(recap_changed "$out")" = 0
 check "and does not restart or recreate the panel" test "$(cid)" = "$ID1" -a "$(started)" = "$S1"
+check "no scratch directory is left behind" test "$(scratch_left)" = 0
+
+say "2b. a manifest installed by the pre-change task is adopted without a restart (the first deploy after this change)"
+as_root rm -f "$J/services.json"
+out=$(control "$GV" --tags render) || die "the pre-change render failed: $out"
+check "the plain template module installed it" test -s "$J/services.json"
+LEGACY=$(manifest_sum)
+out=$(play "$GV") || die "adoption run failed: $out"
+check "the guarded role reports changed=0" test "$(recap_changed "$out")" = 0
+check "the file is byte-identical to the plain template render" test "$(manifest_sum)" = "$LEGACY" -a "$LEGACY" = "$SUM1"
+check "and the panel was not restarted" test "$(cid)" = "$ID1" -a "$(started)" = "$S1"
 
 say "3. a good change is checked, installed, and picked up by a restart"
 out=$(play "$W/gv-renamed.yml" --check) || die "dry run of a good change failed: $out"
-check "the dry run ran the check against the host's image (not skipped)" test "$(task_line 'Check the services manifest' "$out" | cut -d: -f1)" = ok
-check "the dry run installed nothing and restarted nothing" test "$(manifest_sum)" = "$SUM1" -a "$(started)" = "$S1"
+check "the dry run ran the check against the host's image (not skipped)" test "$(task_line "Run the panel image's own manifest parser" "$out" | cut -d: -f1)" = ok
+check "the dry run installed nothing and restarted nothing" test "$(manifest_sum)" = "$SUM1" -a "$(started)" = "$S1" -a "$(scratch_left)" = 0
 out=$(play "$W/gv-renamed.yml") || die "good change failed: $out"
 check "the manifest changed on disk" test "$(manifest_sum)" != "$SUM1"
 check "the panel restarted (same container)" test "$(cid)" = "$ID1" -a "$(started)" != "$S1"
@@ -227,6 +247,7 @@ check "with the path and the reason" grep -q 'services.12.auth.fields.6.choices.
 check "without echoing the manifest" test -z "$(grep -e 'Jev sends nothing' -e '"services"' <<<"$out" || true)"
 sleep 8
 check "the installed manifest is untouched" test "$(manifest_sum)" = "$SUM2"
+check "the scratch directory was removed even though the play failed" test "$(scratch_left)" = 0
 check "the panel was not restarted or recreated" test "$(cid)" = "$ID2" -a "$(started)" = "$S2"
 check "no crash loop: running with 0 restarts" test "$(status):$(restarts)" = running:0
 check "healthy" healthy
