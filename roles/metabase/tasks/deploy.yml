@@ -22,13 +22,10 @@
     mode: "0644"
 
 - name: Ensure DNS A record for metabase
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    metabase
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", metabase, "3600", "{{ vps_public_ip }}"]
   register: metabase_dns
-  changed_when: "'New rrset' in metabase_dns.stdout or 'Current rrset' in metabase_dns.stdout"
+  changed_when: metabase_dns.stdout | trim == 'changed'
 
 - name: Check if Metabase compose file exists (first deploy guard)
   stat:

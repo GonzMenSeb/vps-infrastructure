@@ -39,13 +39,10 @@
     reauthorize: true
 
 - name: Ensure DNS A record for decabot
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    decabot
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", decabot, "3600", "{{ vps_public_ip }}"]
   register: decabot_dns
-  changed_when: "'New rrset' in decabot_dns.stdout or 'Current rrset' in decabot_dns.stdout"
+  changed_when: decabot_dns.stdout | trim == 'changed'
 
 # Bootstrap-tolerant pull: on a fresh VPS the image is not in Zot yet. Same pattern as
 # miplata and categorizer — do not make this strict.

@@ -51,13 +51,10 @@
   become_user: "{{ ssh_allowed_users }}"
 
 - name: Ensure DNS A record for huella
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    huella
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", huella, "3600", "{{ vps_public_ip }}"]
   register: huella_dns
-  changed_when: "'New rrset' in huella_dns.stdout or 'Current rrset' in huella_dns.stdout"
+  changed_when: huella_dns.stdout | trim == 'changed'
 
 # Bootstrap-tolerant pull: on a fresh VPS the image is not in Zot yet. Same pattern as
 # miplata, categorizer and decabot — do not make this strict.

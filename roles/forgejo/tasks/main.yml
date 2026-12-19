@@ -56,13 +56,10 @@
 
 # Before `up`, so Traefik's HTTP-01 challenge can resolve the name as soon as the router appears.
 - name: Ensure DNS A record for forgejo
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    forgejo
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", forgejo, "3600", "{{ vps_public_ip }}"]
   register: forgejo_dns
-  changed_when: "'New rrset' in forgejo_dns.stdout or 'Current rrset' in forgejo_dns.stdout"
+  changed_when: forgejo_dns.stdout | trim == 'changed'
 
 # Public image from codeberg.org, so the pull is strict: there is no empty-Zot bootstrap case here.
 - name: Start forgejo

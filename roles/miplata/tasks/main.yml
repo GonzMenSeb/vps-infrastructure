@@ -46,13 +46,10 @@
   become_user: "{{ ssh_allowed_users }}"
 
 - name: Ensure DNS A record for miplata
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    miplata
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", miplata, "3600", "{{ vps_public_ip }}"]
   register: miplata_dns
-  changed_when: "'New rrset' in miplata_dns.stdout or 'Current rrset' in miplata_dns.stdout"
+  changed_when: miplata_dns.stdout | trim == 'changed'
 
 # On first bootstrap the Zot registry has no miplata images yet — Jenkins hasn't
 # built them. We pull separately (tolerant of failure) and only call `up` when

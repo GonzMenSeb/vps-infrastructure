@@ -32,13 +32,10 @@
     pull: missing
 
 - name: Ensure DNS A record for Zot registry
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    zot
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", zot, "3600", "{{ vps_public_ip }}"]
   register: zot_dns
-  changed_when: "'New rrset' in zot_dns.stdout or 'Current rrset' in zot_dns.stdout"
+  changed_when: zot_dns.stdout | trim == 'changed'
 
 - name: Wait for Zot HTTP to be ready
   uri:
