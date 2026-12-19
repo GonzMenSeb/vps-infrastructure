@@ -485,12 +485,29 @@ panel_service_auth:
       GEMINI_API_KEY: vault_decabot_gemini_api_key
       STRAVA_CLIENT_ID: vault_strava_client_id
       STRAVA_CLIENT_SECRET: vault_strava_client_secret
+  # The three API keys are vault_vars with no env_keys entry: roles/judicabot renders them as files
+  # in a mounted directory (no Reveal in the panel, rotated without a container restart). The five
+  # settings are env keys. TUTELA2_PROVEEDORES_PROPIOS is a role default, deliberately not listed here.
   judicabot:
     kind: env
-    vault_vars: [vault_judicabot_password]
-    env_keys: [JUDICABOT_PASSWORD]
+    vault_vars:
+      - vault_judicabot_password
+      - vault_judicabot_anthropic_api_key
+      - vault_judicabot_gemini_api_key
+      - vault_judicabot_jev_api_key
+      - vault_judicabot_llm_provider
+      - vault_judicabot_llm_model
+      - vault_judicabot_gemini_model
+      - vault_judicabot_jev_mode
+      - vault_judicabot_jev_model
+    env_keys: [JUDICABOT_PASSWORD, TUTELA2_PROVEEDOR_LLM, TUTELA2_MODELO, TUTELA2_GEMINI_MODELO, TUTELA2_JEV_MODO, TUTELA2_JEV_MODELO]
     env_vars:
       JUDICABOT_PASSWORD: vault_judicabot_password
+      TUTELA2_PROVEEDOR_LLM: vault_judicabot_llm_provider
+      TUTELA2_MODELO: vault_judicabot_llm_model
+      TUTELA2_GEMINI_MODELO: vault_judicabot_gemini_model
+      TUTELA2_JEV_MODO: vault_judicabot_jev_mode
+      TUTELA2_JEV_MODELO: vault_judicabot_jev_model
   forgejo:
     kind: vault
     vault_vars: [vault_forgejo_admin_password, vault_forgejo_secret_key, vault_github_oauth_client_id, vault_github_oauth_client_secret]
@@ -510,6 +527,14 @@ panel_secret_editable:
   - vault_decabot_gemini_api_key
   - vault_decabot_password
   - vault_huella_password
+  - vault_judicabot_anthropic_api_key
+  - vault_judicabot_gemini_api_key
+  - vault_judicabot_gemini_model
+  - vault_judicabot_jev_api_key
+  - vault_judicabot_jev_mode
+  - vault_judicabot_jev_model
+  - vault_judicabot_llm_model
+  - vault_judicabot_llm_provider
   - vault_judicabot_password
   - vault_miplata_admin_password
   - vault_miplata_jwt_secret

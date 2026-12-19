@@ -29,6 +29,8 @@ const PLAIN = [
   'vault_dup: "b"',
   "vault_multi: first",
   "  second",
+  'vault_seeded: ""   # seeded empty, like the optional judicabot variables in vault.yml.example',
+  'vault_seeded_bare: ""',
   'vault_last: "last-old"',
   "",
 ].join("\n");
@@ -99,7 +101,7 @@ function rig(): Rig {
 const ALLOWED_PUNCTUATION = "._~+=:@%^*!?,/-";
 const EXCLUDED = Array.from({ length: 94 }, (_, i) => String.fromCharCode(0x21 + i)).filter((c) => !/[A-Za-z0-9]/.test(c) && !ALLOWED_PUNCTUATION.includes(c));
 
-const SECRET_VARS = "vault_alpha vault_beta vault_gamma vault_block vault_empty vault_dup vault_multi vault_last vault_missing_everywhere";
+const SECRET_VARS = "vault_alpha vault_beta vault_gamma vault_block vault_empty vault_dup vault_multi vault_seeded vault_seeded_bare vault_last vault_missing_everywhere";
 
 function run(r: Rig, name: string, value: string, extra: Record<string, string | undefined> = {}, cwd = r.dir) {
   return sh(cwd, ["bash", SCRIPT], {
@@ -176,6 +178,15 @@ suite("panel-secrets job script", () => {
     expect(text).toContain('vault_beta: "beta-new"   # keep this comment');
     expect(text).toContain('vault_gamma: "gamma-new"   # and this one');
     expect(text).toContain("  vault_alpha: still-inside-the-block");
+  });
+
+  test("fills a variable seeded as an empty quoted string, with or without a trailing comment", () => {
+    ok(run(r, "vault_seeded", "claude-sonnet-5-5"));
+    ok(run(r, "vault_seeded_bare", "lab-key-0123456789"));
+    const text = originVault(r);
+    expect(text).toContain('vault_seeded: "claude-sonnet-5-5"   # seeded empty, like the optional judicabot variables in vault.yml.example');
+    expect(text).toContain('vault_seeded_bare: "lab-key-0123456789"');
+    expect(text).toContain('vault_last: "last-old"');
   });
 
   test("every allowed punctuation character is written and read back byte for byte", () => {

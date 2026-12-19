@@ -5,6 +5,14 @@
       "vault_decabot_gemini_api_key",
       "vault_decabot_password",
       "vault_huella_password",
+      "vault_judicabot_anthropic_api_key",
+      "vault_judicabot_gemini_api_key",
+      "vault_judicabot_gemini_model",
+      "vault_judicabot_jev_api_key",
+      "vault_judicabot_jev_mode",
+      "vault_judicabot_jev_model",
+      "vault_judicabot_llm_model",
+      "vault_judicabot_llm_provider",
       "vault_judicabot_password",
       "vault_miplata_admin_password",
       "vault_miplata_jwt_secret",
@@ -538,14 +546,32 @@
     {
       "auth": {
         "env_keys": [
-          "JUDICABOT_PASSWORD"
+          "JUDICABOT_PASSWORD",
+          "TUTELA2_PROVEEDOR_LLM",
+          "TUTELA2_MODELO",
+          "TUTELA2_GEMINI_MODELO",
+          "TUTELA2_JEV_MODO",
+          "TUTELA2_JEV_MODELO"
         ],
         "env_vars": {
-          "JUDICABOT_PASSWORD": "vault_judicabot_password"
+          "JUDICABOT_PASSWORD": "vault_judicabot_password",
+          "TUTELA2_GEMINI_MODELO": "vault_judicabot_gemini_model",
+          "TUTELA2_JEV_MODELO": "vault_judicabot_jev_model",
+          "TUTELA2_JEV_MODO": "vault_judicabot_jev_mode",
+          "TUTELA2_MODELO": "vault_judicabot_llm_model",
+          "TUTELA2_PROVEEDOR_LLM": "vault_judicabot_llm_provider"
         },
         "kind": "env",
         "vault_vars": [
-          "vault_judicabot_password"
+          "vault_judicabot_password",
+          "vault_judicabot_anthropic_api_key",
+          "vault_judicabot_gemini_api_key",
+          "vault_judicabot_jev_api_key",
+          "vault_judicabot_llm_provider",
+          "vault_judicabot_llm_model",
+          "vault_judicabot_gemini_model",
+          "vault_judicabot_jev_mode",
+          "vault_judicabot_jev_model"
         ]
       },
       "containers": [
