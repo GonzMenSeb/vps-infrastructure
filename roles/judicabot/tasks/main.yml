@@ -1,4 +1,32 @@
 ---
+- name: Inspect the dedicated Judicabot ingress bridge
+  community.docker.docker_network_info:
+    name: "{{ judicabot_ingress_network }}"
+  register: judicabot_ingress
+
+- name: Require an isolated, exclusive bridge before trusting forwarding headers
+  assert:
+    that:
+      - judicabot_ingress.exists
+      - judicabot_ingress.network.Driver == 'bridge'
+      - judicabot_ingress.network.Internal
+      - not judicabot_ingress.network.EnableIPv6
+      - judicabot_ingress.network.Options.get('com.docker.network.bridge.gateway_mode_ipv4') == 'isolated'
+      - judicabot_ingress.network.IPAM.Config | length == 1
+      - judicabot_ingress.network.IPAM.Config[0].Subnet is defined
+      - judicabot_ingress.network.IPAM.Config[0].Gateway is not defined
+      - judicabot_ingress_members | difference(['traefik', 'judicabot']) | length == 0
+      - ansible_check_mode or 'traefik' in judicabot_ingress_members
+    fail_msg: Run the Traefik role first and verify that only Traefik and Judicabot join the isolated ingress bridge.
+  vars:
+    judicabot_ingress_members: "{{ judicabot_ingress.network.Containers.values() | map(attribute='Name') | list }}"
+  when: not ansible_check_mode or judicabot_ingress.exists
+
+- name: Explain why the first dry run cannot render the app's trust range
+  debug:
+    msg: The real Traefik role run will create the isolated bridge and let Docker allocate its subnet before rendering Judicabot Compose.
+  when: ansible_check_mode and not judicabot_ingress.exists
+
 - name: Create judicabot directories
   file:
     path: "{{ item.path }}"
@@ -32,6 +60,7 @@
     owner: root
     group: "{{ ssh_allowed_users }}"
     mode: "0644"
+  when: judicabot_ingress.exists
 
 - name: Log in to the Zot registry as root (for Ansible-driven pulls)
   community.docker.docker_login:

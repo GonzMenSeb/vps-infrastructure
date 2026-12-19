@@ -48,6 +48,31 @@
     - nginx-docker-proxy.conf
   notify: restart traefik
 
+- name: Detect a pre-existing Judicabot ingress bridge
+  community.docker.docker_network_info:
+    name: "{{ judicabot_ingress_network }}"
+  register: traefik_judicabot_ingress
+  when: judicabot_ingress_network is defined
+
+- name: Create the Judicabot ingress bridge or check its existing configuration without replacing it
+  community.docker.docker_network:
+    name: "{{ judicabot_ingress_network }}"
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_options:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    appends: true
+  check_mode: "{{ ansible_check_mode or traefik_judicabot_ingress.exists }}"
+  register: traefik_judicabot_ingress_plan
+  when: judicabot_ingress_network is defined
+
+- name: Refuse to replace an existing Judicabot ingress bridge
+  assert:
+    that: not traefik_judicabot_ingress_plan.changed
+    fail_msg: The existing Judicabot ingress bridge has unexpected settings; inspect it before changing Traefik.
+  when: judicabot_ingress_network is defined and traefik_judicabot_ingress.exists
+
 - name: Copy docker-compose file
   template:
     src: docker-compose.yml.j2
