@@ -141,13 +141,10 @@
     pull: missing
 
 - name: Ensure DNS A record for Prometheus UI
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    prometheus
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", prometheus, "3600", "{{ vps_public_ip }}"]
   register: prometheus_ui_dns
-  changed_when: "'New rrset' in prometheus_ui_dns.stdout or 'Current rrset' in prometheus_ui_dns.stdout"
+  changed_when: prometheus_ui_dns.stdout | trim == 'changed'
 
 - name: Wait for Alloy readiness
   uri:

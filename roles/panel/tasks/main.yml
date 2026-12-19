@@ -98,13 +98,10 @@
   become_user: "{{ ssh_allowed_users }}"
 
 - name: Ensure DNS A record for panel
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    panel
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", panel, "3600", "{{ vps_public_ip }}"]
   register: panel_dns
-  changed_when: "'New rrset' in panel_dns.stdout or 'Current rrset' in panel_dns.stdout"
+  changed_when: panel_dns.stdout | trim == 'changed'
 
 - name: Pull panel image (tolerant of empty registry on first bootstrap)
   command: docker compose pull

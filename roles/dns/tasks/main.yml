@@ -68,14 +68,13 @@
   when: pdns_zone_create is changed
 
 - name: Ensure A records for the hosts no other role owns
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }} {{ item.name }} A 3600 {{ item.ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", "{{ item.name }}", "3600", "{{ item.ip }}"]
   loop: "{{ dns_a_records }}"
   loop_control:
     label: "{{ item.name }}"
   register: dns_a_result
-  changed_when: "'New rrset' in dns_a_result.stdout or 'Current rrset' in dns_a_result.stdout"
+  changed_when: dns_a_result.stdout | trim == 'changed'
 
 - name: Seed the PowerDNS Admin administrator
   import_tasks: admin.yml

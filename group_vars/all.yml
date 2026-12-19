@@ -42,6 +42,17 @@ pdns_admin_host: "dns.{{ web_subdomain }}"
 pdns_admin_github_login: "{{ grafana_github_admin_login }}"
 oauth2_proxy_image: "quay.io/oauth2-proxy/oauth2-proxy:v7.15.5"
 pdns_soa: "ns1.{{ domain }}. hostmaster.{{ domain }}. 0 10800 3600 604800 3600"
+# Run as: docker exec pdns sh -c "$pdns_ensure_a_script" ensure-a <zone> <name> <ttl> <ip>. It replaces the A rrset only
+# when it differs and prints `changed` or `unchanged`, because `pdnsutil replace-rrset` prints "New rrset:" on every call,
+# a no-op included, so its output cannot say whether anything changed. Every role that owns an A record uses this.
+pdns_ensure_a_script: |
+  zone=$1 name=$2 ttl=$3 ip=$4
+  have=$(pdnsutil list-zone "$zone" | awk -F'\t' -v n="$name.$zone" '{ sub(/\.$/, "", $1) } $1 == n && $4 == "A" { print $2 " " $5 }')
+  if [ "$have" = "$ttl $ip" ]; then
+    echo unchanged
+  else
+    pdnsutil replace-rrset "$zone" "$name" A "$ttl" "$ip" > /dev/null && echo changed
+  fi
 
 # Vaultwarden
 vaultwarden_image: "vaultwarden/server:1.35.7"

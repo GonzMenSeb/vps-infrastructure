@@ -30,13 +30,10 @@
     mode: "0644"
 
 - name: Ensure DNS A record for categorizer
-  command: >
-    docker exec pdns pdnsutil replace-rrset
-    {{ web_subdomain }}
-    categorizer
-    A 3600 {{ vps_public_ip }}
+  command:
+    argv: [docker, exec, pdns, sh, -c, "{{ pdns_ensure_a_script }}", ensure-a, "{{ web_subdomain }}", categorizer, "3600", "{{ vps_public_ip }}"]
   register: categorizer_dns
-  changed_when: "'New rrset' in categorizer_dns.stdout or 'Current rrset' in categorizer_dns.stdout"
+  changed_when: categorizer_dns.stdout | trim == 'changed'
 
 # Bootstrap-tolerant pull: the categorizer app image is built by Jenkins and
 # pushed to Zot; on a fresh VPS it doesn't exist yet. Same pattern as miplata.
