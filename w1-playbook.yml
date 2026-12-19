@@ -18,6 +18,8 @@
     - { role: agent_host, tags: [agent_host] }
 
   post_tasks:
+    # The controller's clock, not ansible_date_time: ansible.cfg caches facts for an hour, which froze the
+    # value at the time facts were last gathered and let later deploys skip this file as unchanged.
     - name: Write Ansible deploy marker (textfile collector)
       ansible.builtin.copy:
         dest: /var/lib/node_exporter/textfile/ansible_deploy.prom
@@ -27,4 +29,4 @@
         content: |
           # HELP vps_last_deploy_timestamp_seconds Unix timestamp of the last successful Ansible deploy.
           # TYPE vps_last_deploy_timestamp_seconds gauge
-          vps_last_deploy_timestamp_seconds{playbook="w1-playbook.yml",host="{{ inventory_hostname }}"} {{ ansible_date_time.epoch }}
+          vps_last_deploy_timestamp_seconds{playbook="w1-playbook.yml",host="{{ inventory_hostname }}"} {{ now().timestamp() | int }}
