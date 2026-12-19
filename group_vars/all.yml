@@ -602,7 +602,7 @@ panel_service_auth:
         label: Mode
         help: How much Jev does.
         choices:
-          - { value: apagado, label: Off, description: Jev sends nothing. }
+          - { value: apagado, label: "Off", description: Jev sends nothing. }
           - { value: sombra, label: Shadow, description: Gives a second opinion and changes nothing. }
           - { value: relleno, label: Fill, description: Also fills document roles the code could not assign. }
         default: apagado
