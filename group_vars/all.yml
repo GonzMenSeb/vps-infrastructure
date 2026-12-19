@@ -511,77 +511,111 @@ panel_service_auth:
     # What the panel's Auth tab shows and validates, and the ONE place the allowed choices live:
     # the panel validates edits against them and roles/judicabot refuses a vault value outside
     # them. They are the app's own catalogue (JUDI-65 contract, specs/contrato-llaves-admin.md);
-    # panel/tests/secrets-policy.test.ts pins them to it. A field is exactly one of: secret (a
-    # write-only key, its state read from the *_FILE line in .env), choices, or charset with max.
+    # panel/tests/auth-fields.test.ts pins them to it. This block is also the whole definition of the
+    # page: `fields` says what each credential is (password, secret, choice or text) and how it is
+    # validated, `strip` and `sections` say where it is drawn. A secret field is a write-only key
+    # whose state is read from the *_FILE line in .env; a choice field lists its options (label and
+    # optional description) and an app default; `restart` is always (the default), never, or
+    # onAddRemove (the default for a secret: adding or removing restarts, replacing does not).
     apply_note: >-
-      Changes are saved in the vault and applied by a deploy, so they take a few minutes and nothing on this
-      page is live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key
-      that is already set does not.
-    groups:
-      - id: access
-        title: Access
-        help: The password people type to open Judicabot.
+      Changes are saved in the vault and applied by a deploy: a few minutes, never live. Settings, the first
+      key you set and removing a key restart Judicabot once; replacing a key that is already set does not.
+    strip: JUDICABOT_PASSWORD
+    sections:
       - id: ai
-        title: AI provider (drafting)
-        help: >-
-          Which AI provider writes the drafts, and the administration's own keys. Users can still add their own
-          provider inside Judicabot; those keys live only in the running app.
+        title: AI provider
+        help: Who writes the drafts. Everyone starts with the default provider; users can still add their own.
+        default_field: TUTELA2_PROVEEDOR_LLM
+        cards:
+          - id: anthropic
+            title: Anthropic
+            icon: A
+            sub: Available to users
+            default_sub: Users start here
+            option: anthropic
+            needs: vault_judicabot_anthropic_api_key
+            warning: The default provider has no key. People will see "ask your administrator" until you add one, or add their own provider.
+            fields: [vault_judicabot_anthropic_api_key, TUTELA2_MODELO]
+          - id: gemini
+            title: Gemini
+            icon: G
+            sub: Available to users
+            default_sub: Users start here
+            option: gemini
+            needs: vault_judicabot_gemini_api_key
+            warning: The default provider has no key. People will see "ask your administrator" until you add one, or add their own provider.
+            fields: [vault_judicabot_gemini_api_key, TUTELA2_GEMINI_MODELO]
       - id: jev
-        title: Jev (second reading)
-        help: >-
-          Jev is an optional second opinion on document roles and key facts. It never blocks or decides anything,
-          and with no key it sends nothing, whatever the mode.
+        title: Second reading
+        help: Optional, and independent of the drafting provider.
+        cards:
+          - id: jev
+            title: Jev
+            icon: J
+            sub: Never blocks or decides anything
+            wide: true
+            cols: true
+            fields: [TUTELA2_JEV_MODO, vault_judicabot_jev_api_key, TUTELA2_JEV_MODELO]
     fields:
       - id: JUDICABOT_PASSWORD
-        group: access
+        type: password
         label: Gate password
-        help: The single password that opens Judicabot (12 characters or more). Show it, change it, or rotate it to a random one.
       - id: TUTELA2_PROVEEDOR_LLM
-        group: ai
+        type: choice
         label: Default provider
         help: Which provider drafts by default. A user's own choice inside Judicabot still wins.
-        choices: [anthropic, gemini]
+        choices:
+          - { value: anthropic, label: Anthropic }
+          - { value: gemini, label: Gemini }
         default: anthropic
       - id: vault_judicabot_anthropic_api_key
-        group: ai
-        label: Anthropic API key
-        help: Write-only. The panel never shows it; it only says whether one is configured.
-        secret: true
+        type: secret
+        label: Key
+        help: "No key yet: users must bring their own provider."
         state_env: ANTHROPIC_API_KEY_FILE
       - id: TUTELA2_MODELO
-        group: ai
-        label: Default Anthropic model
+        type: choice
+        label: Model
         help: Used when the provider is Anthropic.
-        choices: [claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5]
+        choices:
+          - { value: claude-sonnet-5-5, label: Sonnet 5.5 }
+          - { value: claude-haiku-5-5, label: Haiku 5.5 }
+          - { value: claude-opus-5-5, label: Opus 5.5 }
         default: claude-sonnet-5-5
       - id: vault_judicabot_gemini_api_key
-        group: ai
-        label: Gemini API key
-        help: Write-only, and separate from the DecaBot key. The panel never shows it.
-        secret: true
+        type: secret
+        label: Key
+        help: "No key yet: users must bring their own provider. Separate from the DecaBot key."
         state_env: GEMINI_API_KEY_FILE
       - id: TUTELA2_GEMINI_MODELO
-        group: ai
-        label: Default Gemini model
+        type: choice
+        label: Model
         help: Used when the provider is Gemini.
-        choices: [gemini-4-argon, gemini-4-carbon, gemini-4-hydrogen]
+        choices:
+          - { value: gemini-4-argon, label: Gemini 4 Argon }
+          - { value: gemini-4-carbon, label: Gemini 4 Carbon }
+          - { value: gemini-4-hydrogen, label: Gemini 4 Hydrogen }
         default: gemini-4-argon
       - id: TUTELA2_JEV_MODO
-        group: jev
-        label: Jev mode
-        help: "apagado: off. sombra: gives a second opinion and changes nothing. relleno: also fills document roles the code could not assign."
-        choices: [apagado, sombra, relleno]
+        type: choice
+        display: segmented
+        label: Mode
+        help: How much Jev does.
+        choices:
+          - { value: apagado, label: Off, description: Jev sends nothing. }
+          - { value: sombra, label: Shadow, description: Gives a second opinion and changes nothing. }
+          - { value: relleno, label: Fill, description: Also fills document roles the code could not assign. }
         default: apagado
       - id: vault_judicabot_jev_api_key
-        group: jev
-        label: Jev API key
-        help: Write-only. Without a key Jev sends nothing, whatever the mode. The panel never shows it.
-        secret: true
+        type: secret
+        label: Key
+        help: Without a key Jev sends nothing, whatever the mode.
         state_env: JEV_API_KEY_FILE
       - id: TUTELA2_JEV_MODELO
-        group: jev
-        label: Jev model id
+        type: text
+        label: Model id
         help: The model name sent to Jev.
+        advanced: true
         charset: "A-Za-z0-9._:/-"
         max: 80
         default: jev-latest

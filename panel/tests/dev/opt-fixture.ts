@@ -32,10 +32,10 @@ export function makeFakeOpt(manifest: Manifest): FakeOpt {
       `DOMAIN=https://${s.id}.example.test`,
       "PORT=3000",
       ...s.auth.env_keys.flatMap((k, i) => {
-        if (s.auth.fields.some((f) => f.id === k && (f.choices || f.charset))) return DEMO_SETTINGS[k] ? [`${k}=${DEMO_SETTINGS[k]}`] : [];
+        if (s.auth.fields.some((f) => f.id === k && (f.type === "choice" || f.type === "text"))) return DEMO_SETTINGS[k] ? [`${k}=${DEMO_SETTINGS[k]}`] : [];
         return [i === 1 ? `${k}="${fakeSecret(s.id, k)}"` : i === 2 ? `${k}=${fakeSecret(s.id, k)} # inline comment` : `${k}=${fakeSecret(s.id, k)}`];
       }),
-      ...s.auth.fields.filter((f) => f.secret && f.state_env && DEMO_KEYS.has(f.id)).map((f) => `${f.state_env}=${KEY_FILE_DIR}/${f.state_env!.replace(/_FILE$/, "").toLowerCase()}`),
+      ...s.auth.fields.filter((f) => f.type === "secret" && f.state_env && DEMO_KEYS.has(f.id)).map((f) => `${f.state_env}=${KEY_FILE_DIR}/${f.state_env!.replace(/_FILE$/, "").toLowerCase()}`),
       "",
     ];
     writeFileSync(path(s.id), lines.join("\n"));
@@ -70,7 +70,7 @@ export function makeFakeOpt(manifest: Manifest): FakeOpt {
           else if (read(s.id, key) === undefined) add(s.id, `${key}=${value}`);
           else set(s.id, key, value);
         }
-        const field = s.auth.fields.find((f) => f.secret && f.id === variable && f.state_env);
+        const field = s.auth.fields.find((f) => f.type === "secret" && f.id === variable && f.state_env);
         if (field) {
           if (clearing) drop(s.id, field.state_env!);
           else if (read(s.id, field.state_env!) === undefined) add(s.id, `${field.state_env}=${KEY_FILE_DIR}/${field.state_env!.replace(/_FILE$/, "").toLowerCase()}`);

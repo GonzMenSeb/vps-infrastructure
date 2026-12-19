@@ -26,12 +26,12 @@ export function describeCharset(charset: string): string {
   return [words.join(", "), symbols].filter(Boolean).join(" and ") || charset;
 }
 
-type FieldRule = Pick<CredentialField, "secret" | "choices" | "charset" | "max">;
+type FieldRule = Pick<CredentialField, "kind" | "choices" | "charset" | "max">;
 
 export function valueSchema(c: Pick<Credential, "source" | "minLength"> & { field?: FieldRule | null }) {
   const field = c.field ?? null;
   if (field?.choices) {
-    const choices = field.choices;
+    const choices = field.choices.map((c) => c.value);
     return z.string().refine((v) => choices.includes(v), `Choose one of: ${choices.join(", ")}.`);
   }
   if (field?.charset) {
@@ -51,7 +51,7 @@ export function valueSchema(c: Pick<Credential, "source" | "minLength"> & { fiel
     .regex(PRINTABLE_ASCII, "Use printable ASCII on a single line.")
     .refine((v) => v === v.trim(), "The value must not start or end with a space.")
     .refine((v) => !JINJA.test(v), "The value must not contain {{, {% or {#, which Ansible would treat as a template.");
-  const echo = !field?.secret;
+  const echo = field?.kind !== "secret";
   return hashed ? base : base.refine((v) => SAFE_VALUE.test(v), { error: (iss) => unsafeMessage(String(iss.input), echo) });
 }
 

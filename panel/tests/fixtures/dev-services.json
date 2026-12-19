@@ -558,7 +558,7 @@
     },
     {
       "auth": {
-        "apply_note": "Changes are saved in the vault and applied by a deploy, so they take a few minutes and nothing on this page is live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key that is already set does not.",
+        "apply_note": "Changes are saved in the vault and applied by a deploy: a few minutes, never live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key that is already set does not.",
         "env_keys": [
           "JUDICABOT_PASSWORD",
           "TUTELA2_PROVEEDOR_LLM",
@@ -577,110 +577,186 @@
         },
         "fields": [
           {
-            "group": "access",
-            "help": "The single password that opens Judicabot (12 characters or more). Show it, change it, or rotate it to a random one.",
             "id": "JUDICABOT_PASSWORD",
-            "label": "Gate password"
+            "label": "Gate password",
+            "type": "password"
           },
           {
             "choices": [
-              "anthropic",
-              "gemini"
+              {
+                "label": "Anthropic",
+                "value": "anthropic"
+              },
+              {
+                "label": "Gemini",
+                "value": "gemini"
+              }
             ],
             "default": "anthropic",
-            "group": "ai",
             "help": "Which provider drafts by default. A user's own choice inside Judicabot still wins.",
             "id": "TUTELA2_PROVEEDOR_LLM",
-            "label": "Default provider"
+            "label": "Default provider",
+            "type": "choice"
           },
           {
-            "group": "ai",
-            "help": "Write-only. The panel never shows it; it only says whether one is configured.",
+            "help": "No key yet: users must bring their own provider.",
             "id": "vault_judicabot_anthropic_api_key",
-            "label": "Anthropic API key",
-            "secret": true,
-            "state_env": "ANTHROPIC_API_KEY_FILE"
+            "label": "Key",
+            "state_env": "ANTHROPIC_API_KEY_FILE",
+            "type": "secret"
           },
           {
             "choices": [
-              "claude-sonnet-5-5",
-              "claude-haiku-5-5",
-              "claude-opus-5-5"
+              {
+                "label": "Sonnet 5.5",
+                "value": "claude-sonnet-5-5"
+              },
+              {
+                "label": "Haiku 5.5",
+                "value": "claude-haiku-5-5"
+              },
+              {
+                "label": "Opus 5.5",
+                "value": "claude-opus-5-5"
+              }
             ],
             "default": "claude-sonnet-5-5",
-            "group": "ai",
             "help": "Used when the provider is Anthropic.",
             "id": "TUTELA2_MODELO",
-            "label": "Default Anthropic model"
+            "label": "Model",
+            "type": "choice"
           },
           {
-            "group": "ai",
-            "help": "Write-only, and separate from the DecaBot key. The panel never shows it.",
+            "help": "No key yet: users must bring their own provider. Separate from the DecaBot key.",
             "id": "vault_judicabot_gemini_api_key",
-            "label": "Gemini API key",
-            "secret": true,
-            "state_env": "GEMINI_API_KEY_FILE"
+            "label": "Key",
+            "state_env": "GEMINI_API_KEY_FILE",
+            "type": "secret"
           },
           {
             "choices": [
-              "gemini-4-argon",
-              "gemini-4-carbon",
-              "gemini-4-hydrogen"
+              {
+                "label": "Gemini 4 Argon",
+                "value": "gemini-4-argon"
+              },
+              {
+                "label": "Gemini 4 Carbon",
+                "value": "gemini-4-carbon"
+              },
+              {
+                "label": "Gemini 4 Hydrogen",
+                "value": "gemini-4-hydrogen"
+              }
             ],
             "default": "gemini-4-argon",
-            "group": "ai",
             "help": "Used when the provider is Gemini.",
             "id": "TUTELA2_GEMINI_MODELO",
-            "label": "Default Gemini model"
+            "label": "Model",
+            "type": "choice"
           },
           {
             "choices": [
-              "apagado",
-              "sombra",
-              "relleno"
+              {
+                "description": "Jev sends nothing.",
+                "label": "Off",
+                "value": "apagado"
+              },
+              {
+                "description": "Gives a second opinion and changes nothing.",
+                "label": "Shadow",
+                "value": "sombra"
+              },
+              {
+                "description": "Also fills document roles the code could not assign.",
+                "label": "Fill",
+                "value": "relleno"
+              }
             ],
             "default": "apagado",
-            "group": "jev",
-            "help": "apagado: off. sombra: gives a second opinion and changes nothing. relleno: also fills document roles the code could not assign.",
+            "display": "segmented",
+            "help": "How much Jev does.",
             "id": "TUTELA2_JEV_MODO",
-            "label": "Jev mode"
+            "label": "Mode",
+            "type": "choice"
           },
           {
-            "group": "jev",
-            "help": "Write-only. Without a key Jev sends nothing, whatever the mode. The panel never shows it.",
+            "help": "Without a key Jev sends nothing, whatever the mode.",
             "id": "vault_judicabot_jev_api_key",
-            "label": "Jev API key",
-            "secret": true,
-            "state_env": "JEV_API_KEY_FILE"
+            "label": "Key",
+            "state_env": "JEV_API_KEY_FILE",
+            "type": "secret"
           },
           {
+            "advanced": true,
             "charset": "A-Za-z0-9._:/-",
             "default": "jev-latest",
-            "group": "jev",
             "help": "The model name sent to Jev.",
             "id": "TUTELA2_JEV_MODELO",
-            "label": "Jev model id",
-            "max": 80
-          }
-        ],
-        "groups": [
-          {
-            "help": "The password people type to open Judicabot.",
-            "id": "access",
-            "title": "Access"
-          },
-          {
-            "help": "Which AI provider writes the drafts, and the administration's own keys. Users can still add their own provider inside Judicabot; those keys live only in the running app.",
-            "id": "ai",
-            "title": "AI provider (drafting)"
-          },
-          {
-            "help": "Jev is an optional second opinion on document roles and key facts. It never blocks or decides anything, and with no key it sends nothing, whatever the mode.",
-            "id": "jev",
-            "title": "Jev (second reading)"
+            "label": "Model id",
+            "max": 80,
+            "type": "text"
           }
         ],
         "kind": "env",
+        "sections": [
+          {
+            "cards": [
+              {
+                "default_sub": "Users start here",
+                "fields": [
+                  "vault_judicabot_anthropic_api_key",
+                  "TUTELA2_MODELO"
+                ],
+                "icon": "A",
+                "id": "anthropic",
+                "needs": "vault_judicabot_anthropic_api_key",
+                "option": "anthropic",
+                "sub": "Available to users",
+                "title": "Anthropic",
+                "warning": "The default provider has no key. People will see \"ask your administrator\" until you add one, or add their own provider."
+              },
+              {
+                "default_sub": "Users start here",
+                "fields": [
+                  "vault_judicabot_gemini_api_key",
+                  "TUTELA2_GEMINI_MODELO"
+                ],
+                "icon": "G",
+                "id": "gemini",
+                "needs": "vault_judicabot_gemini_api_key",
+                "option": "gemini",
+                "sub": "Available to users",
+                "title": "Gemini",
+                "warning": "The default provider has no key. People will see \"ask your administrator\" until you add one, or add their own provider."
+              }
+            ],
+            "default_field": "TUTELA2_PROVEEDOR_LLM",
+            "help": "Who writes the drafts. Everyone starts with the default provider; users can still add their own.",
+            "id": "ai",
+            "title": "AI provider"
+          },
+          {
+            "cards": [
+              {
+                "cols": true,
+                "fields": [
+                  "TUTELA2_JEV_MODO",
+                  "vault_judicabot_jev_api_key",
+                  "TUTELA2_JEV_MODELO"
+                ],
+                "icon": "J",
+                "id": "jev",
+                "sub": "Never blocks or decides anything",
+                "title": "Jev",
+                "wide": true
+              }
+            ],
+            "help": "Optional, and independent of the drafting provider.",
+            "id": "jev",
+            "title": "Second reading"
+          }
+        ],
+        "strip": "JUDICABOT_PASSWORD",
         "vault_vars": [
           "vault_judicabot_password",
           "vault_judicabot_anthropic_api_key",

@@ -101,7 +101,7 @@ describe("allowlist and credentials", () => {
     expect(cred("decabot", "GEMINI_API_KEY").rotatable).toBe(false);
   });
 
-  test("judicabot: the provider keys are write-only vault rows, the settings are revealable env rows, the policy switch is not offered", () => {
+  test("judicabot: the provider keys are write-only vault rows, the settings are env rows that are never revealed (the page shows their value), the policy switch is not offered", () => {
     const rows = credentialsFor(manifest, svc("judicabot"));
     const keys = ["vault_judicabot_anthropic_api_key", "vault_judicabot_gemini_api_key", "vault_judicabot_jev_api_key"];
     for (const id of keys) {
@@ -109,8 +109,9 @@ describe("allowlist and credentials", () => {
     }
     const settings = ["TUTELA2_PROVEEDOR_LLM", "TUTELA2_MODELO", "TUTELA2_GEMINI_MODELO", "TUTELA2_JEV_MODO", "TUTELA2_JEV_MODELO"];
     for (const id of settings) {
-      expect(rows.find((r) => r.id === id)).toMatchObject({ source: "env", envKey: id, revealable: true, editable: true, rotatable: false });
+      expect(rows.find((r) => r.id === id)).toMatchObject({ source: "env", envKey: id, revealable: false, editable: true, rotatable: false });
     }
+    expect(rows.find((r) => r.id === "JUDICABOT_PASSWORD")).toMatchObject({ revealable: true, rotatable: true });
     expect(rows.map((r) => r.id)).toEqual(["JUDICABOT_PASSWORD", ...settings, ...keys]);
     expect(rows.some((r) => /PROVEEDORES_PROPIOS|_FILE/.test(r.id))).toBe(false);
   });

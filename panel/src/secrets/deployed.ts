@@ -23,7 +23,7 @@ export async function deployedState(svc: Service, creds: Credential[], root?: st
   for (const c of creds) {
     const f = c.field;
     if (!f) continue;
-    if (f.kind === "key" && f.stateEnv) wanted.set(c.id, f.stateEnv);
+    if (f.kind === "secret" && f.stateEnv) wanted.set(c.id, f.stateEnv);
     else if ((f.kind === "choice" || f.kind === "text") && c.envKey) wanted.set(c.id, c.envKey);
   }
   const out: Record<string, Deployed> = {};
@@ -36,7 +36,7 @@ export async function deployedState(svc: Service, creds: Credential[], root?: st
     }
     const value = read.values.get(key) ?? null;
     const f = creds.find((c) => c.id === id)!.field!;
-    out[id] = f.kind === "key" ? { kind: "key", configured: value !== null && value !== "" } : { kind: "setting", value: value === "" ? null : value };
+    out[id] = f.kind === "secret" ? { kind: "key", configured: value !== null && value !== "" } : { kind: "setting", value: value === "" ? null : value };
   }
   return out;
 }

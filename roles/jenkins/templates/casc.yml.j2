@@ -325,7 +325,7 @@ jobs:
   # the core PasswordParameterDefinition through configure.
   - script: |
       pipelineJob('panel-secrets') {
-        description('Set one allowlisted variable in vault.yml (or group_vars for hash variables), commit and push to main. Started by the admin panel.')
+        description('Set one allowlisted variable in vault.yml (or group_vars for hash variables), or a batch of vault variables in one commit, and push to main. Started by the admin panel.')
         definition {
           cpsScm {
             scm {
@@ -347,6 +347,11 @@ jobs:
           project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions' << 'hudson.model.PasswordParameterDefinition' {
             name('VAR_VALUE')
             description('New value. Never printed; kept only encrypted in the build record.')
+            defaultValue('')
+          }
+          project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions' << 'hudson.model.PasswordParameterDefinition' {
+            name('VAR_BATCH')
+            description('Several vault variables in one commit: one NAME=value per line, at most 12, never printed. Used instead of VAR_NAME and VAR_VALUE.')
             defaultValue('')
           }
         }

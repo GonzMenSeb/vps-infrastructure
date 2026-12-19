@@ -29,22 +29,46 @@ const withJudicabot = (edit: (auth: any, secrets: any) => void) => {
 describe("the manifest rules for auth fields", () => {
   test("the dev manifest parses and the judicabot fields come through", () => {
     expect(judicabot().auth.fields.map((f) => f.id)).toEqual(group.panel_service_auth.judicabot.fields.map((f: { id: string }) => f.id));
-    expect(judicabot().auth.groups.map((g) => g.title)).toEqual(["Access", "AI provider (drafting)", "Jev (second reading)"]);
+    expect(judicabot().auth.sections.map((g) => g.title)).toEqual(["AI provider", "Second reading"]);
+    expect(judicabot().auth.strip).toBe("JUDICABOT_PASSWORD");
+  });
+
+  test("a plain string choice is accepted and becomes an option labelled with its value", () => {
+    const m = parseManifest(withJudicabot((a) => (a.fields[1].choices = ["anthropic", "gemini"])));
+    const f = m.services.find((s) => s.id === "judicabot")!.auth.fields[1]!;
+    expect(f.choices).toEqual([
+      { value: "anthropic", label: "anthropic", description: undefined },
+      { value: "gemini", label: "gemini", description: undefined },
+    ]);
   });
 
   const refusals: [string, (a: any) => void, RegExp][] = [
-    ["a field in an unknown group", (a) => (a.fields[1].group = "nope"), /unknown group/],
+    ["a card listing an unknown field", (a) => a.sections[0].cards[0].fields.push("NOPE"), /lists an unknown field/],
+    ["a field placed in two cards", (a) => a.sections[1].cards[0].fields.push("TUTELA2_MODELO"), /placed twice/],
+    ["a field in no card", (a) => (a.sections[0].cards[0].fields = ["vault_judicabot_anthropic_api_key"]), /is in no card/],
+    ["the default field also placed in a card", (a) => a.sections[0].cards[0].fields.push("TUTELA2_PROVEEDOR_LLM"), /placed twice/],
     ["a field listed twice", (a) => a.fields.push({ ...a.fields[1] }), /duplicate field/],
     ["a field that is not a credential of the service", (a) => (a.fields[1].id = "NOT_A_CREDENTIAL"), /not a credential/],
     ["a secret field that is also an env key, which would offer to reveal it", (a) => { a.env_keys.push("vault_judicabot_jev_api_key"); a.env_vars.vault_judicabot_jev_api_key = "vault_judicabot_jev_api_key"; }, /must not be an env key/],
-    ["a secret field without the env line that shows its state", (a) => delete a.fields.find((f: any) => f.secret).state_env, /needs state_env/],
-    ["state_env on a field that is not a secret", (a) => (a.fields[1].state_env = "X_FILE"), /only a secret field takes state_env/],
-    ["a field that is a secret and a choice", (a) => (a.fields.find((f: any) => f.secret).choices = ["a", "b"]), /at most one of/],
-    ["a choice field that is not an env key, so no deployed value could be shown", (a) => (a.fields[1].id = "vault_judicabot_llm_provider"), /must be an env key/],
+    ["a secret field without the env line that shows its state", (a) => delete a.fields.find((f: any) => f.type === "secret").state_env, /needs state_env/],
+    ["state_env on a field that is not a secret", (a) => (a.fields[1].state_env = "X_FILE"), /takes no state_env/],
+    ["a choice with a character set", (a) => (a.fields[1].charset = "a-z"), /takes no charset/],
+    ["a choice that is not an env key, so no deployed value could be shown", (a) => (a.fields[1].id = "vault_judicabot_llm_provider"), /must be an env key/],
     ["a default that is not one of the choices", (a) => (a.fields[1].default = "openai"), /default that is not one of its choices/],
     ["a repeated choice", (a) => (a.fields[1].choices = ["gemini", "gemini"]), /lists a choice twice/],
-    ["a charset without max", (a) => delete a.fields.find((f: any) => f.charset).max, /needs max/],
-    ["a charset that is not a character class", (a) => (a.fields.find((f: any) => f.charset).charset = "z-a"), /not a valid character class/],
+    ["a text field without max", (a) => delete a.fields.find((f: any) => f.type === "text").max, /needs max/],
+    ["a text field with a charset that is not a character class", (a) => (a.fields.find((f: any) => f.type === "text").charset = "z-a"), /not a valid character class/],
+    ["a toggle with three choices", (a) => (a.fields.find((f: any) => f.id === "TUTELA2_JEV_MODO").display = "toggle"), /exactly two choices/],
+    ["a restart rule that only a secret has", (a) => (a.fields[1].restart = "onAddRemove"), /only a secret field restarts on add and remove/],
+    ["a strip that is not a password field", (a) => (a.strip = "TUTELA2_MODELO"), /strip must be a password field/],
+    ["a password field that is not the strip", (a) => delete a.strip, /must be the strip/],
+    ["a section default that is not a choice field", (a) => (a.sections[0].default_field = "vault_judicabot_anthropic_api_key"), /must be a choice field/],
+    ["a card of an option group without its option", (a) => delete a.sections[0].cards[0].option, /needs an option/],
+    ["two cards standing for one option", (a) => (a.sections[0].cards[1].option = "anthropic"), /two cards stand for the option/],
+    ["a card option that is not a choice of the default field", (a) => (a.sections[0].cards[1].option = "openai"), /not a choice of/],
+    ["a missing-key warning without its text", (a) => delete a.sections[0].cards[0].warning, /needs a warning/],
+    ["a missing-key check on a field outside the card", (a) => (a.sections[0].cards[0].needs = "vault_judicabot_jev_api_key"), /needs a secret field of its own/],
+    ["an option on a card whose section picks no default", (a) => (a.sections[1].cards[0].option = "x"), /picks no default/],
   ];
   for (const [label, edit, msg] of refusals) {
     test(`refuses ${label}`, () => {
@@ -53,7 +77,17 @@ describe("the manifest rules for auth fields", () => {
   }
 
   test("a service without fields keeps the old layout", () => {
-    expect(manifest.services.find((s) => s.id === "decabot")!.auth.fields).toEqual([]);
+    const decabot = manifest.services.find((s) => s.id === "decabot")!;
+    expect(decabot.auth.fields).toEqual([]);
+    expect(decabot.auth.sections).toEqual([]);
+  });
+
+  test("a revealable value follows the field type: only a password can be shown, a setting or a key never", () => {
+    expect(cred("JUDICABOT_PASSWORD").revealable).toBe(true);
+    for (const id of ["TUTELA2_PROVEEDOR_LLM", "TUTELA2_MODELO", "TUTELA2_JEV_MODO", "TUTELA2_JEV_MODELO", "vault_judicabot_gemini_api_key"]) {
+      expect({ id, revealable: cred(id).revealable }).toEqual({ id, revealable: false });
+    }
+    expect(credentialsFor(manifest, manifest.services.find((s) => s.id === "decabot")!).every((c) => c.revealable)).toBe(true);
   });
 });
 
@@ -105,7 +139,7 @@ describe("validation of the fields", () => {
 
   test("a key is one visible line within the panel's character set, and no error repeats any part of it", () => {
     const c = cred("vault_judicabot_anthropic_api_key");
-    expect(c.field!.secret).toBe(true);
+    expect(c.field!.kind).toBe("secret");
     for (const ok of ["sk-ant-api03-AbCdEf_0123456789-xyz", "AIzaSyA-0123456789_abcdefghijklmnopqrs", "k".repeat(512)]) expect(validateValue(c, ok).ok).toBe(true);
     const bad = ["sk ant", "key$one", "key'one", 'key"one', "key\\one", "key;one", "key#one", "key{one}", "key\none", " lead", "trail ", "é-key", "x".repeat(513), "{{ lookup('env','HOME') }}", ""];
     for (const value of bad) {
@@ -193,23 +227,23 @@ describe("one place for the choices: group_vars, pinned to the JUDI-65 contract"
   } as const;
   const JEV_MODEL = { charset: "A-Za-z0-9._:/-", max: 80, default: "jev-latest" };
   const KEY_FILES = { vault_judicabot_anthropic_api_key: "ANTHROPIC_API_KEY_FILE", vault_judicabot_gemini_api_key: "GEMINI_API_KEY_FILE", vault_judicabot_jev_api_key: "JEV_API_KEY_FILE" };
-  const fields = group.panel_service_auth.judicabot.fields as { id: string; choices?: string[]; default?: string; charset?: string; max?: number; state_env?: string; secret?: boolean }[];
+  const fields = group.panel_service_auth.judicabot.fields as { id: string; type: string; choices?: { value: string }[]; default?: string; charset?: string; max?: number; state_env?: string }[];
 
   test("every choice and default in group_vars is the contract's", () => {
     for (const [id, want] of Object.entries(CONTRACT)) {
       const f = fields.find((x) => x.id === id)!;
-      expect({ id, choices: f.choices, default: f.default }).toEqual({ id, choices: [...want.choices], default: want.default });
+      expect({ id, choices: f.choices!.map((c) => c.value), default: f.default }).toEqual({ id, choices: [...want.choices], default: want.default });
     }
     expect(fields.find((f) => f.id === "TUTELA2_JEV_MODELO")).toMatchObject(JEV_MODEL);
   });
 
   test("the keys point at the contract's *_FILE names and nothing else is a secret field", () => {
-    const secrets = fields.filter((f) => f.secret);
+    const secrets = fields.filter((f) => f.type === "secret");
     expect(Object.fromEntries(secrets.map((f) => [f.id, f.state_env]))).toEqual(KEY_FILES);
   });
 
   test("the panel offers exactly the contract's settings, no more, and not the policy switch", () => {
-    const ids = fields.filter((f) => !f.secret).map((f) => f.id);
+    const ids = fields.filter((f) => f.type !== "secret").map((f) => f.id);
     expect(ids).toEqual(["JUDICABOT_PASSWORD", ...Object.keys(CONTRACT), "TUTELA2_JEV_MODELO"].sort((a, b) => ids.indexOf(a) - ids.indexOf(b)));
     expect(JSON.stringify(group.panel_service_auth.judicabot)).not.toContain("PROVEEDORES_PROPIOS");
   });
@@ -224,6 +258,7 @@ describe("one place for the choices: group_vars, pinned to the JUDI-65 contract"
     expect((Bun.YAML.parse(read("roles/judicabot/defaults/main.yml")) as Record<string, any>).judicabot_fields).toBe("{{ panel_service_auth.judicabot.fields }}");
     const tasks = read("roles/judicabot/tasks/secrets.yml");
     expect(tasks).toContain("selectattr('choices', 'defined')");
+    expect(tasks).toContain("map(attribute='value')");
     expect(tasks).toContain("selectattr('charset', 'defined')");
   });
 

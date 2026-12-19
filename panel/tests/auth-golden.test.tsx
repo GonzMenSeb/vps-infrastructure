@@ -26,6 +26,7 @@ const secrets = (over: Partial<SecretsView> = {}): SecretsView => ({
   reauthHref: "/auth/reauth?next=%2Fservices",
   revealSeconds: 20,
   reauthMinutes: 15,
+  signedInMinutes: 3,
   job: "panel-secrets",
   applyJob: "vps-deploy",
   edits: [],
@@ -44,7 +45,7 @@ async function tab(id: string, variant: "plain" | "editable" | "pending"): Promi
     const first = credentialsFor(manifest, svc).find((c) => c.editable);
     view = secrets({
       edits: first
-        ? [{ service: id, cred: first.id, varName: first.var, op: "set", stage: "deploying", message: null, editBuild: 7, deployBuild: null, commit: "a".repeat(40), createdAt: NOW - 120_000, updatedAt: NOW - 60_000 }]
+        ? [{ service: id, cred: first.id, varName: first.var, op: "set", stage: "deploying", message: null, editBuild: 7, deployBuild: null, commit: "a".repeat(40), batchId: null, createdAt: NOW - 120_000, updatedAt: NOW - 60_000 }]
         : [],
     });
   }

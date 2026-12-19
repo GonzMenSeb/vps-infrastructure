@@ -1,20 +1,27 @@
-import type { Manifest, Service } from "../manifest";
+import type { FieldType, Manifest, RestartRule, Service } from "../manifest";
 
 export type CredentialSource = "env" | "vault" | "hash";
 
-export type FieldKind = "plain" | "key" | "choice" | "text";
+export type FieldKind = FieldType;
+
+export interface Choice {
+  value: string;
+  label: string;
+  description?: string;
+}
 
 export interface CredentialField {
   kind: FieldKind;
-  group: string;
   label: string;
-  help: string;
-  secret: boolean;
-  choices: string[] | null;
+  help: string | null;
+  choices: Choice[] | null;
+  display: "select" | "segmented" | "toggle" | null;
   charset: string | null;
   max: number | null;
   default: string | null;
   stateEnv: string | null;
+  advanced: boolean;
+  restart: RestartRule;
 }
 
 export interface Credential {
@@ -62,18 +69,18 @@ function usedBy(manifest: Manifest, svc: Service, variable: string): { id: strin
 function fieldFor(svc: Service, id: string): CredentialField | null {
   const f = svc.auth.fields.find((x) => x.id === id);
   if (!f) return null;
-  const kind: FieldKind = f.secret ? "key" : f.choices ? "choice" : f.charset ? "text" : "plain";
   return {
-    kind,
-    group: f.group,
+    kind: f.type,
     label: f.label,
-    help: f.help,
-    secret: f.secret,
+    help: f.help ?? null,
     choices: f.choices ?? null,
+    display: f.type === "choice" ? f.display ?? "select" : null,
     charset: f.charset ?? null,
     max: f.max ?? null,
     default: f.default ?? null,
     stateEnv: f.state_env ?? null,
+    advanced: f.advanced,
+    restart: f.restart ?? (f.type === "secret" ? "onAddRemove" : "always"),
   };
 }
 
@@ -123,7 +130,7 @@ export function credentialsFor(manifest: Manifest, svc: Service): Credential[] {
       ? { ...base(key, variable, "env"), label: key }
       : { ...base(key, key, "env"), label: key, editable: false, readOnlyReason: NOT_MAPPED, rotatable: false, clearable: false, var: "" };
     c.envKey = key;
-    c.revealable = onVps && svc.auth.kind === "env";
+    c.revealable = onVps && svc.auth.kind === "env" && (c.field === null || c.field.kind === "password");
     out.push(c);
   }
   for (const variable of svc.auth.vault_vars) {

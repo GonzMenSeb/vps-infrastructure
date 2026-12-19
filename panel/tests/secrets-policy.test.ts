@@ -259,14 +259,15 @@ ansible("the roles/judicabot value guard", () => {
   });
 
   test("refuses a setting outside its allowed choices, naming it and the choices, and accepts every listed one", () => {
-    const fields = group.panel_service_auth.judicabot.fields as { id: string; choices?: string[] }[];
+    const fields = group.panel_service_auth.judicabot.fields as { id: string; choices?: { value: string }[] }[];
     const vars: Record<string, string> = { TUTELA2_PROVEEDOR_LLM: "vault_judicabot_llm_provider", TUTELA2_MODELO: "vault_judicabot_llm_model", TUTELA2_GEMINI_MODELO: "vault_judicabot_gemini_model", TUTELA2_JEV_MODO: "vault_judicabot_jev_mode" };
     for (const f of fields.filter((x) => x.choices)) {
       const bad = run({ [vars[f.id]!]: "not-a-listed-value" });
       expect(bad.code).not.toBe(0);
       expect(bad.out).toContain(f.id);
-      expect(bad.out).toContain(f.choices!.join(", "));
-      for (const ok of f.choices!) {
+      const values = f.choices!.map((c) => c.value);
+      expect(bad.out).toContain(values.join(", "));
+      for (const ok of values) {
         const r = run({ [vars[f.id]!]: ok });
         expect({ f: f.id, ok, code: r.code, out: r.code === 0 ? "" : r.out.slice(-500) }).toEqual({ f: f.id, ok, code: 0, out: "" });
       }

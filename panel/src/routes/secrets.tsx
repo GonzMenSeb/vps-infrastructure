@@ -1,14 +1,17 @@
 import type { Database } from "bun:sqlite";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { z } from "zod";
 import { NOT_CONFIGURED, RECENT_EDIT_MS, type SecretActions } from "../actions/secrets";
 import { type AppEnv, type AuthedSession, csrfGuard, isFresh, reauthHref, requireFresh } from "../auth/session";
 import type { Config } from "../config";
 import { indexManifest, type Manifest } from "../manifest";
 import { credentialsFor, findCredential, type Credential } from "../secrets/credentials";
 import { deployedState } from "../secrets/deployed";
+import { MAX_BATCH, diffSettings, draftFrom, settingsConsequence, settingsOf } from "../secrets/settings";
 import { generatePassword } from "../secrets/values";
 import type { EditView, SecretsView } from "../views/auth-model";
 import { AuthResultPage } from "../views/auth-result";
+import { ReviewFragment } from "../views/auth-kit";
 
 export interface SecretRoutesDeps {
   cfg: Config;
@@ -41,6 +44,7 @@ export async function secretsView(
         editBuild: r.edit_build,
         deployBuild: r.deploy_build,
         commit: r.commit_sha,
+        batchId: r.batch_id,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
       }))
@@ -52,6 +56,7 @@ export async function secretsView(
     reauthHref: reauthHref(d.cfg, authTabPath(serviceId)),
     revealSeconds: d.cfg.SECRETS_REVEAL_SECONDS,
     reauthMinutes: Math.round(d.cfg.SECRETS_REAUTH_SECONDS / 60),
+    signedInMinutes: session.reauthAt > 0 ? Math.max(0, Math.floor((now - session.reauthAt) / 60_000)) : null,
     job: d.cfg.SECRETS_JOB,
     applyJob: d.cfg.SECRETS_APPLY_JOB,
     edits,
@@ -63,7 +68,7 @@ export async function secretsView(
 export function secretsSignature(v: SecretsView): string[] {
   return [
     `secrets:${v.enabled}:${v.fresh}`,
-    ...v.edits.map((e) => [e.cred, e.op, e.stage, e.editBuild ?? "", e.deployBuild ?? "", e.message ?? ""].join("|")),
+    ...v.edits.map((e) => [e.cred, e.op, e.stage, e.editBuild ?? "", e.deployBuild ?? "", e.message ?? "", e.batchId ?? ""].join("|")),
     ...Object.entries(v.deployed).map(([id, st]) => `deployed:${id}:${JSON.stringify(st)}`),
   ];
 }
@@ -93,6 +98,54 @@ export function secretRoutes(d: SecretRoutesDeps): Hono<AppEnv> {
       status,
     );
   };
+
+  const batchSchema = z.array(z.object({ id: z.string().min(1).max(128), value: z.string().max(512).nullable() })).min(1).max(MAX_BATCH);
+
+  app.post("/services/:id/auth/review", d.apiSession, csrfGuard(), async (c) => {
+    c.header("cache-control", "no-store");
+    const svc = index.byId.get(c.req.param("id") ?? "");
+    if (!svc || svc.auth.fields.length === 0) return c.text("There is no such settings page.", 404);
+    const creds = credentialsFor(d.manifest, svc);
+    const settings = settingsOf(svc, creds);
+    const deployed = await deployedState(svc, creds, d.cfg.ENV_FILES_ROOT);
+    const diff = diffSettings(settings, deployed, draftFrom(await c.req.parseBody(), settings));
+    const view = await secretsView(d, svc.id, c.get("session"), d.now?.());
+    const changes = diff.ok ? diff.changes : [];
+    const busy = view.edits.some((e) => ["starting", "queued", "editing", "deploying"].includes(e.stage));
+    return c.html(
+      String(
+        await (
+          <ReviewFragment
+            serviceName={svc.name}
+            url={`/services/${encodeURIComponent(svc.id)}/auth/batch`}
+            changes={changes}
+            consequence={settingsConsequence(svc.name, changes)}
+            canApply={view.enabled && view.fresh}
+            blocked={busy ? `A deploy is already in progress for ${svc.name}. Apply when it finishes.` : view.enabled ? null : view.disabledReason}
+            signedIn={view.signedInMinutes}
+            reauthHref={view.reauthHref}
+            error={diff.ok ? null : diff.error}
+          />
+        ).toString(),
+      ),
+    );
+  });
+
+  app.post("/services/:id/auth/batch", d.session, csrfGuard(), fresh(false), async (c) => {
+    const svc = index.byId.get(c.req.param("id") ?? "");
+    if (!svc || svc.auth.fields.length === 0) return result(c, 404, { title: "Not found", message: "There is no such settings page.", serviceId: null });
+    if (!d.secrets?.canEdit) return result(c, 503, { title: "Editing is not available", message: d.secrets?.blockedReason ?? NOT_CONFIGURED, serviceId: svc.id });
+    const raw = (await c.req.parseBody())["changes"];
+    let parsed: z.infer<typeof batchSchema>;
+    try {
+      parsed = batchSchema.parse(JSON.parse(typeof raw === "string" ? raw : ""));
+    } catch {
+      return result(c, 400, { title: "The changes were not applied", message: "The request did not carry a list of changes.", serviceId: svc.id });
+    }
+    const r = await d.secrets.batch(c.get("session").login, svc.id, parsed);
+    if (!r.ok) return result(c, r.outcome === "busy" ? 409 : r.outcome === "rejected" ? 400 : 502, { title: "The changes were not applied", message: r.message, serviceId: svc.id });
+    return c.redirect(authTabPath(svc.id), 303);
+  });
 
   app.post("/services/:id/auth/:key/reveal", d.apiSession, csrfGuard(), fresh(true), async (c) => {
     c.header("cache-control", "no-store");
