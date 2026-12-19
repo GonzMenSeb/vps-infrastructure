@@ -635,9 +635,11 @@ panel_service_auth:
 
 # Every vault variable in panel_service_auth must be in exactly one of panel_secret_editable and
 # panel_secret_locked, so a variable someone adds there is read-only until it is classified here.
-# roles/panel asserts this. panel_secret_vars (editable minus locked) is what the panel-secrets job
-# and the panel's manifest receive as the allowlist; only main-VPS services are listed because
-# vps-deploy runs playbook.yml and never jenkins-playbook.yml.
+# roles/panel asserts this. panel_secret_vars (editable minus locked) is the allowlist of both the
+# panel's manifest and the panel-secrets job; the job evaluates it (and panel_hash_vars,
+# panel_secret_clearable and panel_secret_min_length below) from this file on main each run, with
+# infra/jenkins/panel-allowlists.yml, so a change here needs no Jenkins change. Only main-VPS
+# services are listed because the Jenkins host is not part of playbook.yml.
 panel_secret_editable:
   - vault_brujula_password
   - vault_decabot_gemini_api_key
@@ -704,8 +706,8 @@ panel_secret_clearable:
   - vault_judicabot_llm_model
   - vault_judicabot_llm_provider
 
-# Minimum lengths for editable variables, enforced by the panel and by panel-secrets.sh (rendered
-# as PANEL_SECRET_MIN). Externally issued ids and keys (Strava, the GitHub OAuth app, Gemini) have
+# Minimum lengths for editable variables, enforced by the panel and by panel-secrets.sh (which reads
+# this table from main). Externally issued ids and keys (Strava, the GitHub OAuth app, Gemini) have
 # no floor of their own. roles/judicabot asserts the same 12 for its password.
 panel_secret_min_length:
   vault_decabot_password: 12

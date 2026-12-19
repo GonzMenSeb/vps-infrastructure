@@ -70,8 +70,9 @@ trap 'rm -rf "$work"' EXIT
 printf '[defaults]\n' >"$work/ansible.cfg"
 export ANSIBLE_CONFIG="$work/ansible.cfg"
 
-# Reads the four lists from group_vars/all.yml of the freshly fetched main. Every ANSIBLE_ variable
-# Jenkins or a caller might have set is irrelevant: the lists are whatever the play prints.
+# Reads the four lists from group_vars/all.yml of the freshly fetched main. Nothing from the job's
+# environment (the old PANEL_* global variables included) is consulted: the lists are whatever the
+# play prints from that one file.
 policy_line() {
   local key=$1 line
   line=$(grep -E "^$key=" "$work/policy.txt" || true)
@@ -81,8 +82,11 @@ policy_line() {
 
 load_policy() {
   [ -f "$WORK_DIR/$GROUP_FILE" ] || die "$GROUP_FILE is missing from the checkout; nothing was edited"
+  # No vault is read here, and the checkout is evaluated as code, so the play gets a throwaway password
+  # file (ansible-core 2.20 refuses to start when a configured default one is missing), never the real one.
+  printf x >"$work/no-vault-pass"
   LC_ALL=C.UTF-8 ANSIBLE_LOCALHOST_WARNING=False ANSIBLE_INVENTORY_UNPARSED_WARNING=False ANSIBLE_NOCOLOR=True \
-    ANSIBLE_VAULT_PASSWORD_FILE=$VAULT_PASSWORD_FILE ansible-playbook -i localhost, -c local -e "policy_vars_file=$WORK_DIR/$GROUP_FILE" -e "policy_out=$work/policy.txt" \
+    ANSIBLE_VAULT_PASSWORD_FILE=$work/no-vault-pass ansible-playbook -i localhost, -c local -e "policy_vars_file=$WORK_DIR/$GROUP_FILE" -e "policy_out=$work/policy.txt" \
     "$POLICY_PLAYBOOK" >"$work/policy.out" 2>&1 \
     || { tail -n 4 "$work/policy.out" | cut -c1-200 >&2 || true; die "could not compute the allowlists from $GROUP_FILE; nothing was edited"; }
   local secret hash clearable min token
