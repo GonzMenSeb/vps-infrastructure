@@ -55,7 +55,8 @@ ansible-playbook playbook.yml
 # One service only (every role in playbook.yml carries a tag matching its name)
 ansible-playbook playbook.yml --tags decabot
 
-# Jenkins host only
+# Jenkins host only: by hand for what needs a restart (image, plugins, compose, JVM options) and once
+# after the jenkins-config job was introduced. Jenkins configuration changes apply by themselves.
 ansible-playbook jenkins-playbook.yml
 
 # Dry run
@@ -77,7 +78,8 @@ ansible-playbook tests/w1-health-check.yml
 .
 ├── inventory.yml                 # Hosts (vps, jenkins, w1) — values from vault
 ├── playbook.yml                  # Main VPS deploy
-├── jenkins-playbook.yml          # Jenkins VPS deploy
+├── jenkins-playbook.yml          # Jenkins VPS deploy (restarts Jenkins; by hand)
+├── jenkins-config-playbook.yml   # Jenkins configuration by JCasC reload, run by the jenkins-config job
 ├── w1-playbook.yml               # w1 agent host (by hand)
 ├── w1-reboot-playbook.yml        # w1 guarded reboot (by hand)
 ├── group_vars/all.yml            # Shared vars (domain, subdomains, image pins)

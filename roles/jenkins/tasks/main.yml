@@ -102,6 +102,19 @@
     project_src: "{{ jenkins_dir }}"
     state: present
 
+- name: Fingerprint what this Jenkins image and container are built from
+  import_tasks: fingerprint.yml
+
+# Read by the jenkins-config job (hot_apply.yml): while it differs from the repository there is a
+# change that only a restart or an image rebuild applies, and the job refuses to apply anything.
+- name: Record what the running Jenkins was built from
+  copy:
+    content: "{{ jenkins_restart_fingerprint }}\n"
+    dest: "{{ jenkins_data_dir }}/{{ jenkins_restart_stamp }}"
+    mode: "0644"
+    owner: "1000"
+    group: "1000"
+
 - name: Install weekly docker prune cron on jenkins host
   ansible.builtin.cron:
     name: "jenkins-docker-weekly-prune"

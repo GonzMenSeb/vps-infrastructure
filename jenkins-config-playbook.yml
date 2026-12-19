@@ -1,0 +1,19 @@
+---
+# Applies roles/jenkins/templates/casc.yml.j2 to the running Jenkins with a JCasC reload. It runs on
+# the Jenkins controller itself, from the jenkins-config job (infra/jenkins/jenkins-config.sh), and
+# never restarts anything: a change that needs a restart is refused and left to jenkins-playbook.yml.
+- name: Apply the Jenkins configuration without restarting Jenkins
+  hosts: jenkins
+  connection: local
+  become: false
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  vars_files:
+    - vault.yml
+
+  tasks:
+    - name: Reload Jenkins from the rendered casc.yml
+      ansible.builtin.import_role:
+        name: jenkins
+        tasks_from: hot_apply

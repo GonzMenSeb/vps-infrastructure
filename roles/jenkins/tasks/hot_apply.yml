@@ -1,0 +1,202 @@
+---
+# Applies casc.yml.j2 to the Jenkins this runs inside of, with a JCasC reload and no restart. The file
+# Jenkins last applied is {{ jenkins_container_home }}/casc.yml, so "what Jenkins runs" and "what is
+# on disk" are one thing: it is replaced only together with a reload that Jenkins accepted, and put
+# back if it did not. Run by jenkins-config-playbook.yml from the jenkins-config job.
+- name: Find the file Jenkins last applied
+  stat:
+    path: "{{ jenkins_container_home }}/casc.yml"
+  register: jenkins_live_casc
+
+- name: Stop unless this runs inside the Jenkins container
+  fail:
+    msg: "{{ jenkins_container_home }}/casc.yml does not exist: this play only runs on the Jenkins controller itself, from the jenkins-config job"
+  when: not jenkins_live_casc.stat.exists
+
+- name: Fingerprint the image and container inputs in this checkout
+  import_tasks: fingerprint.yml
+
+- name: Read the fingerprint jenkins-playbook.yml recorded for the running Jenkins
+  slurp:
+    src: "{{ jenkins_container_home }}/{{ jenkins_restart_stamp }}"
+  register: jenkins_stamp
+  failed_when: false
+
+- name: Stop when the running Jenkins was never recorded
+  fail:
+    msg: >-
+      No restart stamp ({{ jenkins_restart_stamp }}) in {{ jenkins_container_home }}: this Jenkins has not been
+      brought up by a jenkins-playbook.yml that records its state. Run jenkins-playbook.yml by hand once,
+      when no build is running.
+  when: jenkins_stamp.content is not defined
+
+- name: Refuse a change that needs a restart
+  fail:
+    msg: >-
+      The Jenkins image, plugins, compose file or JVM options changed on main since this Jenkins last started
+      (Dockerfile, plugins.txt, docker-compose.yml.j2, jenkins_host or jenkins_data_dir). Applying that restarts
+      Jenkins and kills running builds, so this job never does it and has applied nothing, not even a
+      configuration change that came with it. Run jenkins-playbook.yml by hand when no build is running.
+  when: (jenkins_stamp.content | b64decode | trim) != jenkins_restart_fingerprint
+
+- name: Render the configuration and compare it with what Jenkins runs
+  template:
+    src: casc.yml.j2
+    dest: "{{ jenkins_container_home }}/casc.yml"
+  check_mode: true
+  diff: false
+  no_log: true
+  ignore_errors: true
+  register: jenkins_casc_plan
+
+- name: Stop when casc.yml.j2 does not render
+  fail:
+    msg: "casc.yml.j2 does not render with this checkout and vault: {{ jenkins_casc_plan.msg | default('no message') | string | truncate(400) }}"
+  when: jenkins_casc_plan is failed
+
+- name: Report that Jenkins already runs this configuration
+  debug:
+    msg: "Jenkins already runs the configuration casc.yml.j2 renders to: nothing to apply, no reload."
+  when: jenkins_casc_plan is not changed
+
+- name: Apply the configuration
+  when: jenkins_casc_plan is changed
+  vars:
+    jenkins_reload_script: "{{ role_path }}/files/jcasc-reload.sh"
+  block:
+    - name: Read the admin password the running Jenkins has, from the file it last applied
+      slurp:
+        src: "{{ jenkins_container_home }}/casc.yml"
+      register: jenkins_live_casc_content
+      no_log: true
+
+    - name: Take the admin password out of it
+      set_fact:
+        jenkins_live_admin_password: >-
+          {{ (jenkins_live_casc_content.content | b64decode | from_yaml).jenkins.securityRealm.local.users
+             | selectattr('id', 'equalto', 'admin') | map(attribute='password') | first }}
+      no_log: true
+      ignore_errors: true
+      register: jenkins_admin_password_read
+
+    - name: Stop when the running configuration has no admin user to sign in as
+      fail:
+        msg: "The file Jenkins last applied has no local user 'admin': apply the configuration by hand with jenkins-playbook.yml."
+      when: jenkins_admin_password_read is failed
+
+    - name: Wait until vps-deploy is neither running nor queued
+      command: "{{ jenkins_reload_script }} busy vps-deploy"
+      environment:
+        JCASC_PASSWORD: "{{ jenkins_live_admin_password }}"
+        JCASC_URL: "{{ jenkins_loopback_url }}"
+      register: jenkins_deploy_busy
+      failed_when: jenkins_deploy_busy.rc not in [0, 1]
+      changed_when: false
+      until: jenkins_deploy_busy.rc != 0
+      retries: "{{ jenkins_config_idle_retries }}"
+      delay: 20
+      ignore_errors: true
+
+    - name: Stop when Jenkins could not say whether vps-deploy is running
+      fail:
+        msg: "Could not read the state of vps-deploy: {{ jenkins_deploy_busy.stderr | default('') | truncate(400) }}"
+      when: jenkins_deploy_busy.rc | default(2) not in [0, 1]
+
+    - name: Stop when vps-deploy never finished
+      fail:
+        msg: >-
+          vps-deploy was still running or queued after {{ (jenkins_config_idle_retries | int * 20 / 60) | round | int }}
+          minutes, so nothing was applied. The next push to main that touches a Jenkins input runs this job again, or
+          run jenkins-playbook.yml by hand when no build is running.
+      when: jenkins_deploy_busy.rc | default(2) == 0
+
+    - name: Say whether the apply had to wait for vps-deploy
+      debug:
+        msg: >-
+          {{ 'Waited for vps-deploy: it was idle at check ' ~ jenkins_deploy_busy.attempts
+             if (jenkins_deploy_busy.attempts | default(1) | int) > 1 else 'vps-deploy was already idle.' }}
+
+    - name: Render the candidate beside the live file
+      template:
+        src: casc.yml.j2
+        dest: "{{ jenkins_container_home }}/casc.yml.candidate"
+        mode: "0600"
+      diff: false
+      no_log: true
+
+    - name: Have Jenkins validate the candidate before anything is replaced
+      command: "{{ jenkins_reload_script }} check {{ jenkins_container_home }}/casc.yml.candidate"
+      environment:
+        JCASC_PASSWORD: "{{ jenkins_live_admin_password }}"
+        JCASC_URL: "{{ jenkins_loopback_url }}"
+      changed_when: false
+
+    - name: Replace the live file and reload
+      block:
+        - name: Keep the file Jenkins runs now
+          copy:
+            src: "{{ jenkins_container_home }}/casc.yml"
+            dest: "{{ jenkins_container_home }}/casc.yml.previous"
+            remote_src: true
+            mode: "0600"
+          no_log: true
+
+        - name: Put the candidate in place
+          copy:
+            src: "{{ jenkins_container_home }}/casc.yml.candidate"
+            dest: "{{ jenkins_container_home }}/casc.yml"
+            remote_src: true
+            mode: "0644"
+          no_log: true
+
+        - name: Reload the configuration without restarting Jenkins
+          command: "{{ jenkins_reload_script }} reload"
+          environment:
+            JCASC_PASSWORD: "{{ jenkins_live_admin_password }}"
+            JCASC_URL: "{{ jenkins_loopback_url }}"
+      rescue:
+        - name: Put the previous file back
+          copy:
+            src: "{{ jenkins_container_home }}/casc.yml.previous"
+            dest: "{{ jenkins_container_home }}/casc.yml"
+            remote_src: true
+            mode: "0644"
+          no_log: true
+          ignore_errors: true
+
+        - name: Reload the previous configuration so Jenkins matches the file again
+          command: "{{ jenkins_reload_script }} reload"
+          environment:
+            JCASC_PASSWORD: "{{ jenkins_live_admin_password }}"
+            JCASC_URL: "{{ jenkins_loopback_url }}"
+          register: jenkins_reload_previous
+          ignore_errors: true
+
+        # A reload that failed after the security realm was applied leaves Jenkins with the new admin password.
+        - name: Try the admin password of the new configuration if the old one is no longer accepted
+          command: "{{ jenkins_reload_script }} reload"
+          environment:
+            JCASC_PASSWORD: "{{ vault_jenkins_admin_password }}"
+            JCASC_URL: "{{ jenkins_loopback_url }}"
+          when: jenkins_reload_previous is failed
+          ignore_errors: true
+
+        - name: Fail with what happened
+          fail:
+            msg: >-
+              Jenkins did not accept the new configuration. The previous casc.yml is back on disk and was
+              reloaded, so Jenkins runs what it ran before; the reason is in the Jenkins log and in the
+              output above. Fix casc.yml.j2 (or the vault) and push again, or run jenkins-playbook.yml by hand.
+  always:
+    - name: Remove the candidate and the saved copy
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ jenkins_container_home }}/casc.yml.candidate"
+        - "{{ jenkins_container_home }}/casc.yml.previous"
+
+- name: Report the applied configuration
+  debug:
+    msg: "Jenkins reloaded its configuration from casc.yml.j2 without restarting."
+  when: jenkins_casc_plan is changed

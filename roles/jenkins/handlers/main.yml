@@ -3,3 +3,10 @@
   community.docker.docker_compose_v2:
     project_src: "{{ jenkins_dir }}"
     state: restarted
+
+# A job that Job DSL adds while Jenkins starts exists on disk but answers 404 until the
+# configuration is applied once more, so every restart is followed by one JCasC reload. Nothing is
+# running right after a restart, and a reload never kills a build anyway.
+- name: reload jenkins configuration after a restart
+  listen: restart jenkins
+  ansible.builtin.include_tasks: reload_after_restart.yml

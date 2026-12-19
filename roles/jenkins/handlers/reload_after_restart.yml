@@ -1,0 +1,23 @@
+---
+- name: Wait for Jenkins, then have JCasC apply its file once more
+  command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - jenkins
+      - bash
+      - -c
+      - IFS= read -r JCASC_PASSWORD; export JCASC_PASSWORD; exec bash -s reload-when-ready
+    stdin: "{{ vault_jenkins_admin_password }}\n{{ lookup('file', role_path ~ '/files/jcasc-reload.sh') }}"
+  register: jenkins_reload_after_restart
+  failed_when: false
+  changed_when: jenkins_reload_after_restart.rc == 0
+  no_log: true
+
+- name: Stop when the reload after the restart failed
+  fail:
+    msg: >-
+      Jenkins restarted, but the follow-up configuration reload failed, so a job added by this run may answer
+      404 until it is reloaded: {{ jenkins_reload_after_restart.stderr | default('') | truncate(600) }}
+  when: jenkins_reload_after_restart.rc != 0

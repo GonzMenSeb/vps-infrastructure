@@ -1,0 +1,11 @@
+---
+# Everything that cannot be applied without restarting Jenkins or rebuilding its image: the Dockerfile
+# (JVM options, tools), plugins.txt, the compose file, and the two variables the compose file reads.
+- name: Fingerprint what the Jenkins image and container are built from
+  set_fact:
+    jenkins_restart_fingerprint: >-
+      {{ [lookup('file', role_path ~ '/files/Dockerfile'),
+          lookup('file', role_path ~ '/files/plugins.txt'),
+          lookup('file', role_path ~ '/templates/docker-compose.yml.j2'),
+          jenkins_host,
+          jenkins_data_dir] | join('\n---\n') | hash('sha256') }}

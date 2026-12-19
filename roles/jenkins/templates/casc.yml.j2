@@ -19,14 +19,6 @@ jenkins:
             value: "ubuntu@{{ vault_main_vps_ip }}"
           - key: "PANEL_URL"
             value: "https://{{ panel_host }}"
-          - key: "PANEL_SECRET_VARS"
-            value: "{{ panel_secret_vars | join(' ') }}"
-          - key: "PANEL_HASH_VARS"
-            value: "{{ panel_hash_vars | join(' ') }}"
-          - key: "PANEL_CLEARABLE_VARS"
-            value: "{{ panel_secret_clearable | join(' ') }}"
-          - key: "PANEL_SECRET_MIN"
-            value: "{{ panel_secret_min_length | dictsort | map('join', ':') | join(' ') }}"
           - key: "PANEL_SECRETS_REPO"
             value: "{{ github_repo_ssh_url }}"
 
@@ -118,12 +110,9 @@ credentials:
               description: "Bearer token for https://{{ categorizer_host }} - used by Eval Gate"
               secret: "{{ vault_categorizer_api_token }}"
 
-# Adding a NEW job here needs a "Reload Configuration from Disk" after the play, or a
-# second restart. JCasC's job DSL runs at SYSTEM_CONFIG_ADAPTED and writes the new
-# jobs/<name>/config.xml, but the item map has already been built, so the job exists on
-# disk and 404s in the UI and API until Jenkins re-reads it. Existing jobs update in
-# place and are unaffected. Observed on decabot-deploy, 29 Jul 2026:
-#   curl -u admin:… -X POST https://jenkins.web.vespiridion.org/reload
+# A job added here is created by the jenkins-config job's reload and is visible at once. After a RESTART
+# (jenkins-playbook.yml) a new job exists on disk but answers 404 until the configuration is applied once
+# more, which is why the restart handler is followed by a reload. Observed on decabot-deploy, 29 Jul 2026.
 jobs:
   - script: |
       pipelineJob('vps-deploy') {
@@ -341,7 +330,7 @@ jobs:
           }
         }
         parameters {
-          stringParam('VAR_NAME', '', 'Variable to set; must be in PANEL_SECRET_VARS or PANEL_HASH_VARS')
+          stringParam('VAR_NAME', '', 'Variable to set; must be on the allowlist that group_vars/all.yml on main defines (panel_secret_vars or panel_hash_vars)')
         }
         configure { project ->
           project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions' << 'hudson.model.PasswordParameterDefinition' {
@@ -356,6 +345,43 @@ jobs:
           }
         }
         logRotator(-1, 10)
+        properties {
+          disableConcurrentBuilds()
+        }
+      }
+  # Applies this very file to the running Jenkins with a JCasC reload, no restart (jenkins-config-playbook.yml,
+  # run by infra/jenkins/jenkins-config.sh). Git's path restriction decides whether a push starts it at all, from
+  # jenkins_config_input_regions, so a push that touches no Jenkins input never creates a build. The 30 s quiet
+  # period lets the vps-deploy that the same push starts get queued first; the job then waits for it to finish.
+  # It is not declared in the Jenkinsfile: casc owns concurrency and retention, as for panel-secrets.
+  - script: |
+      pipelineJob('jenkins-config') {
+        description('Apply roles/jenkins/templates/casc.yml.j2 to this Jenkins with a configuration reload, without restarting it. Starts only for a push to main that touches a Jenkins input; changes that need a restart are refused.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('{{ github_repo_ssh_url }}')
+                  credentials('github-ssh-key')
+                }
+                branches('*/main')
+                extensions {
+                  pathRestriction {
+                    includedRegions('{{ jenkins_config_input_regions | join("\\n") }}')
+                    excludedRegions('')
+                  }
+                }
+              }
+            }
+            scriptPath('infra/jenkins/jenkins-config.Jenkinsfile')
+          }
+        }
+        triggers {
+          githubPush()
+        }
+        quietPeriod(30)
+        logRotator(-1, 20)
         properties {
           disableConcurrentBuilds()
         }

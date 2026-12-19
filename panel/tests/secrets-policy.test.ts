@@ -70,7 +70,7 @@ function play(tasks: unknown[], extra: Record<string, unknown> = {}, files: stri
   const dir = join(scratch, `run-${runs++}`);
   Bun.spawnSync(["mkdir", "-p", dir]);
   const names = new Set<string>();
-  for (const f of ["group_vars/all.yml", "host_vars/jenkins.yml", "roles/jenkins/templates/casc.yml.j2", ...files]) {
+  for (const f of ["group_vars/all.yml", "host_vars/jenkins.yml", "roles/jenkins/defaults/main.yml", "roles/jenkins/templates/casc.yml.j2", ...files]) {
     for (const m of read(f).matchAll(/\bvault_[a-z0-9_]+/g)) names.add(m[0]);
   }
   writeFileSync(join(dir, "stubs.json"), JSON.stringify(Object.fromEntries([...names].map((n) => [n, `stub-${n}`]))));
@@ -80,7 +80,7 @@ function play(tasks: unknown[], extra: Record<string, unknown> = {}, files: stri
       hosts: "localhost",
       connection: "local",
       gather_facts: false,
-      vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/jenkins.yml"), ...varsFiles, join(dir, "stubs.json")],
+      vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/jenkins.yml"), join(ROOT, "roles/jenkins/defaults/main.yml"), ...varsFiles, join(dir, "stubs.json")],
       tasks,
     },
   ];
@@ -102,35 +102,71 @@ function renderCasc(extra: Record<string, unknown> = {}) {
   return { casc, env };
 }
 
-ansible("what Ansible hands to the Jenkins job", () => {
-  test("PANEL_SECRET_VARS is exactly the editable list minus the locked variables", () => {
-    const { env } = renderCasc();
-    expect(env.get("PANEL_SECRET_VARS")!.split(" ")).toEqual([...editable].filter((v) => !locked.includes(v)).sort());
+function derivePolicy(extra: Record<string, unknown> = {}) {
+  const dir = join(scratch, `policy-${runs++}`);
+  Bun.spawnSync(["mkdir", "-p", dir]);
+  writeFileSync(join(dir, "extra.json"), JSON.stringify({ ...extra, policy_vars_file: join(ROOT, "group_vars/all.yml"), policy_out: join(dir, "policy.txt") }));
+  const r = Bun.spawnSync(["ansible-playbook", "-i", "localhost,", "-c", "local", "-e", `@${join(dir, "extra.json")}`, join(ROOT, "infra/jenkins/panel-allowlists.yml")], {
+    cwd: dir,
+    env: { ...process.env, LC_ALL: "C.UTF-8", ANSIBLE_LOCALHOST_WARNING: "False", ANSIBLE_INVENTORY_UNPARSED_WARNING: "False", ANSIBLE_NOCOLOR: "True" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (r.exitCode !== 0) throw new Error(`policy derivation failed:\n${(r.stdout.toString() + r.stderr.toString()).slice(-1500)}`);
+  const out = new Map<string, string[]>();
+  for (const line of readFileSync(join(dir, "policy.txt"), "utf8").trimEnd().split("\n")) {
+    const eq = line.indexOf("=");
+    out.set(line.slice(0, eq), line.slice(eq + 1).split(" ").filter(Boolean));
+  }
+  return out;
+}
+
+ansible("what panel-secrets derives from main", () => {
+  test("the secret list is exactly the editable list minus the locked variables", () => {
+    expect(derivePolicy().get("secret")).toEqual([...editable].filter((v) => !locked.includes(v)).sort());
   });
 
   test("a vault variable nobody classified is not editable", () => {
     const auth = structuredClone(group.panel_service_auth);
     auth.decabot.vault_vars.push("vault_brand_new_thing");
-    const { env } = renderCasc({ panel_service_auth: auth });
-    expect(env.get("PANEL_SECRET_VARS")!.split(" ")).not.toContain("vault_brand_new_thing");
-    expect(env.get("PANEL_SECRET_VARS")!.split(" ")).toContain("vault_decabot_password");
+    const secret = derivePolicy({ panel_service_auth: auth }).get("secret")!;
+    expect(secret).not.toContain("vault_brand_new_thing");
+    expect(secret).toContain("vault_decabot_password");
   });
 
   test("a variable that is both editable and locked is not editable", () => {
-    const { env } = renderCasc({ panel_secret_locked: { ...group.panel_secret_locked, vault_decabot_password: "both lists on purpose for this test" } });
-    expect(env.get("PANEL_SECRET_VARS")!.split(" ")).not.toContain("vault_decabot_password");
+    const secret = derivePolicy({ panel_secret_locked: { ...group.panel_secret_locked, vault_decabot_password: "both lists on purpose for this test" } }).get("secret")!;
+    expect(secret).not.toContain("vault_decabot_password");
   });
 
-  test("PANEL_SECRET_MIN carries name:length pairs for the same numbers the panel manifest gets", () => {
-    const { env } = renderCasc();
+  test("the minimum list carries name:length pairs for the same numbers the panel manifest gets", () => {
     const pairs = Object.entries(minLength)
       .map(([k, v]) => `${k}:${v}`)
       .sort();
-    expect(env.get("PANEL_SECRET_MIN")!.split(" ").sort()).toEqual(pairs);
+    expect([...derivePolicy().get("min")!].sort()).toEqual(pairs);
     expect(pairs.length).toBeGreaterThanOrEqual(7);
     const manifest = read("roles/panel/templates/services.json.j2");
     expect(manifest).toContain("panel_secret_min_length");
     expect(manifest).toContain("panel_secret_vars");
+  });
+
+  test("the hash list is the variables the panel services declare as hashed", () => {
+    expect(derivePolicy().get("hash")).toEqual(["traefik_dashboard_auth"]);
+  });
+
+  test("every derived name is a plain identifier, so panel-secrets.sh can read the lists word by word", () => {
+    const policy = derivePolicy();
+    for (const key of ["secret", "hash", "clearable"]) for (const name of policy.get(key)!) expect({ key, name, ok: /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) }).toEqual({ key, name, ok: true });
+    for (const entry of policy.get("min")!) expect({ entry, ok: /^[A-Za-z_][A-Za-z0-9_]{0,127}:[1-9][0-9]{0,3}$/.test(entry) }).toEqual({ entry, ok: true });
+  });
+});
+
+ansible("what Ansible hands to the Jenkins job", () => {
+  test("the casc no longer carries the panel policy: the job reads it from main, so Jenkins cannot hold a stale copy", () => {
+    const { env } = renderCasc();
+    expect([...env.keys()].filter((k) => /^PANEL_(SECRET_VARS|HASH_VARS|CLEARABLE_VARS|SECRET_MIN)$/.test(k))).toEqual([]);
+    expect([...env.keys()].sort()).toEqual(["PANEL_SECRETS_REPO", "PANEL_URL", "REGISTRY", "VPS_HOST"]);
+    expect(read("roles/jenkins/templates/casc.yml.j2")).not.toMatch(/\{\{[^}]*panel_(secret|hash)/);
   });
 
   test("the write credential is described as global, not as restricted to panel-secrets", () => {
@@ -285,9 +321,8 @@ ansible("the roles/judicabot value guard", () => {
 });
 
 ansible("the clearable list in what Ansible hands out", () => {
-  test("the Jenkins job receives exactly panel_secret_clearable", () => {
-    const { env } = renderCasc();
-    expect(env.get("PANEL_CLEARABLE_VARS")!.split(" ")).toEqual(group.panel_secret_clearable);
+  test("the Jenkins job derives exactly panel_secret_clearable", () => {
+    expect(derivePolicy().get("clearable")).toEqual(group.panel_secret_clearable);
   });
 
   test("the roles/panel guard fails and names a clearable variable that is not editable", () => {

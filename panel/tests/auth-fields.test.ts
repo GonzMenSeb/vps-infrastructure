@@ -264,6 +264,6 @@ describe("one place for the choices: group_vars, pinned to the JUDI-65 contract"
 
   test("the panel role and the Jenkins job both receive the clearable list", () => {
     expect(read("roles/panel/templates/services.json.j2")).toContain("'clearable': panel_secret_clearable");
-    expect(read("roles/jenkins/templates/casc.yml.j2")).toContain("panel_secret_clearable | join(' ')");
+    expect(read("infra/jenkins/panel-allowlists.yml")).toContain("panel_secret_clearable | join(' ')");
   });
 });
