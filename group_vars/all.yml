@@ -91,10 +91,10 @@ observability_agent_dir: /opt/observability
 loki_push_url: "https://{{ loki_push_host }}/loki/api/v1/push"
 prom_push_url: "https://{{ prom_push_host }}/api/v1/write"
 
-# Jenkins
+# Jenkins. Only the hostname is shared (Traefik, monitoring, the panel). Everything else that only
+# Jenkins consumes (the repository URLs its jobs clone, the input list of the jenkins-config job)
+# lives in roles/jenkins/defaults/main.yml, so a Jenkins-only edit does not touch this file.
 jenkins_host: "jenkins.{{ web_subdomain }}"
-jenkins_image: "jenkins/jenkins:lts-jdk21"
-github_repo_ssh_url: "git@github.com:GonzMenSeb/vps-infrastructure.git"
 
 # Zot registry (self-hosted OCI registry)
 zot_host: "zot.{{ web_subdomain }}"
@@ -107,7 +107,6 @@ miplata_host: "miplata.{{ web_subdomain }}"
 miplata_ro_user: metabase_ro
 miplata_api_image: "{{ zot_host }}/miplata/api:latest"
 miplata_web_image: "{{ zot_host }}/miplata/web:latest"
-miplata_repo_ssh_url: "git@github.com:GonzMenSeb/miplata.git"
 
 # Metabase
 metabase_image: "metabase/metabase:v0.60.1"
@@ -126,18 +125,14 @@ llm_inference_enabled: false
 # 415 after every layer uploads.
 decabot_host: "decabot.{{ web_subdomain }}"
 decabot_image: "{{ zot_host }}/losprompteros/decabot:latest"
-decabot_repo_ssh_url: "git@github.com:GonzMenSeb/Los-Prompteros-Project.git"
-
-# Brújula and Huella — the two COROS apps (Reflex + Gemini + COROS UCP; Huella adds Strava
-# OAuth). ONE repo, two images: the monorepo's infra/jenkins/Jenkinsfile gates on touched
-# paths and builds each app separately, so the SSH URL is a single shared variable and the
-# `brujula-deploy` / `huella-deploy` jobs both point at it.
-coros_repo_ssh_url: "git@github.com:GonzMenSeb/corosBot.git"
 
 judicabot_host: "judicabot.{{ web_subdomain }}"
 judicabot_image: "{{ zot_host }}/judicabot/judicabot:latest"
-judicabot_repo_url: "https://github.com/GonzMenSeb/judicabot.git"
 
+# Brújula and Huella — the two COROS apps (Reflex + Gemini + COROS UCP; Huella adds Strava
+# OAuth). ONE repo, two images: the monorepo's infra/jenkins/Jenkinsfile gates on touched
+# paths and builds each app separately; the Jenkins jobs' clone URL is coros_repo_ssh_url in
+# roles/jenkins/defaults/main.yml.
 brujula_host: "brujula.{{ web_subdomain }}"
 brujula_image: "{{ zot_host }}/coros/brujula:latest"
 
@@ -169,7 +164,6 @@ forgejo_github_user_id: "{{ panel_github_allowed_id }}"
 categorizer_host: "categorizer.{{ web_subdomain }}"
 categorizer_image: "{{ zot_host }}/miplata/categorizer:latest"
 categorizer_postgres_image: "pgvector/pgvector:pg16"
-categorizer_repo_ssh_url: "git@github.com:GonzMenSeb/miplata-categorizer.git"
 
 panel_host: "panel.{{ web_subdomain }}"
 panel_image: "{{ zot_host }}/panel/panel:latest"

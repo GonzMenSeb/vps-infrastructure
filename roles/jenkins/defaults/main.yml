@@ -1,3 +1,21 @@
 ---
 jenkins_dir: /opt/jenkins
 jenkins_data_dir: /opt/jenkins/data
+
+# Non-secret variables only Jenkins consumes (casc.yml.j2). They live here, not in
+# group_vars/all.yml, so that editing one is a Jenkins change and nothing else's.
+# Shared with other roles, and therefore still in group_vars/all.yml: jenkins_host, zot_host,
+# zot_registry_user, panel_host, categorizer_host (all derived from vault_domain through
+# web_subdomain), plus the vault_* secrets.
+# Upstream image the Dockerfile builds on; the Dockerfile pins its own FROM, so this is a record.
+jenkins_image: "jenkins/jenkins:lts-jdk21"
+
+# What the jobs clone.
+github_repo_ssh_url: "git@github.com:GonzMenSeb/vps-infrastructure.git"
+miplata_repo_ssh_url: "git@github.com:GonzMenSeb/miplata.git"
+decabot_repo_ssh_url: "git@github.com:GonzMenSeb/Los-Prompteros-Project.git"
+categorizer_repo_ssh_url: "git@github.com:GonzMenSeb/miplata-categorizer.git"
+judicabot_repo_url: "https://github.com/GonzMenSeb/judicabot.git"
+# ONE repo, two jobs: brujula-deploy and huella-deploy both clone the corosBot monorepo, whose
+# infra/jenkins/Jenkinsfile gates on touched paths and builds each app separately.
+coros_repo_ssh_url: "git@github.com:GonzMenSeb/corosBot.git"
