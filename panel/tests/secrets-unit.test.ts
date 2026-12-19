@@ -23,6 +23,14 @@ describe("allowlist and credentials", () => {
       "vault_decabot_gemini_api_key",
       "vault_decabot_password",
       "vault_huella_password",
+      "vault_judicabot_anthropic_api_key",
+      "vault_judicabot_gemini_api_key",
+      "vault_judicabot_gemini_model",
+      "vault_judicabot_jev_api_key",
+      "vault_judicabot_jev_mode",
+      "vault_judicabot_jev_model",
+      "vault_judicabot_llm_model",
+      "vault_judicabot_llm_provider",
       "vault_judicabot_password",
       "vault_miplata_admin_password",
       "vault_miplata_jwt_secret",
@@ -91,6 +99,21 @@ describe("allowlist and credentials", () => {
   test("gate passwords are rotatable, others are not, and the judicabot minimum comes from the manifest", () => {
     expect(cred("judicabot", "JUDICABOT_PASSWORD")).toMatchObject({ rotatable: true, minLength: 12, editable: true });
     expect(cred("decabot", "GEMINI_API_KEY").rotatable).toBe(false);
+  });
+
+  test("judicabot: the provider keys are write-only vault rows, the settings are env rows that are never revealed (the page shows their value), the policy switch is not offered", () => {
+    const rows = credentialsFor(manifest, svc("judicabot"));
+    const keys = ["vault_judicabot_anthropic_api_key", "vault_judicabot_gemini_api_key", "vault_judicabot_jev_api_key"];
+    for (const id of keys) {
+      expect(rows.find((r) => r.id === id)).toMatchObject({ source: "vault", var: id, revealable: false, editable: true, rotatable: false, envKey: null });
+    }
+    const settings = ["TUTELA2_PROVEEDOR_LLM", "TUTELA2_MODELO", "TUTELA2_GEMINI_MODELO", "TUTELA2_JEV_MODO", "TUTELA2_JEV_MODELO"];
+    for (const id of settings) {
+      expect(rows.find((r) => r.id === id)).toMatchObject({ source: "env", envKey: id, revealable: false, editable: true, rotatable: false });
+    }
+    expect(rows.find((r) => r.id === "JUDICABOT_PASSWORD")).toMatchObject({ revealable: true, rotatable: true });
+    expect(rows.map((r) => r.id)).toEqual(["JUDICABOT_PASSWORD", ...settings, ...keys]);
+    expect(rows.some((r) => /PROVEEDORES_PROPIOS|_FILE/.test(r.id))).toBe(false);
   });
 
   test("jenkins host services and locked vault variables are read-only", () => {

@@ -1,0 +1,39 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Traefik basic-auth. Only a hash is stored, so the password can be changed but never shown.</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">admin (dashboard login)</b>
+<div class="small muted mono">traefik_dashboard_auth</div>
+</div>
+<div class="pwcell">
+<span class="mono masked">••••••••••</span>
+<span class="small muted">Only a hash is stored, so it cannot be shown.</span>
+</div>
+<span class="muted small acct-lock">Locked while pending</span>
+</div>
+<p class="hint acct-why">The same login protects the Prometheus UI. vps-deploy does not update the Jenkins host&#39;s dashboard; run jenkins-playbook.yml for that.</p>
+<div class="acct-state" role="status">
+<span class="chip info">
+<span class="lamp pulse">
+</span>Pending</span>
+<span class="sec">Pushed. Waiting for vps-deploy to apply it</span>
+<a href="/jobs?job=panel-secrets&amp;build=7">Edit build</a>
+<span class="muted">1 min ago</span>
+</div>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>

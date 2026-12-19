@@ -1,0 +1,30 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets kept in vault.yml</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">jenkins admin password</b>
+</div>
+<div class="pwcell">
+<span class="mono masked">••••••••••</span>
+<span class="small muted">Kept in vault.yml, which the panel cannot read.</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">This service runs on the Jenkins host. vps-deploy never applies changes there, so the panel does not edit it.</p>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>

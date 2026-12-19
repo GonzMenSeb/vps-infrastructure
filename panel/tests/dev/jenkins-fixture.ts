@@ -29,7 +29,7 @@ interface Running {
   description?: string | null;
   sha?: string;
   params?: Record<string, string>;
-  applies?: { name: string; value: string };
+  applies?: { name: string; value: string }[];
 }
 
 interface QueueItem {
@@ -59,7 +59,7 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
       buildable: true,
       inQueue: false,
       queueItem: null,
-      property: [{ parameterDefinitions: [{ name: "VAR_NAME", type: "StringParameterDefinition" }, { name: "VAR_VALUE", type: "PasswordParameterDefinition" }] }],
+      property: [{ parameterDefinitions: [{ name: "VAR_NAME", type: "StringParameterDefinition" }, { name: "VAR_VALUE", type: "PasswordParameterDefinition" }, { name: "VAR_BATCH", type: "PasswordParameterDefinition" }] }],
       lastCompletedBuild: null,
       builds: [],
     });
@@ -91,7 +91,7 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
     const t = now();
     for (const r of [...runs]) {
       if (r.endedAt !== null || t < r.endsAt) continue;
-      const failing = sec && r.job === sec.job && (r.params?.VAR_VALUE ?? "").includes("FAILME");
+      const failing = sec && r.job === sec.job && `${r.params?.VAR_VALUE ?? ""}${r.params?.VAR_BATCH ?? ""}`.includes("FAILME");
       Object.assign(r, { endedAt: r.endsAt, result: failing ? "FAILURE" : "SUCCESS" });
       if (!sec) continue;
       if (r.job === sec.job && !failing && r.params) {
@@ -99,10 +99,12 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
         r.description = `commit ${sha}`;
         startRun(sec.applyJob, r.endsAt + 600, sec.deployRunMs ?? 8000, "panel-secrets", {
           sha,
-          applies: { name: r.params.VAR_NAME ?? "", value: r.params.VAR_VALUE ?? "" },
+          applies: r.params.VAR_BATCH
+            ? r.params.VAR_BATCH.split("\n").map((line) => ({ name: line.slice(0, line.indexOf("=")), value: line.slice(line.indexOf("=") + 1) }))
+            : [{ name: r.params.VAR_NAME ?? "", value: r.params.VAR_VALUE ?? "" }],
         });
       } else if (r.job === sec.applyJob && r.applies) {
-        sec.onApply(r.applies.name, r.applies.value);
+        for (const a of r.applies) sec.onApply(a.name, a.value);
       }
     }
     for (const q of queue) {

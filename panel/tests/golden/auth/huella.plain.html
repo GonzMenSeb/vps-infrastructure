@@ -1,0 +1,185 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets rendered into the service&#39;s .env</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">HUELLA_PASSWORD</b>
+<div class="small muted mono">vault_huella_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/huella/auth/HUELLA_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:HUELLA_PASSWORD">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/huella/auth/HUELLA_PASSWORD" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change HUELLA_PASSWORD for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_huella_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-HUELLA_PASSWORD">New value (12-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-HUELLA_PASSWORD" class="mono" type="text" name="value" required="" minlength="12" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input" disabled=""/>
+<button type="button" class="btn sm" data-action="secret-gen#fill" disabled="">Generate</button>
+<button type="submit" class="btn sm primary" disabled="">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/huella/auth/HUELLA_PASSWORD/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate HUELLA_PASSWORD for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too.
+
+The new value is shown once, on the next page. The panel does not keep it." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_huella_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm" disabled="">Rotate</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">GEMINI_API_KEY</b>
+<div class="small muted mono">vault_decabot_gemini_api_key</div>
+<div class="small muted">Also used by DecaBot, Brujula</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/huella/auth/GEMINI_API_KEY/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:GEMINI_API_KEY">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/huella/auth/GEMINI_API_KEY" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change GEMINI_API_KEY for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+
+vault_decabot_gemini_api_key also feeds DecaBot, Brujula, which restart too.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_decabot_gemini_api_key
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-GEMINI_API_KEY">New value (1-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-GEMINI_API_KEY" class="mono" type="text" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input" disabled=""/>
+<button type="button" class="btn sm" data-action="secret-gen#fill" disabled="">Generate</button>
+<button type="submit" class="btn sm primary" disabled="">Save</button>
+</div>
+</form>
+</details>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">STRAVA_CLIENT_ID</b>
+<div class="small muted mono">vault_strava_client_id</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/huella/auth/STRAVA_CLIENT_ID/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:STRAVA_CLIENT_ID">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/huella/auth/STRAVA_CLIENT_ID" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change STRAVA_CLIENT_ID for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_strava_client_id
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-STRAVA_CLIENT_ID">New value (1-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-STRAVA_CLIENT_ID" class="mono" type="text" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input" disabled=""/>
+<button type="button" class="btn sm" data-action="secret-gen#fill" disabled="">Generate</button>
+<button type="submit" class="btn sm primary" disabled="">Save</button>
+</div>
+</form>
+</details>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">STRAVA_CLIENT_SECRET</b>
+<div class="small muted mono">vault_strava_client_secret</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/huella/auth/STRAVA_CLIENT_SECRET/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:STRAVA_CLIENT_SECRET">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/huella/auth/STRAVA_CLIENT_SECRET" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change STRAVA_CLIENT_SECRET for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_strava_client_secret
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-STRAVA_CLIENT_SECRET">New value (1-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-STRAVA_CLIENT_SECRET" class="mono" type="text" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input" disabled=""/>
+<button type="button" class="btn sm" data-action="secret-gen#fill" disabled="">Generate</button>
+<button type="submit" class="btn sm primary" disabled="">Save</button>
+</div>
+</form>
+</details>
+</div>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>

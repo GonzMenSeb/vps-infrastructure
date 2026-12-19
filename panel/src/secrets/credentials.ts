@@ -1,6 +1,28 @@
-import type { Manifest, Service } from "../manifest";
+import type { FieldType, Manifest, RestartRule, Service } from "../manifest";
 
 export type CredentialSource = "env" | "vault" | "hash";
+
+export type FieldKind = FieldType;
+
+export interface Choice {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+export interface CredentialField {
+  kind: FieldKind;
+  label: string;
+  help: string | null;
+  choices: Choice[] | null;
+  display: "select" | "segmented" | "toggle" | null;
+  charset: string | null;
+  max: number | null;
+  default: string | null;
+  stateEnv: string | null;
+  advanced: boolean;
+  restart: RestartRule;
+}
 
 export interface Credential {
   id: string;
@@ -12,6 +34,8 @@ export interface Credential {
   editable: boolean;
   readOnlyReason: string | null;
   rotatable: boolean;
+  clearable: boolean;
+  field: CredentialField | null;
   minLength: number;
   alsoUsedBy: { id: string; name: string }[];
   note: string | null;
@@ -42,6 +66,24 @@ function usedBy(manifest: Manifest, svc: Service, variable: string): { id: strin
     .map((o) => ({ id: o.id, name: o.name }));
 }
 
+function fieldFor(svc: Service, id: string): CredentialField | null {
+  const f = svc.auth.fields.find((x) => x.id === id);
+  if (!f) return null;
+  return {
+    kind: f.type,
+    label: f.label,
+    help: f.help ?? null,
+    choices: f.choices ?? null,
+    display: f.type === "choice" ? f.display ?? "select" : null,
+    charset: f.charset ?? null,
+    max: f.max ?? null,
+    default: f.default ?? null,
+    stateEnv: f.state_env ?? null,
+    advanced: f.advanced,
+    restart: f.restart ?? (f.type === "secret" ? "onAddRemove" : "always"),
+  };
+}
+
 function humanLabel(key: string): string {
   return key.replace(/^vault_/, "").replace(/_/g, " ");
 }
@@ -65,6 +107,8 @@ export function credentialsFor(manifest: Manifest, svc: Service): Credential[] {
       editable: reason === null,
       readOnlyReason: reason,
       rotatable: source === "hash" || manifest.secrets.rotatable.includes(variable),
+      clearable: reason === null && source !== "hash" && manifest.secrets.clearable.includes(variable),
+      field: fieldFor(svc, id),
       minLength: Math.max(1, manifest.secrets.min_length[variable] ?? 1, source === "hash" ? MIN_HASH_PASSWORD : 1),
       alsoUsedBy: usedBy(manifest, svc, variable),
       note: null,
@@ -84,9 +128,9 @@ export function credentialsFor(manifest: Manifest, svc: Service): Credential[] {
     if (variable) mapped.add(variable);
     const c: Credential = variable
       ? { ...base(key, variable, "env"), label: key }
-      : { ...base(key, key, "env"), label: key, editable: false, readOnlyReason: NOT_MAPPED, rotatable: false, var: "" };
+      : { ...base(key, key, "env"), label: key, editable: false, readOnlyReason: NOT_MAPPED, rotatable: false, clearable: false, var: "" };
     c.envKey = key;
-    c.revealable = onVps && svc.auth.kind === "env";
+    c.revealable = onVps && svc.auth.kind === "env" && (c.field === null || c.field.kind === "password");
     out.push(c);
   }
   for (const variable of svc.auth.vault_vars) {

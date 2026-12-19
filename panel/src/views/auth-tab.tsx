@@ -1,10 +1,11 @@
 import { Chip } from "./components";
 import { SAFE_VALUE_RULE } from "../secrets/values";
 import type { AuthRowVM, AuthTabVM, PendingVM } from "./auth-model";
+import { Kit } from "./auth-kit";
 
 const MASK = "••••••••••";
 
-function PendingBlock({ p }: { p: PendingVM }) {
+export function PendingBlock({ p }: { p: PendingVM }) {
   const tone = p.state === "applied" ? "ok" : p.state === "pending" ? "info" : p.state === "unchanged" ? "" : "bad";
   return (
     <div class="acct-state" role="status">
@@ -20,7 +21,7 @@ function PendingBlock({ p }: { p: PendingVM }) {
   );
 }
 
-function Value({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
+export function Value({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
   const s = vm.secrets;
   if (row.revealable) {
     return (
@@ -57,7 +58,7 @@ function Value({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
   );
 }
 
-function EditForm({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
+export function EditForm({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
   const disabled = !vm.secrets?.enabled || !vm.secrets.fresh;
   const hashed = row.source === "hash";
   return (
@@ -109,7 +110,7 @@ function EditForm({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
   );
 }
 
-function RotateForm({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
+export function RotateForm({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
   const disabled = !vm.secrets?.enabled || !vm.secrets.fresh;
   return (
     <form
@@ -164,8 +165,49 @@ function Row({ row, vm }: { row: AuthRowVM; vm: AuthTabVM }) {
   );
 }
 
+function Notices({ vm }: { vm: AuthTabVM }) {
+  const s = vm.secrets;
+  return (
+    <>
+      {s && !s.enabled ? <p class="hint warn-text mt">{s.disabledReason ?? "Editing is not available."}</p> : null}
+      {s?.enabled && !s.fresh ? (
+        <div class="alert info mt">
+          <span>ⓘ</span>
+          <span>
+            Your sign-in is older than {s.reauthMinutes} minutes. <a href={s.reauthHref} data-turbo="false">
+              Sign in again
+            </a> to show or change a secret.
+          </span>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function KitPage({ vm, kit }: { vm: AuthTabVM; kit: NonNullable<AuthTabVM["kit"]> }) {
+  return (
+    <div class="vp-page" aria-label="Auth">
+      <Notices vm={vm} />
+      <Kit vm={vm} kit={kit} />
+      {vm.rows.length ? (
+        <section class="panel mt" aria-label="Other credentials">
+          <header>
+            <h2>Other credentials</h2>
+          </header>
+          <div class="acct-list">
+            {vm.rows.map((row) => (
+              <Row row={row} vm={vm} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 export function AuthTab({ vm }: { vm: AuthTabVM }) {
   const s = vm.secrets;
+  if (vm.kit) return <KitPage vm={vm} kit={vm.kit} />;
   return (
     <section class="panel" aria-label="Auth">
       <header>
@@ -177,17 +219,7 @@ export function AuthTab({ vm }: { vm: AuthTabVM }) {
           <dt>Gate at Traefik</dt>
           <dd>{vm.gateText}</dd>
         </dl>
-        {s && !s.enabled ? <p class="hint warn-text mt">{s.disabledReason ?? "Editing is not available."}</p> : null}
-        {s?.enabled && !s.fresh ? (
-          <div class="alert info mt">
-            <span>ⓘ</span>
-            <span>
-              Your sign-in is older than {s.reauthMinutes} minutes. <a href={s.reauthHref} data-turbo="false">
-                Sign in again
-              </a> to show or change a secret.
-            </span>
-          </div>
-        ) : null}
+        <Notices vm={vm} />
       </div>
       {vm.noSecrets ? (
         <div class="body muted">The manifest lists no secrets for this service.</div>

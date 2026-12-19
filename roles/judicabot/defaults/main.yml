@@ -4,3 +4,30 @@ judicabot_app_port: 8000
 judicabot_container_uid: 1001
 judicabot_container_gid: 1001
 judicabot_mem_limit: "2g"
+# The panel's field definitions for this service (labels, allowed choices, character sets). The
+# panel validates edits against them and the guard in tasks/secrets.yml refuses a vault value
+# outside them, so group_vars/all.yml is the one place the allowed choices live.
+judicabot_fields: "{{ panel_service_auth.judicabot.fields }}"
+judicabot_secrets_dir: "{{ judicabot_dir }}/secrets"
+judicabot_secrets_mount: /run/secrets
+# Policy switch for the app's "own providers": permitidos (or empty, which renders nothing) lets
+# users add their own provider keys, bloqueados refuses them. Anything else is rejected here
+# because the app treats every other value as blocked.
+judicabot_own_providers: permitidos
+# Admin-provisioned provider keys. One file per key in judicabot_secrets_dir, mounted read-only as
+# a DIRECTORY at judicabot_secrets_mount: replacing a file (as the copy module does, by rename) is
+# only visible through a directory mount, never through a single-file bind mount. An empty or
+# undefined vault variable renders nothing and removes the file.
+judicabot_secret_files:
+  - { name: anthropic_api_key, env: ANTHROPIC_API_KEY_FILE, value: "{{ (vault_judicabot_anthropic_api_key | default('', true)) | string }}" }
+  - { name: gemini_api_key, env: GEMINI_API_KEY_FILE, value: "{{ (vault_judicabot_gemini_api_key | default('', true)) | string }}" }
+  - { name: jev_api_key, env: JEV_API_KEY_FILE, value: "{{ (vault_judicabot_jev_api_key | default('', true)) | string }}" }
+# Admin defaults for the app's settings, rendered into .env only when non-empty. Saved app
+# preferences still win over them (app side).
+judicabot_settings:
+  TUTELA2_PROVEEDOR_LLM: "{{ (vault_judicabot_llm_provider | default('', true)) | string }}"
+  TUTELA2_MODELO: "{{ (vault_judicabot_llm_model | default('', true)) | string }}"
+  TUTELA2_GEMINI_MODELO: "{{ (vault_judicabot_gemini_model | default('', true)) | string }}"
+  TUTELA2_JEV_MODO: "{{ (vault_judicabot_jev_mode | default('', true)) | string }}"
+  TUTELA2_JEV_MODELO: "{{ (vault_judicabot_jev_model | default('', true)) | string }}"
+  TUTELA2_PROVEEDORES_PROPIOS: "{{ judicabot_own_providers }}"

@@ -159,7 +159,7 @@ export interface LiveSpec {
   clock?: boolean;
   clockMs?: number;
   extra?: readonly string[];
-  secrets?: (s: AuthedSession) => SecretsView;
+  secrets?: (s: AuthedSession) => Promise<SecretsView>;
 }
 
 export function createApp(deps: Deps): Hono<AppEnv> {
@@ -286,7 +286,7 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     const s = c.get("session");
     const sources = readSources(store);
     const frame = c.req.header("turbo-frame") === LIVE_FRAME;
-    const sv = spec.secrets?.(s);
+    const sv = await spec.secrets?.(s);
     const active = Boolean(sv?.edits.some((e) => isActiveEdit({ stage: e.stage })));
     const ticks = spec.clock || Boolean(sv?.edits.length);
     const clockMs = spec.clockMs ?? (sv && !active ? IDLE_CLOCK_BUCKET_MS : CLOCK_BUCKET_MS);

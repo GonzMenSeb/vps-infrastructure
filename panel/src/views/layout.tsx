@@ -95,6 +95,8 @@ export function Layout({ title, login, csrf, current, up, refresh, noCache, chil
         <script src="/public/controllers/console.js" defer></script>
         <script src="/public/controllers/logs.js" defer></script>
         <script src="/public/controllers/secret.js" defer></script>
+        <script src="/public/controllers/settings-diff.js" defer></script>
+        <script src="/public/controllers/settings.js" defer></script>
         <script src="/public/app.js" defer></script>
       </head>
       <body>

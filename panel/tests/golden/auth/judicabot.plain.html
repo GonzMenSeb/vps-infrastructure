@@ -1,0 +1,405 @@
+<div class="vp-page" aria-label="Auth">
+<div class="vp" data-controller="settings" data-settings-service-value="judicabot" data-settings-name-value="Judicabot" data-settings-review-url-value="/services/judicabot/auth/review">
+<div class="vp-body">
+<div class="vp-strip">
+<b class="k">Gate password</b>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/judicabot/auth/JUDICABOT_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="vp-info" tabindex="0" role="note" title="Show reads the value from the service&#39;s .env and hides it again after 20 seconds. Every show, change and removal is recorded without the value." aria-label="About showing the password">ⓘ</span>
+<span class="vp-gate muted small">Traefik basic-auth</span>
+<span class="sp">
+</span>
+<details class="acct-edit" data-k="edit:JUDICABOT_PASSWORD">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Judicabot restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-JUDICABOT_PASSWORD">New value (12-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-JUDICABOT_PASSWORD" class="mono" type="text" name="value" required="" minlength="12" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input" disabled=""/>
+<button type="button" class="btn sm" data-action="secret-gen#fill" disabled="">Generate</button>
+<button type="submit" class="btn sm primary" disabled="">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Judicabot restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too.
+
+The new value is shown once, on the next page. The panel does not keep it." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm" disabled="">Rotate</button>
+</form>
+</div>
+<form class="vp-form" data-settings-target="form" data-action="submit-&gt;settings#noSubmit change-&gt;settings#changed input-&gt;settings#changed">
+<section class="vp-section" aria-label="AI provider" data-vp-field="TUTELA2_PROVEEDOR_LLM" data-label="Default provider" data-mode="effective" data-initial="anthropic" data-restart="always" data-also="">
+<div class="vp-sec-h">
+<h3>AI provider</h3>
+<p>Who writes the drafts. Everyone starts with the default provider; users can still add their own.</p>
+</div>
+<div class="vp-grid">
+<div class="vp-card  is-default" id="vp-card-anthropic">
+<div class="vp-ch">
+<div class="vp-logo" aria-hidden="true">A</div>
+<div>
+<div class="nm">Anthropic</div>
+<div class="sub">
+<span class="when-default">Users start here</span>
+<span class="when-not-default">Available to users</span>
+</div>
+</div>
+<span class="sp">
+</span>
+<label class="vp-defbtn">
+<input type="radio" name="v.TUTELA2_PROVEEDOR_LLM" value="anthropic" checked="" disabled=""/>
+<span class="when-off">Make default</span>
+<span class="when-on">✓ Default</span>
+</label>
+</div>
+<div class="vp-stackf">
+<div>
+<div class="vp-field">
+<span class="vp-lab">Key</span>
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="sp">
+</span>
+<button type="button" class="vp-btn p" data-action="settings#open" data-settings-id-param="vp-key-vault_judicabot_anthropic_api_key" disabled="">Set key</button>
+<button type="button" class="vp-btn d" data-action="settings#open" data-settings-id-param="vp-rm-vault_judicabot_anthropic_api_key" disabled="">Remove</button>
+</div>
+<div class="vp-help vp-keyhelp">No key yet: users must bring their own provider.</div>
+</div>
+<div>
+<div class="vp-field" data-vp-field="TUTELA2_MODELO" data-label="Anthropic model" data-mode="raw" data-initial="" data-restart="always" data-also="">
+<label for="vp-TUTELA2_MODELO" title="Used when the provider is Anthropic.">Model</label>
+<select id="vp-TUTELA2_MODELO" class="vp-sel" name="v.TUTELA2_MODELO" disabled="">
+<option value="" selected="">App default (Sonnet 5.5)</option>
+<option value="claude-sonnet-5-5">Sonnet 5.5</option>
+<option value="claude-haiku-5-5">Haiku 5.5</option>
+<option value="claude-opus-5-5">Opus 5.5</option>
+</select>
+</div>
+</div>
+</div>
+</div>
+<div class="vp-card" id="vp-card-gemini">
+<div class="vp-ch">
+<div class="vp-logo" aria-hidden="true">G</div>
+<div>
+<div class="nm">Gemini</div>
+<div class="sub">
+<span class="when-default">Users start here</span>
+<span class="when-not-default">Available to users</span>
+</div>
+</div>
+<span class="sp">
+</span>
+<label class="vp-defbtn">
+<input type="radio" name="v.TUTELA2_PROVEEDOR_LLM" value="gemini" disabled=""/>
+<span class="when-off">Make default</span>
+<span class="when-on">✓ Default</span>
+</label>
+</div>
+<div class="vp-stackf">
+<div>
+<div class="vp-field">
+<span class="vp-lab">Key</span>
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="sp">
+</span>
+<button type="button" class="vp-btn p" data-action="settings#open" data-settings-id-param="vp-key-vault_judicabot_gemini_api_key" disabled="">Set key</button>
+<button type="button" class="vp-btn d" data-action="settings#open" data-settings-id-param="vp-rm-vault_judicabot_gemini_api_key" disabled="">Remove</button>
+</div>
+<div class="vp-help vp-keyhelp">No key yet: users must bring their own provider. Separate from the DecaBot key.</div>
+</div>
+<div>
+<div class="vp-field" data-vp-field="TUTELA2_GEMINI_MODELO" data-label="Gemini model" data-mode="raw" data-initial="" data-restart="always" data-also="">
+<label for="vp-TUTELA2_GEMINI_MODELO" title="Used when the provider is Gemini.">Model</label>
+<select id="vp-TUTELA2_GEMINI_MODELO" class="vp-sel" name="v.TUTELA2_GEMINI_MODELO" disabled="">
+<option value="" selected="">App default (Gemini 4 Argon)</option>
+<option value="gemini-4-argon">Gemini 4 Argon</option>
+<option value="gemini-4-carbon">Gemini 4 Carbon</option>
+<option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+</select>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section class="vp-section" aria-label="Second reading">
+<div class="vp-sec-h">
+<h3>Second reading</h3>
+<p>Optional, and independent of the drafting provider.</p>
+</div>
+<div class="vp-grid">
+<div class="vp-card wide" id="vp-card-jev">
+<div class="vp-ch">
+<div class="vp-logo" aria-hidden="true">J</div>
+<div>
+<div class="nm">Jev</div>
+<div class="sub">
+<span class="">Never blocks or decides anything</span>
+</div>
+</div>
+<span class="sp">
+</span>
+</div>
+<div class="vp-cols">
+<div>
+<div class="vp-field stack" data-vp-field="TUTELA2_JEV_MODO" data-label="Jev mode" data-mode="effective" data-initial="apagado" data-restart="always" data-also="">
+<span class="vp-lab" id="vp-TUTELA2_JEV_MODO-l" title="How much Jev does.">Mode</span>
+<div class="vp-segwrap">
+<div class="vp-seg" role="radiogroup" aria-labelledby="vp-TUTELA2_JEV_MODO-l">
+<label class="vp-segopt">
+<input type="radio" name="v.TUTELA2_JEV_MODO" value="apagado" checked="" disabled=""/>
+<span class="vp-segbtn">Off</span>
+<span class="vp-segdesc vp-help">Jev sends nothing.</span>
+</label>
+<label class="vp-segopt">
+<input type="radio" name="v.TUTELA2_JEV_MODO" value="sombra" disabled=""/>
+<span class="vp-segbtn">Shadow</span>
+<span class="vp-segdesc vp-help">Gives a second opinion and changes nothing.</span>
+</label>
+<label class="vp-segopt">
+<input type="radio" name="v.TUTELA2_JEV_MODO" value="relleno" disabled=""/>
+<span class="vp-segbtn">Fill</span>
+<span class="vp-segdesc vp-help">Also fills document roles the code could not assign.</span>
+</label>
+</div>
+</div>
+</div>
+</div>
+<div>
+<div class="vp-field">
+<span class="vp-lab">Key</span>
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="sp">
+</span>
+<button type="button" class="vp-btn p" data-action="settings#open" data-settings-id-param="vp-key-vault_judicabot_jev_api_key" disabled="">Set key</button>
+<button type="button" class="vp-btn d" data-action="settings#open" data-settings-id-param="vp-rm-vault_judicabot_jev_api_key" disabled="">Remove</button>
+</div>
+<div class="vp-help vp-keyhelp">Without a key Jev sends nothing, whatever the mode.</div>
+</div>
+</div>
+<details class="vp-adv" data-k="adv:jev">
+<summary>Advanced</summary>
+<div class="vp-field stack" data-vp-field="TUTELA2_JEV_MODELO" data-label="Jev model id" data-mode="raw" data-initial="" data-restart="always" data-also="">
+<label for="vp-TUTELA2_JEV_MODELO" title="The model name sent to Jev.">Model id</label>
+<input id="vp-TUTELA2_JEV_MODELO" class="vp-in mono" type="text" name="v.TUTELA2_JEV_MODELO" value="" placeholder="App default (jev-latest)" maxlength="80" pattern="[A-Za-z0-9._:/-]*" disabled="" autocomplete="off" autocapitalize="off" spellcheck="false"/>
+<div class="vp-help">Up to 80 characters: only letters, digits and . _ : / -.</div>
+</div>
+</details>
+</div>
+</div>
+</section>
+</form>
+<details class="vp-hood" data-k="hood">
+<summary>Under the hood: how this maps to the deployment</summary>
+<table class="mono">
+<tbody>
+<tr>
+<td>Gate password</td>
+<td>vault_judicabot_password</td>
+<td>kept in vault.yml, never read by the panel</td>
+</tr>
+<tr>
+<td>Default provider</td>
+<td>TUTELA2_PROVEEDOR_LLM / vault_judicabot_llm_provider</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Anthropic key</td>
+<td>vault_judicabot_anthropic_api_key / ANTHROPIC_API_KEY_FILE</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Anthropic model</td>
+<td>TUTELA2_MODELO / vault_judicabot_llm_model</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Gemini key</td>
+<td>vault_judicabot_gemini_api_key / GEMINI_API_KEY_FILE</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Gemini model</td>
+<td>TUTELA2_GEMINI_MODELO / vault_judicabot_gemini_model</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Jev mode</td>
+<td>TUTELA2_JEV_MODO / vault_judicabot_jev_mode</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Jev key</td>
+<td>vault_judicabot_jev_api_key / JEV_API_KEY_FILE</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Jev model id</td>
+<td>TUTELA2_JEV_MODELO / vault_judicabot_jev_model</td>
+<td>unknown</td>
+</tr>
+</tbody>
+</table>
+</details>
+<p class="vp-foot">Changes are saved in the vault and applied by a deploy: a few minutes, never live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key that is already set does not.</p>
+</div>
+<div class="vp-pending" hidden="" data-settings-target="bar" role="region" aria-label="Pending changes">
+<div class="in">
+<span class="t" data-settings-target="count">
+</span>
+<span class="m" data-settings-target="consequence">
+</span>
+<span class="sp">
+</span>
+<button type="button" class="vp-btn lnk" data-action="settings#discard">Discard</button>
+<button type="button" class="vp-btn p" data-action="settings#review" disabled="">Review &amp; apply</button>
+</div>
+</div>
+<dialog class="vp-dialog" data-settings-target="review">
+</dialog>
+<dialog class="vp-dialog" id="vp-key-vault_judicabot_anthropic_api_key" data-action="close-&gt;settings#reset">
+<form method="post" action="/services/judicabot/auth/vault_judicabot_anthropic_api_key" data-turbo="false" data-controller="csrf-field" data-action="submit-&gt;csrf-field#fill">
+<input type="hidden" name="_csrf" value=""/>
+<h3>Set Anthropic key</h3>
+<p class="vp-help">Paste the key. It is saved in the vault and never shown again, not even here.</p>
+<p class="vp-help">If no key is set yet, Judicabot restarts once; replacing a key that is already set needs no restart.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<input class="vp-in mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New key" placeholder="Paste key"/>
+<p class="vp-help">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The key is never echoed back, even in an error.</p>
+<p class="vp-warn" hidden="" data-settings-target="note">
+<span aria-hidden="true">⚠</span>
+<span>You also have <b data-settings-target="noteCount">
+</b> unapplied change(s). They are not part of this save, which deploys on its own; they stay in the bar for a second deploy once this one finishes.</span>
+</p>
+<div class="acts">
+<button type="button" class="vp-btn" data-action="settings#close">Cancel</button>
+<button type="submit" class="vp-btn p">Save key &amp; deploy</button>
+</div>
+</form>
+</dialog>
+<dialog class="vp-dialog" id="vp-rm-vault_judicabot_anthropic_api_key" data-action="close-&gt;settings#reset">
+<form method="post" action="/services/judicabot/auth/vault_judicabot_anthropic_api_key/clear" data-turbo="false" data-controller="csrf-field" data-action="submit-&gt;csrf-field#fill">
+<input type="hidden" name="_csrf" value=""/>
+<h3>Remove Anthropic key?</h3>
+<p class="vp-help">Removing the key restarts Judicabot once.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Until a new key is set there is no administration key for this provider.</p>
+<p class="vp-warn" hidden="" data-settings-target="note">
+<span aria-hidden="true">⚠</span>
+<span>You also have <b data-settings-target="noteCount">
+</b> unapplied change(s). They are not part of this save, which deploys on its own; they stay in the bar for a second deploy once this one finishes.</span>
+</p>
+<div class="acts">
+<button type="button" class="vp-btn" data-action="settings#close">Cancel</button>
+<button type="submit" class="vp-btn d">Remove &amp; deploy</button>
+</div>
+</form>
+</dialog>
+<dialog class="vp-dialog" id="vp-key-vault_judicabot_gemini_api_key" data-action="close-&gt;settings#reset">
+<form method="post" action="/services/judicabot/auth/vault_judicabot_gemini_api_key" data-turbo="false" data-controller="csrf-field" data-action="submit-&gt;csrf-field#fill">
+<input type="hidden" name="_csrf" value=""/>
+<h3>Set Gemini key</h3>
+<p class="vp-help">Paste the key. It is saved in the vault and never shown again, not even here.</p>
+<p class="vp-help">If no key is set yet, Judicabot restarts once; replacing a key that is already set needs no restart.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<input class="vp-in mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New key" placeholder="Paste key"/>
+<p class="vp-help">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The key is never echoed back, even in an error.</p>
+<p class="vp-warn" hidden="" data-settings-target="note">
+<span aria-hidden="true">⚠</span>
+<span>You also have <b data-settings-target="noteCount">
+</b> unapplied change(s). They are not part of this save, which deploys on its own; they stay in the bar for a second deploy once this one finishes.</span>
+</p>
+<div class="acts">
+<button type="button" class="vp-btn" data-action="settings#close">Cancel</button>
+<button type="submit" class="vp-btn p">Save key &amp; deploy</button>
+</div>
+</form>
+</dialog>
+<dialog class="vp-dialog" id="vp-rm-vault_judicabot_gemini_api_key" data-action="close-&gt;settings#reset">
+<form method="post" action="/services/judicabot/auth/vault_judicabot_gemini_api_key/clear" data-turbo="false" data-controller="csrf-field" data-action="submit-&gt;csrf-field#fill">
+<input type="hidden" name="_csrf" value=""/>
+<h3>Remove Gemini key?</h3>
+<p class="vp-help">Removing the key restarts Judicabot once.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Until a new key is set there is no administration key for this provider.</p>
+<p class="vp-warn" hidden="" data-settings-target="note">
+<span aria-hidden="true">⚠</span>
+<span>You also have <b data-settings-target="noteCount">
+</b> unapplied change(s). They are not part of this save, which deploys on its own; they stay in the bar for a second deploy once this one finishes.</span>
+</p>
+<div class="acts">
+<button type="button" class="vp-btn" data-action="settings#close">Cancel</button>
+<button type="submit" class="vp-btn d">Remove &amp; deploy</button>
+</div>
+</form>
+</dialog>
+<dialog class="vp-dialog" id="vp-key-vault_judicabot_jev_api_key" data-action="close-&gt;settings#reset">
+<form method="post" action="/services/judicabot/auth/vault_judicabot_jev_api_key" data-turbo="false" data-controller="csrf-field" data-action="submit-&gt;csrf-field#fill">
+<input type="hidden" name="_csrf" value=""/>
+<h3>Set Jev key</h3>
+<p class="vp-help">Paste the key. It is saved in the vault and never shown again, not even here.</p>
+<p class="vp-help">If no key is set yet, Judicabot restarts once; replacing a key that is already set needs no restart.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<input class="vp-in mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New key" placeholder="Paste key"/>
+<p class="vp-help">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The key is never echoed back, even in an error.</p>
+<p class="vp-warn" hidden="" data-settings-target="note">
+<span aria-hidden="true">⚠</span>
+<span>You also have <b data-settings-target="noteCount">
+</b> unapplied change(s). They are not part of this save, which deploys on its own; they stay in the bar for a second deploy once this one finishes.</span>
+</p>
+<div class="acts">
+<button type="button" class="vp-btn" data-action="settings#close">Cancel</button>
+<button type="submit" class="vp-btn p">Save key &amp; deploy</button>
+</div>
+</form>
+</dialog>
+<dialog class="vp-dialog" id="vp-rm-vault_judicabot_jev_api_key" data-action="close-&gt;settings#reset">
+<form method="post" action="/services/judicabot/auth/vault_judicabot_jev_api_key/clear" data-turbo="false" data-controller="csrf-field" data-action="submit-&gt;csrf-field#fill">
+<input type="hidden" name="_csrf" value=""/>
+<h3>Remove Jev key?</h3>
+<p class="vp-help">Removing the key restarts Judicabot once.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Until a new key is set there is no administration key for this provider.</p>
+<p class="vp-warn" hidden="" data-settings-target="note">
+<span aria-hidden="true">⚠</span>
+<span>You also have <b data-settings-target="noteCount">
+</b> unapplied change(s). They are not part of this save, which deploys on its own; they stay in the bar for a second deploy once this one finishes.</span>
+</p>
+<div class="acts">
+<button type="button" class="vp-btn" data-action="settings#close">Cancel</button>
+<button type="submit" class="vp-btn d">Remove &amp; deploy</button>
+</div>
+</form>
+</dialog>
+</div>
+</div>

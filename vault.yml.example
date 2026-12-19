@@ -143,6 +143,22 @@ vault_forgejo_admin_password: "CHANGE_ME_MIN_12_CHARS"
 # judicabot UI password (single password, no username); min 12 chars
 vault_judicabot_password: "CHANGE_ME_MIN_12_CHARS"
 
+# judicabot AI providers: the administration's default provider, model and Jev (all optional).
+# An empty value renders nothing and removes its file, so the example below can stay as is until a
+# real key exists. Every line must exist exactly once as a single-line scalar: the panel's
+# panel-secrets job edits an existing line and cannot create one. Keys are written to files under
+# /opt/judicabot/secrets (mounted read-only at /run/secrets), one visible-ASCII line each, so the
+# panel shows them without a Reveal and a rotation needs no container restart. Settings go into .env
+# as TUTELA2_* variables: letters, digits and . _ ~ + = : @ % ^ * ! ? , / - only.
+vault_judicabot_anthropic_api_key: ""   # ANTHROPIC_API_KEY_FILE
+vault_judicabot_gemini_api_key: ""      # GEMINI_API_KEY_FILE (dedicated to judicabot, not the shared DecaBot key)
+vault_judicabot_jev_api_key: ""         # JEV_API_KEY_FILE
+vault_judicabot_llm_provider: ""        # TUTELA2_PROVEEDOR_LLM: anthropic or gemini
+vault_judicabot_llm_model: ""           # TUTELA2_MODELO, e.g. claude-sonnet-5-5
+vault_judicabot_gemini_model: ""        # TUTELA2_GEMINI_MODELO, e.g. gemini-4-argon
+vault_judicabot_jev_mode: ""            # TUTELA2_JEV_MODO: apagado, sombra or relleno
+vault_judicabot_jev_model: ""           # TUTELA2_JEV_MODELO
+
 # Panel (admin panel at panel.web.<domain>); GitHub sign-in uses vault_github_oauth_*, the Zot login
 # reuses vault_zot_registry_password
 vault_panel_session_secret: "CHANGE_ME_32_BYTE_HEX"

@@ -16,6 +16,7 @@ services:
     volumes:
       - {{ judicabot_dir }}/casos:/data/casos
       - {{ judicabot_dir }}/cache:/home/app/.cache/tutela2
+      - {{ judicabot_secrets_dir }}:{{ judicabot_secrets_mount }}:ro
     mem_limit: {{ judicabot_mem_limit }}
     labels:
       - "traefik.enable=true"

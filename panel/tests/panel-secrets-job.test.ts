@@ -29,6 +29,8 @@ const PLAIN = [
   'vault_dup: "b"',
   "vault_multi: first",
   "  second",
+  'vault_seeded: ""   # seeded empty, like the optional judicabot variables in vault.yml.example',
+  'vault_seeded_bare: ""',
   'vault_last: "last-old"',
   "",
 ].join("\n");
@@ -99,7 +101,7 @@ function rig(): Rig {
 const ALLOWED_PUNCTUATION = "._~+=:@%^*!?,/-";
 const EXCLUDED = Array.from({ length: 94 }, (_, i) => String.fromCharCode(0x21 + i)).filter((c) => !/[A-Za-z0-9]/.test(c) && !ALLOWED_PUNCTUATION.includes(c));
 
-const SECRET_VARS = "vault_alpha vault_beta vault_gamma vault_block vault_empty vault_dup vault_multi vault_last vault_missing_everywhere";
+const SECRET_VARS = "vault_alpha vault_beta vault_gamma vault_block vault_empty vault_dup vault_multi vault_seeded vault_seeded_bare vault_last vault_missing_everywhere";
 
 function run(r: Rig, name: string, value: string, extra: Record<string, string | undefined> = {}, cwd = r.dir) {
   return sh(cwd, ["bash", SCRIPT], {
@@ -107,6 +109,7 @@ function run(r: Rig, name: string, value: string, extra: Record<string, string |
     VAR_VALUE: value,
     PANEL_SECRET_VARS: SECRET_VARS,
     PANEL_HASH_VARS: "traefik_dashboard_auth",
+    PANEL_CLEARABLE_VARS: "vault_alpha vault_beta vault_seeded vault_seeded_bare",
     PANEL_SECRET_MIN: "vault_min12:12",
     SHM_DIR: r.shm,
     TMPDIR: r.tmp,
@@ -178,6 +181,80 @@ suite("panel-secrets job script", () => {
     expect(text).toContain("  vault_alpha: still-inside-the-block");
   });
 
+  test("fills a variable seeded as an empty quoted string, with or without a trailing comment", () => {
+    ok(run(r, "vault_seeded", "claude-sonnet-5-5"));
+    ok(run(r, "vault_seeded_bare", "lab-key-0123456789"));
+    const text = originVault(r);
+    expect(text).toContain('vault_seeded: "claude-sonnet-5-5"   # seeded empty, like the optional judicabot variables in vault.yml.example');
+    expect(text).toContain('vault_seeded_bare: "lab-key-0123456789"');
+    expect(text).toContain('vault_last: "last-old"');
+  });
+
+  describe("clearing a variable", () => {
+    const SENTINEL = "__PANEL_CLEAR_THIS_VARIABLE__";
+
+    test("sets only that line to an empty string, keeps its comment, and says Clear in the commit", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_beta", SENTINEL);
+      ok(res);
+      expect(readFileSync(r.out, "utf8").trim()).toBe(`commit ${originHead(r)}`);
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Clear vault_beta via the admin panel");
+      expect(git(r.dir, "--git-dir", r.origin, "diff", "--name-only", before, originHead(r))).toBe("vault.yml");
+      expect(originVault(r)).toBe(replaceLine(PLAIN, "vault_beta:", `vault_beta: ""   # keep this comment`));
+      expect(everything(r, res)).not.toContain(SENTINEL);
+    });
+
+    test("an already empty variable is reported as unchanged and nothing is committed", () => {
+      const before = originHead(r);
+      ok(run(r, "vault_seeded_bare", SENTINEL));
+      expect(readFileSync(r.out, "utf8").trim()).toBe("unchanged");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("a variable that is editable but not on the clearable list keeps its value, and the marker is not stored as a value", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_gamma", SENTINEL);
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("may not be cleared");
+      expect(originHead(r)).toBe(before);
+      expect(git(r.work, "status", "--porcelain")).toBe("");
+    });
+
+    test("fails closed when the Jenkins host has no clearable list yet", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_alpha", SENTINEL, { PANEL_CLEARABLE_VARS: undefined });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("PANEL_CLEARABLE_VARS is not set");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("an empty clearable list clears nothing", () => {
+      const res = run(r, "vault_alpha", SENTINEL, { PANEL_CLEARABLE_VARS: "" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("may not be cleared");
+    });
+
+    test("a hash variable can never be cleared, even if someone lists it", () => {
+      const before = originHead(r);
+      const res = run(r, "traefik_dashboard_auth", SENTINEL, { PANEL_CLEARABLE_VARS: "traefik_dashboard_auth" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("only a vault variable can be cleared");
+      expect(originHead(r)).toBe(before);
+      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+    });
+
+    test("a name outside the allowlist is still refused first", () => {
+      const res = run(r, "vault_not_allowed", SENTINEL, { PANEL_CLEARABLE_VARS: "vault_not_allowed" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("is not in the allowlist");
+    });
+
+    test("the marker plus any other character is an ordinary value, not a clear", () => {
+      ok(run(r, "vault_alpha", `${SENTINEL}x`));
+      expect(originVault(r)).toContain(`vault_alpha: "${SENTINEL}x"`);
+    });
+  });
+
   test("every allowed punctuation character is written and read back byte for byte", () => {
     const value = `ab.cd_ef~gh+ij=kl:mn@op%qr^st*uv!wx?yz,01/23-45`;
     for (const c of ALLOWED_PUNCTUATION) expect(value).toContain(c);
@@ -241,9 +318,193 @@ suite("panel-secrets job script", () => {
     expect(originHead(r)).toBe(before);
   });
 
+  describe("a variable the vault does not have yet", () => {
+    const SENTINEL = "__PANEL_CLEAR_THIS_VARIABLE__";
+
+    test("is created as the last line, so the first apply from the panel seeds it", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_missing_everywhere", "created-1234567");
+      ok(res);
+      expect(readFileSync(r.out, "utf8").trim()).toBe(`commit ${originHead(r)}`);
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Update vault_missing_everywhere via the admin panel");
+      expect(git(r.dir, "--git-dir", r.origin, "diff", "--name-only", before, originHead(r))).toBe("vault.yml");
+      expect(originVault(r)).toBe(`${PLAIN}vault_missing_everywhere: "created-1234567"\n`);
+      expect(everything(r, res)).not.toContain("created-1234567");
+    });
+
+    test("is still checked like any other value", () => {
+      const before = originHead(r);
+      for (const [value, msg] of [["bad value", /only contain letters/], ["x".repeat(513), /1 to 512/], ["a{{b", /Jinja/]] as const) {
+        const res = run(r, "vault_missing_everywhere", value);
+        expect(res.code).not.toBe(0);
+        expect(res.err).toMatch(msg);
+      }
+      const short = run(r, "vault_missing_everywhere", "short", { PANEL_SECRET_MIN: "vault_missing_everywhere:12" });
+      expect(short.err).toContain("at least 12 characters");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("clearing one that is absent is already the empty state: nothing is created or committed", () => {
+      const before = originHead(r);
+      ok(run(r, "vault_missing_everywhere", SENTINEL, { PANEL_CLEARABLE_VARS: "vault_missing_everywhere" }));
+      expect(readFileSync(r.out, "utf8").trim()).toBe("unchanged");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("a name outside the allowlist is never created", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_secret_not_listed", "created-1234567");
+      expect(res.err).toContain("not in the allowlist");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("a hash variable that is absent from group_vars is refused, not created", () => {
+      const before = originHead(r);
+      const res = run(r, "traefik_missing_hash", `admin:$2y$05$${"a".repeat(53)}`, { PANEL_HASH_VARS: "traefik_missing_hash" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("exactly once, found 0");
+      expect(originHead(r)).toBe(before);
+      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+    });
+
+    test("a vault that ends a YAML document cannot take an appended line", () => {
+      const f = join(r.dir, "plain.yml");
+      writeFileSync(f, `${PLAIN}...\n`);
+      const enc = sh(r.dir, ["ansible-vault", "encrypt", "--vault-password-file", r.pass, "--output", join(r.work, "vault.yml"), f]);
+      expect(enc.code).toBe(0);
+      git(r.work, "add", "vault.yml");
+      git(r.work, "commit", "--quiet", "-m", "end the document");
+      git(r.work, "push", "--quiet", "origin", "main");
+      const before = originHead(r);
+      const res = run(r, "vault_missing_everywhere", "created-1234567");
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("ends a YAML document");
+      expect(originHead(r)).toBe(before);
+    });
+  });
+
+  describe("a batch (VAR_BATCH): several vault variables, one commit", () => {
+    const SENTINEL = "__PANEL_CLEAR_THIS_VARIABLE__";
+    const batch = (lines: string[], extra: Record<string, string | undefined> = {}) => run(r, "", "", { VAR_BATCH: lines.join("\n"), ...extra });
+    const commits = () => Number(git(r.dir, "--git-dir", r.origin, "rev-list", "--count", "main"));
+
+    test("N variables become one commit that names only the variables, and every line is the requested one", () => {
+      const before = originHead(r);
+      const n = commits();
+      const res = batch(["vault_alpha=alpha-NEW-111", "vault_beta=beta-NEW-222", "vault_seeded=claude-opus-5-5"]);
+      ok(res);
+      expect(commits()).toBe(n + 1);
+      expect(readFileSync(r.out, "utf8").trim()).toBe(`commit ${originHead(r)}`);
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Update vault_alpha, vault_beta, vault_seeded via the admin panel");
+      expect(git(r.dir, "--git-dir", r.origin, "diff", "--name-only", before, originHead(r))).toBe("vault.yml");
+      let want = replaceLine(PLAIN, "vault_alpha:", 'vault_alpha: "alpha-NEW-111"');
+      want = replaceLine(want, "vault_beta:", `vault_beta: "beta-NEW-222"   # keep this comment`);
+      want = replaceLine(want, "vault_seeded:", 'vault_seeded: "claude-opus-5-5"   # seeded empty, like the optional judicabot variables in vault.yml.example');
+      expect(originVault(r)).toBe(want);
+      expect(everything(r, res)).not.toMatch(/alpha-NEW-111|beta-NEW-222|claude-opus-5-5/);
+      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+    });
+
+    test("a mix of values, a clear and a variable the vault lacks is still one commit, and the vault round-trips", () => {
+      const n = commits();
+      const res = batch(["vault_alpha=alpha-NEW-111", `vault_beta=${SENTINEL}`, "vault_missing_everywhere=made-1234567"], { PANEL_CLEARABLE_VARS: "vault_beta vault_alpha" });
+      ok(res);
+      expect(commits()).toBe(n + 1);
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Update vault_alpha, vault_beta, vault_missing_everywhere via the admin panel");
+      let want = replaceLine(PLAIN, "vault_alpha:", 'vault_alpha: "alpha-NEW-111"');
+      want = replaceLine(want, "vault_beta:", 'vault_beta: ""   # keep this comment');
+      expect(originVault(r)).toBe(`${want}vault_missing_everywhere: "made-1234567"\n`);
+      expect(everything(r, res)).not.toContain(SENTINEL);
+    });
+
+    test("a batch of only clears says Clear", () => {
+      ok(batch([`vault_alpha=${SENTINEL}`, `vault_beta=${SENTINEL}`], { PANEL_CLEARABLE_VARS: "vault_alpha vault_beta" }));
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Clear vault_alpha, vault_beta via the admin panel");
+    });
+
+    test("entries that already hold the value are left out of the message, and a batch of them commits nothing", () => {
+      ok(batch(["vault_alpha=alpha-old", "vault_beta=beta-NEW-222"]));
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Update vault_beta via the admin panel");
+      const before = originHead(r);
+      ok(batch(["vault_alpha=alpha-old", "vault_beta=beta-NEW-222"]));
+      expect(readFileSync(r.out, "utf8").trim()).toBe("unchanged");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("one refused entry refuses the whole batch and leaves origin and the working tree untouched", () => {
+      const cases: [string, string[], Record<string, string | undefined>, RegExp][] = [
+        ["a name outside the allowlist", ["vault_alpha=alpha-NEW-111", "vault_secret_not_listed=x1234"], {}, /not in the allowlist/],
+        ["a hash variable", ["vault_alpha=alpha-NEW-111", `traefik_dashboard_auth=admin:$2y$05$${"a".repeat(53)}`], {}, /vault variables only/],
+        ["a value outside the character set", ["vault_alpha=alpha-NEW-111", "vault_beta=bad value"], {}, /only contain letters/],
+        ["a value that is too short for its variable", ["vault_alpha=alpha-NEW-111", "vault_beta=short"], { PANEL_SECRET_MIN: "vault_beta:12" }, /at least 12 characters/],
+        ["a clear of a variable that may not be cleared", ["vault_alpha=alpha-NEW-111", `vault_gamma=${SENTINEL}`], {}, /may not be cleared/],
+        ["a Jinja delimiter", ["vault_alpha=alpha-NEW-111", "vault_beta=a{{b"], {}, /Jinja/],
+        ["a variable listed twice", ["vault_alpha=alpha-NEW-111", "vault_alpha=alpha-NEW-222"], {}, /listed twice/],
+        ["a malformed entry", ["vault_alpha=alpha-NEW-111", "vault_beta"], {}, /malformed batch entry/],
+        ["an empty line", ["vault_alpha=alpha-NEW-111", "", "vault_beta=beta-NEW-222"], {}, /empty line/],
+        ["a bad variable name", ["vault_alpha=alpha-NEW-111", "vault_beta; rm=x1234"], {}, /malformed batch entry/],
+        ["a block scalar in the vault", ["vault_alpha=alpha-NEW-111", "vault_block=x1234"], {}, /plain single-line scalar/],
+        ["a duplicated key in the vault", ["vault_alpha=alpha-NEW-111", "vault_dup=x1234"], {}, /exactly once, found 2/],
+      ];
+      for (const [label, lines, extra, msg] of cases) {
+        const before = originHead(r);
+        const res = batch(lines, extra);
+        expect({ label, code: res.code }).toEqual({ label, code: 1 });
+        expect({ label, err: res.err }).toEqual({ label, err: expect.stringMatching(msg) });
+        for (const line of lines) {
+          const value = line.slice(line.indexOf("=") + 1);
+          if (value.length > 4 && !value.startsWith("__PANEL")) expect(res.err).not.toContain(value);
+        }
+        expect(originHead(r)).toBe(before);
+        expect(git(r.work, "status", "--porcelain")).toBe("");
+      }
+    });
+
+    test("more than twelve variables are refused", () => {
+      const names = Array.from({ length: 13 }, (_, i) => `vault_v${i}`);
+      const before = originHead(r);
+      const res = batch(names.map((n) => `${n}=value-${n}`), { PANEL_SECRET_VARS: names.join(" ") });
+      expect(res.code).toBe(1);
+      expect(res.err).toContain("1 to 12 variables");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("exactly twelve are accepted, as one commit", () => {
+      const names = Array.from({ length: 12 }, (_, i) => `vault_v${i}`);
+      const n = commits();
+      ok(batch(names.map((x) => `${x}=value-${x}`), { PANEL_SECRET_VARS: names.join(" ") }));
+      expect(commits()).toBe(n + 1);
+      expect(originVault(r)).toContain('vault_v11: "value-vault_v11"');
+    });
+
+    test("VAR_BATCH and VAR_NAME together are refused, and neither is required alone", () => {
+      const both = run(r, "vault_alpha", "alpha-NEW-111", { VAR_BATCH: "vault_beta=beta-NEW-222" });
+      expect(both.code).toBe(1);
+      expect(both.err).toContain("either VAR_BATCH or VAR_NAME and VAR_VALUE");
+      const none = sh(r.dir, ["bash", SCRIPT], { PANEL_SECRET_VARS: SECRET_VARS, VAULT_PASSWORD_FILE: r.pass, WORK_DIR: r.work });
+      expect(none.code).not.toBe(0);
+      expect(none.err).toContain("VAR_NAME is required");
+    });
+
+    test("the single-variable path is untouched while VAR_BATCH is empty", () => {
+      ok(run(r, "vault_alpha", "alpha-NEW-111", { VAR_BATCH: "" }));
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Update vault_alpha via the admin panel");
+    });
+
+    test("a batch starts from the newest main, so someone else's commit stays its parent", () => {
+      const other = join(r.dir, "other");
+      git(r.dir, "clone", "--quiet", r.origin, other);
+      writeFileSync(join(other, "group_vars", "all.yml"), `${GROUP}extra: 1\n`);
+      git(other, "add", "-A");
+      git(other, "commit", "--quiet", "-m", "someone else");
+      git(other, "push", "--quiet", "origin", "main");
+      ok(batch(["vault_alpha=alpha-NEW-111", "vault_beta=beta-NEW-222"]));
+      expect(git(r.dir, "--git-dir", r.origin, "log", "--format=%s", "main").split("\n").slice(0, 2)).toEqual(["Update vault_alpha, vault_beta via the admin panel", "someone else"]);
+    });
+  });
+
   const refusals: [string, string, string, RegExp][] = [
     ["a variable outside the allowlist", "vault_secret_not_listed", "x1234", /not in the allowlist/],
-    ["an allowlisted variable that is not in the file", "vault_missing_everywhere", "x1234", /exactly once, found 0/],
     ["a block scalar", "vault_block", "x1234", /plain single-line scalar/],
     ["an empty value in the file", "vault_empty", "x1234", /plain single-line scalar/],
     ["a duplicated key", "vault_dup", "x1234", /exactly once, found 2/],

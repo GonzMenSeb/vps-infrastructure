@@ -2,6 +2,11 @@
 # Edits exactly one top-level key of vault.yml (or of group_vars/all.yml for hash vars),
 # commits it with a message that names only the variable, and pushes to main.
 # The value is read from VAR_VALUE and never appears in argv, logs, commits or messages.
+#
+# A batch (VAR_BATCH, one NAME=value per line) edits up to MAX_BATCH vault variables in ONE
+# decrypt, one commit and one push, so one deploy applies all of them. Every entry goes through the
+# same allowlist, clear-marker, character, length and minimum checks as a single edit; a hash
+# variable is never part of a batch.
 set +x
 set -euo pipefail
 umask 077
@@ -18,8 +23,13 @@ vault_die() {
   exit 1
 }
 
-: "${VAR_NAME:?VAR_NAME is required}"
-: "${VAR_VALUE:?VAR_VALUE is required}"
+VAR_BATCH="${VAR_BATCH:-}"
+if [ -n "$VAR_BATCH" ]; then
+  [ -z "${VAR_NAME:-}" ] && [ -z "${VAR_VALUE:-}" ] || die "send either VAR_BATCH or VAR_NAME and VAR_VALUE, not both"
+else
+  : "${VAR_NAME:?VAR_NAME is required}"
+  : "${VAR_VALUE:?VAR_VALUE is required}"
+fi
 : "${VAULT_PASSWORD_FILE:?VAULT_PASSWORD_FILE is required}"
 PANEL_SECRET_VARS="${PANEL_SECRET_VARS:-}"
 PANEL_HASH_VARS="${PANEL_HASH_VARS:-}"
@@ -31,12 +41,10 @@ VAULT_FILE="${VAULT_FILE:-vault.yml}"
 GROUP_FILE="${GROUP_FILE:-group_vars/all.yml}"
 PUSH_ATTEMPTS="${PUSH_ATTEMPTS:-3}"
 OUTPUT_FILE="${OUTPUT_FILE:-}"
+MAX_BATCH=12
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERIFY_PLAYBOOK="${VERIFY_PLAYBOOK:-$HERE/panel-secrets-verify.yml}"
 VAULT_HEADER="\$ANSIBLE_VAULT;1.1;AES256"
-
-[[ $VAR_NAME =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "invalid variable name"
-(( ${#VAR_NAME} <= 128 )) || die "invalid variable name"
 
 in_list() {
   local needle=$1 item
@@ -49,46 +57,93 @@ in_list() {
 
 read -r -a secret_vars <<<"$PANEL_SECRET_VARS"
 read -r -a hash_vars <<<"$PANEL_HASH_VARS"
-if in_list "$VAR_NAME" ${secret_vars[@]+"${secret_vars[@]}"}; then
-  target=vault
-elif in_list "$VAR_NAME" ${hash_vars[@]+"${hash_vars[@]}"}; then
-  target=grouphash
-else
-  die "$VAR_NAME is not in the allowlist"
-fi
 
-(( ${#VAR_VALUE} >= 1 && ${#VAR_VALUE} <= 512 )) || die "the value must be 1 to 512 characters"
-[[ $VAR_VALUE =~ ^[[:print:]]+$ ]] || die "the value must be printable ASCII on a single line"
-[[ $VAR_VALUE != " "* && $VAR_VALUE != *" " ]] || die "the value must not start or end with a space"
-case $VAR_VALUE in
-  *'{{'* | *'{%'* | *'{#'*) die "the value must not contain Jinja delimiters" ;;
-esac
-
+# The panel sends this exact marker instead of a value to ask for an empty string, because a real
+# value must have at least one character. Only a variable the Jenkins host lists in
+# PANEL_CLEARABLE_VARS (rendered from panel_secret_clearable) may be cleared, and only in vault.yml.
+CLEAR_SENTINEL='__PANEL_CLEAR_THIS_VARIABLE__'
 safe_re='^[A-Za-z0-9._~+=:@%^*!?,/-]+$'
-min_length=1
-if [ "$target" = vault ]; then
-  [[ $VAR_VALUE =~ $safe_re ]] || die "the value may only contain letters, digits and . _ ~ + = : @ % ^ * ! ? , / -"
-  [ -n "${PANEL_SECRET_MIN+set}" ] || die "PANEL_SECRET_MIN is not set; run jenkins-playbook.yml so the job knows the minimum lengths"
-  read -r -a min_entries <<<"$PANEL_SECRET_MIN"
-  for entry in ${min_entries[@]+"${min_entries[@]}"}; do
-    [[ $entry =~ ^([A-Za-z_][A-Za-z0-9_]*):([1-9][0-9]{0,3})$ ]] || die "malformed PANEL_SECRET_MIN entry"
-    if [ "${BASH_REMATCH[1]}" = "$VAR_NAME" ] && (( BASH_REMATCH[2] > min_length )); then
-      min_length=${BASH_REMATCH[2]}
+
+# One entry's checks. Sets entry_target (vault or grouphash), entry_clearing and entry_stored
+# (the text written to the file) and dies with the reason on the first refusal.
+validate_entry() {
+  local name=$1 value=$2 min_length=1 entry
+  [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "invalid variable name"
+  (( ${#name} <= 128 )) || die "invalid variable name"
+  if in_list "$name" ${secret_vars[@]+"${secret_vars[@]}"}; then
+    entry_target=vault
+  elif in_list "$name" ${hash_vars[@]+"${hash_vars[@]}"}; then
+    entry_target=grouphash
+  else
+    die "$name is not in the allowlist"
+  fi
+  entry_clearing=0
+  if [ "$value" = "$CLEAR_SENTINEL" ]; then
+    [ "$entry_target" = vault ] || die "only a vault variable can be cleared"
+    [ -n "${PANEL_CLEARABLE_VARS+set}" ] || die "PANEL_CLEARABLE_VARS is not set; run jenkins-playbook.yml so the job knows which variables may be cleared"
+    read -r -a clearable_vars <<<"$PANEL_CLEARABLE_VARS"
+    in_list "$name" ${clearable_vars[@]+"${clearable_vars[@]}"} || die "$name may not be cleared"
+    entry_clearing=1
+  fi
+  if [ "$entry_clearing" = 0 ]; then
+    (( ${#value} >= 1 && ${#value} <= 512 )) || die "the value must be 1 to 512 characters"
+    [[ $value =~ ^[[:print:]]+$ ]] || die "the value must be printable ASCII on a single line"
+    [[ $value != " "* && $value != *" " ]] || die "the value must not start or end with a space"
+    case $value in
+      *'{{'* | *'{%'* | *'{#'*) die "the value must not contain Jinja delimiters" ;;
+    esac
+    if [ "$entry_target" = vault ]; then
+      [[ $value =~ $safe_re ]] || die "the value may only contain letters, digits and . _ ~ + = : @ % ^ * ! ? , / -"
+      [ -n "${PANEL_SECRET_MIN+set}" ] || die "PANEL_SECRET_MIN is not set; run jenkins-playbook.yml so the job knows the minimum lengths"
+      read -r -a min_entries <<<"$PANEL_SECRET_MIN"
+      for entry in ${min_entries[@]+"${min_entries[@]}"}; do
+        [[ $entry =~ ^([A-Za-z_][A-Za-z0-9_]*):([1-9][0-9]{0,3})$ ]] || die "malformed PANEL_SECRET_MIN entry"
+        if [ "${BASH_REMATCH[1]}" = "$name" ] && (( BASH_REMATCH[2] > min_length )); then
+          min_length=${BASH_REMATCH[2]}
+        fi
+      done
+      (( ${#value} >= min_length )) || die "the value for $name must be at least $min_length characters"
     fi
-  done
-  (( ${#VAR_VALUE} >= min_length )) || die "the value for $VAR_NAME must be at least $min_length characters"
-fi
+  fi
+  export LC_ALL=C.UTF-8
+  if [ "$entry_clearing" = 1 ]; then
+    entry_stored=""
+  elif [ "$entry_target" = grouphash ]; then
+    [[ $value =~ ^[A-Za-z0-9._-]{1,32}:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || die "a hash variable needs a user:bcrypt line"
+    entry_stored=${value//\$/\$\$}
+  else
+    entry_stored=$value
+  fi
+}
 
-export LC_ALL=C.UTF-8
-
-if [ "$target" = grouphash ]; then
-  [[ $VAR_VALUE =~ ^[A-Za-z0-9._-]{1,32}:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || die "a hash variable needs a user:bcrypt line"
-  stored=${VAR_VALUE//\$/\$\$}
-  edit_file=$GROUP_FILE
+names=()
+values=()
+if [ -n "$VAR_BATCH" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || die "the batch has an empty line"
+    [[ $line =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || die "malformed batch entry"
+    in_list "${BASH_REMATCH[1]}" ${names[@]+"${names[@]}"} && die "${BASH_REMATCH[1]} is listed twice in the batch"
+    names+=("${BASH_REMATCH[1]}")
+    values+=("${BASH_REMATCH[2]}")
+  done <<<"$VAR_BATCH"
+  (( ${#names[@]} >= 1 && ${#names[@]} <= MAX_BATCH )) || die "a batch holds 1 to $MAX_BATCH variables"
 else
-  stored=$VAR_VALUE
-  edit_file=$VAULT_FILE
+  names=("$VAR_NAME")
+  values=("$VAR_VALUE")
 fi
+
+stored=()
+clearing=()
+edit_file=$VAULT_FILE
+for i in "${!names[@]}"; do
+  validate_entry "${names[$i]}" "${values[$i]}"
+  if [ -n "$VAR_BATCH" ] && [ "$entry_target" != vault ]; then
+    die "a batch can change vault variables only"
+  fi
+  [ "$entry_target" != grouphash ] || edit_file=$GROUP_FILE
+  stored+=("$entry_stored")
+  clearing+=("$entry_clearing")
+done
 
 [ -d "$SHM_DIR" ] && [ -w "$SHM_DIR" ] && [ -x "$SHM_DIR" ] || die "$SHM_DIR is not usable; refusing to write the decrypted vault to disk"
 work=$(mktemp -d "$SHM_DIR/panel-secrets.XXXXXX")
@@ -96,11 +151,12 @@ trap 'rm -rf "$work"' EXIT
 printf '[defaults]\n' >"$work/ansible.cfg"
 export ANSIBLE_CONFIG="$work/ansible.cfg"
 
-# Replaces the value of one top-level "key: scalar" line. Reads the value from
-# EDIT_VALUE (never from argv, since awk -v would process backslash escapes) and
-# fails unless the key occurs exactly once as a single-line scalar.
+# Replaces the value of one top-level "key: scalar" line of file $1 (key $2, value $3). Reads the
+# value from EDIT_VALUE (never from argv, since awk -v would process backslash escapes) and
+# fails unless the key occurs exactly once as a single-line scalar. With EDIT_CREATE=1 a key that
+# is absent is appended as a new last line instead (the caller has already checked the allowlist).
 edit_key() {
-  EDIT_KEY=$VAR_NAME EDIT_VALUE=$stored LC_ALL=C awk '
+  EDIT_KEY=$2 EDIT_VALUE=$3 LC_ALL=C awk '
     function fail(msg) { print "panel-secrets: " msg > "/dev/stderr"; bad = 1; exit 1 }
     function esc(s,   i, c, out) {
       out = ""
@@ -157,7 +213,11 @@ edit_key() {
       }
       print
     }
-    END { if (!bad && n != 1) { print "panel-secrets: the key must occur exactly once, found " n > "/dev/stderr"; exit 1 } }
+    END {
+      if (bad) exit 1
+      if (n == 0 && ENVIRON["EDIT_CREATE"] == "1") { print key ": \"" esc(val) "\""; exit 0 }
+      if (n != 1) { print "panel-secrets: the key must occur exactly once, found " n > "/dev/stderr"; exit 1 }
+    }
   ' "$1"
 }
 
@@ -172,44 +232,79 @@ sha256_of() {
 }
 
 verify_report() {
-  grep -vF -e "$VAR_VALUE" -e "$stored" "$work/verify.out" 2>/dev/null | grep -E 'ERROR|error|fatal|FAILED|Traceback|Error' | tail -6 | cut -c1-200 >&2 || true
+  local hide=() v
+  for v in "${values[@]}" ${stored[@]+"${stored[@]}"}; do
+    [ -z "$v" ] || hide+=(-e "$v")
+  done
+  grep -vF ${hide[@]+"${hide[@]}"} "$work/verify.out" 2>/dev/null | grep -E 'ERROR|error|fatal|FAILED|Traceback|Error' | tail -6 | cut -c1-200 >&2 || true
 }
 
+# Checks that file $1 parses back to the requested value $3 of variable $2, by hash.
 verify_value() {
-  EXPECTED_SHA256=$(sha256_of "$stored") SECRET_NAME=$VAR_NAME ANSIBLE_LOCALHOST_WARNING=False \
+  EXPECTED_SHA256=$(sha256_of "$3") SECRET_NAME=$2 ANSIBLE_LOCALHOST_WARNING=False \
     ANSIBLE_INVENTORY_UNPARSED_WARNING=False ANSIBLE_NOCOLOR=True ANSIBLE_VAULT_PASSWORD_FILE=$VAULT_PASSWORD_FILE \
     ansible-playbook -i localhost, -c local -e "plain_file=$1" "$VERIFY_PLAYBOOK" >"$work/verify.out" 2>&1 \
     || { verify_report; die "the edited file does not parse back to the requested value"; }
 }
 
 apply_edit() {
-  local file="$WORK_DIR/$edit_file"
+  local file="$WORK_DIR/$edit_file" i n creating changed=0 expected_lines=0
+  changed_names=()
   [ -f "$file" ] || die "$edit_file is missing from the checkout"
-  if [ "$target" = vault ]; then
+  if [ "$edit_file" = "$VAULT_FILE" ]; then
     [ "$(head -n1 "$file")" = "$VAULT_HEADER" ] || die "$edit_file is not an AES256 vault"
     ansible-vault decrypt --vault-password-file "$VAULT_PASSWORD_FILE" --output "$work/old.yml" "$file" >/dev/null 2>"$work/vault.err" \
       || vault_die "could not decrypt $edit_file"
   else
     cp "$file" "$work/old.yml"
   fi
-  edit_key "$work/old.yml" >"$work/new.yml" || die "could not edit $VAR_NAME in $edit_file"
-  [ "$(wc -l <"$work/old.yml")" = "$(wc -l <"$work/new.yml")" ] || die "the edit changed the line count"
-  local n
-  n=$(changed_lines "$work/old.yml" "$work/new.yml")
-  if [ "$n" = 0 ]; then
+  cp "$work/old.yml" "$work/new.yml"
+  for i in "${!names[@]}"; do
+    creating=0
+    if [ "$(grep -cE "^${names[$i]}:([[:space:]]|\$)" "$work/new.yml" || true)" = 0 ]; then
+      # An allowlisted variable that the vault does not have yet is created, so the first apply from
+      # the panel seeds it. Clearing one that is absent is already the empty state.
+      [ "$edit_file" = "$VAULT_FILE" ] || die "the key must occur exactly once, found 0"
+      [ "${clearing[$i]}" = 0 ] || continue
+      ! grep -qE '^\.\.\.[[:space:]]*$' "$work/new.yml" || die "$edit_file ends a YAML document, so ${names[$i]} cannot be appended"
+      creating=1
+    fi
+    EDIT_CREATE=$creating edit_key "$work/new.yml" "${names[$i]}" "${stored[$i]}" >"$work/step.yml" || die "could not edit ${names[$i]} in $edit_file"
+    n=$(changed_lines "$work/new.yml" "$work/step.yml")
+    if [ "$creating" = 1 ]; then
+      [ "$(wc -l <"$work/step.yml")" = $(( $(wc -l <"$work/new.yml") + 1 )) ] || die "adding the variable changed more than one line"
+      [ "$n" = 1 ] || die "adding the variable would change more than one line"
+      changed=$((changed + 1))
+      expected_lines=$((expected_lines + 1))
+      changed_names+=("${names[$i]}")
+      changed_idx+=("$i")
+    else
+      [ "$(wc -l <"$work/new.yml")" = "$(wc -l <"$work/step.yml")" ] || die "the edit changed the line count"
+      if [ "$n" != 0 ]; then
+        [ "$n" = 2 ] || die "the edit would change more than one line"
+        changed=$((changed + 1))
+        expected_lines=$((expected_lines + 2))
+        changed_names+=("${names[$i]}")
+        changed_idx+=("$i")
+      fi
+    fi
+    mv "$work/step.yml" "$work/new.yml"
+  done
+  if [ "$changed" = 0 ]; then
     unchanged=1
     return 0
   fi
-  [ "$n" = 2 ] || die "the edit would change more than one line"
-  verify_value "$work/new.yml"
-  if [ "$target" = vault ]; then
+  for i in "${changed_idx[@]}"; do
+    verify_value "$work/new.yml" "${names[$i]}" "${stored[$i]}"
+  done
+  if [ "$edit_file" = "$VAULT_FILE" ]; then
     ansible-vault encrypt --vault-password-file "$VAULT_PASSWORD_FILE" --output "$work/new.vault" "$work/new.yml" >/dev/null 2>"$work/vault.err" \
       || vault_die "could not encrypt the edited vault"
     [ "$(head -n1 "$work/new.vault")" = "$VAULT_HEADER" ] || die "unexpected vault header after encrypting"
     ansible-vault decrypt --vault-password-file "$VAULT_PASSWORD_FILE" --output "$work/check.yml" "$work/new.vault" >/dev/null 2>"$work/vault.err" \
       || vault_die "the re-encrypted vault does not decrypt"
     cmp -s "$work/new.yml" "$work/check.yml" || die "the re-encrypted vault does not round-trip"
-    [ "$(changed_lines "$work/old.yml" "$work/check.yml")" = 2 ] || die "the re-encrypted vault differs in more than one line"
+    [ "$(changed_lines "$work/old.yml" "$work/check.yml")" = "$expected_lines" ] || die "the re-encrypted vault differs in more lines than the edit"
     cp "$work/new.vault" "$file"
   else
     cp "$work/new.yml" "$file"
@@ -233,6 +328,7 @@ while :; do
   git_w clean --quiet -fd
 
   unchanged=0
+  changed_idx=()
   apply_edit
   if [ "$unchanged" = 1 ]; then
     result "unchanged"
@@ -242,8 +338,17 @@ while :; do
   git_w add -- "$edit_file"
   [ "$(git_w diff --cached --name-only)" = "$edit_file" ] || die "the commit would touch files other than $edit_file"
   [ -z "$(git_w status --porcelain --untracked-files=all | grep -v "^M  $edit_file\$" || true)" ] || die "the working tree has unexpected changes"
+  verb=Clear
+  for i in "${changed_idx[@]}"; do
+    [ "${clearing[$i]}" = 1 ] || verb=Update
+  done
+  subject=${changed_names[0]}
+  if [ "${#changed_names[@]}" -gt 1 ]; then
+    subject=$(printf '%s, ' "${changed_names[@]}")
+    subject=${subject%, }
+  fi
   git_w -c user.name="panel-secrets" -c user.email="panel-secrets@jenkins.invalid" commit --quiet \
-    -m "Update $VAR_NAME via the admin panel" \
+    -m "$verb $subject via the admin panel" \
     -m "Applied by the panel-secrets Jenkins job. The value is not recorded here."
   sha=$(git_w rev-parse HEAD)
   if git_w push --quiet "$REMOTE" "HEAD:refs/heads/$BRANCH" 2>"$work/push.err"; then

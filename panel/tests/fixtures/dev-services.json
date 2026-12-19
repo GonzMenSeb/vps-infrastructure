@@ -1,10 +1,28 @@
 {
   "secrets": {
+    "clearable": [
+      "vault_judicabot_anthropic_api_key",
+      "vault_judicabot_gemini_api_key",
+      "vault_judicabot_gemini_model",
+      "vault_judicabot_jev_api_key",
+      "vault_judicabot_jev_mode",
+      "vault_judicabot_jev_model",
+      "vault_judicabot_llm_model",
+      "vault_judicabot_llm_provider"
+    ],
     "editable": [
       "vault_brujula_password",
       "vault_decabot_gemini_api_key",
       "vault_decabot_password",
       "vault_huella_password",
+      "vault_judicabot_anthropic_api_key",
+      "vault_judicabot_gemini_api_key",
+      "vault_judicabot_gemini_model",
+      "vault_judicabot_jev_api_key",
+      "vault_judicabot_jev_mode",
+      "vault_judicabot_jev_model",
+      "vault_judicabot_llm_model",
+      "vault_judicabot_llm_provider",
       "vault_judicabot_password",
       "vault_miplata_admin_password",
       "vault_miplata_jwt_secret",
@@ -15,6 +33,8 @@
     "locked": {
       "vault_categorizer_api_token": "The Jenkins host keeps a copy as the categorizer-api-token credential, and vps-deploy does not update that host.",
       "vault_categorizer_db_password": "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.",
+      "vault_forgejo_admin_password": "The forgejo role creates the administrator with it and signs in to Forgejo's API with it on every run, and nothing changes the account's password, so a new value here fails the deploy.",
+      "vault_forgejo_secret_key": "It is an encryption key: Forgejo derives the keys for stored 2FA secrets, webhook headers and mirror credentials from it, and cannot read them after the change.",
       "vault_github_oauth_client_id": "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.",
       "vault_github_oauth_client_secret": "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.",
       "vault_grafana_admin_password": "Grafana reads admin_password only when it first creates its database.",
@@ -112,7 +132,8 @@
       "containers": [
         "pdns",
         "pdns-db",
-        "pdns-admin"
+        "pdns-admin",
+        "pdns-auth"
       ],
       "core": true,
       "db": [
@@ -537,15 +558,215 @@
     },
     {
       "auth": {
+        "apply_note": "Changes are saved in the vault and applied by a deploy: a few minutes, never live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key that is already set does not.",
         "env_keys": [
-          "JUDICABOT_PASSWORD"
+          "JUDICABOT_PASSWORD",
+          "TUTELA2_PROVEEDOR_LLM",
+          "TUTELA2_MODELO",
+          "TUTELA2_GEMINI_MODELO",
+          "TUTELA2_JEV_MODO",
+          "TUTELA2_JEV_MODELO"
         ],
         "env_vars": {
-          "JUDICABOT_PASSWORD": "vault_judicabot_password"
+          "JUDICABOT_PASSWORD": "vault_judicabot_password",
+          "TUTELA2_GEMINI_MODELO": "vault_judicabot_gemini_model",
+          "TUTELA2_JEV_MODELO": "vault_judicabot_jev_model",
+          "TUTELA2_JEV_MODO": "vault_judicabot_jev_mode",
+          "TUTELA2_MODELO": "vault_judicabot_llm_model",
+          "TUTELA2_PROVEEDOR_LLM": "vault_judicabot_llm_provider"
         },
+        "fields": [
+          {
+            "id": "JUDICABOT_PASSWORD",
+            "label": "Gate password",
+            "type": "password"
+          },
+          {
+            "choices": [
+              {
+                "label": "Anthropic",
+                "value": "anthropic"
+              },
+              {
+                "label": "Gemini",
+                "value": "gemini"
+              }
+            ],
+            "default": "anthropic",
+            "help": "Which provider drafts by default. A user's own choice inside Judicabot still wins.",
+            "id": "TUTELA2_PROVEEDOR_LLM",
+            "label": "Default provider",
+            "type": "choice"
+          },
+          {
+            "help": "No key yet: users must bring their own provider.",
+            "id": "vault_judicabot_anthropic_api_key",
+            "label": "Key",
+            "state_env": "ANTHROPIC_API_KEY_FILE",
+            "type": "secret"
+          },
+          {
+            "choices": [
+              {
+                "label": "Sonnet 5.5",
+                "value": "claude-sonnet-5-5"
+              },
+              {
+                "label": "Haiku 5.5",
+                "value": "claude-haiku-5-5"
+              },
+              {
+                "label": "Opus 5.5",
+                "value": "claude-opus-5-5"
+              }
+            ],
+            "default": "claude-sonnet-5-5",
+            "help": "Used when the provider is Anthropic.",
+            "id": "TUTELA2_MODELO",
+            "label": "Model",
+            "type": "choice"
+          },
+          {
+            "help": "No key yet: users must bring their own provider. Separate from the DecaBot key.",
+            "id": "vault_judicabot_gemini_api_key",
+            "label": "Key",
+            "state_env": "GEMINI_API_KEY_FILE",
+            "type": "secret"
+          },
+          {
+            "choices": [
+              {
+                "label": "Gemini 4 Argon",
+                "value": "gemini-4-argon"
+              },
+              {
+                "label": "Gemini 4 Carbon",
+                "value": "gemini-4-carbon"
+              },
+              {
+                "label": "Gemini 4 Hydrogen",
+                "value": "gemini-4-hydrogen"
+              }
+            ],
+            "default": "gemini-4-argon",
+            "help": "Used when the provider is Gemini.",
+            "id": "TUTELA2_GEMINI_MODELO",
+            "label": "Model",
+            "type": "choice"
+          },
+          {
+            "choices": [
+              {
+                "description": "Jev sends nothing.",
+                "label": "Off",
+                "value": "apagado"
+              },
+              {
+                "description": "Gives a second opinion and changes nothing.",
+                "label": "Shadow",
+                "value": "sombra"
+              },
+              {
+                "description": "Also fills document roles the code could not assign.",
+                "label": "Fill",
+                "value": "relleno"
+              }
+            ],
+            "default": "apagado",
+            "display": "segmented",
+            "help": "How much Jev does.",
+            "id": "TUTELA2_JEV_MODO",
+            "label": "Mode",
+            "type": "choice"
+          },
+          {
+            "help": "Without a key Jev sends nothing, whatever the mode.",
+            "id": "vault_judicabot_jev_api_key",
+            "label": "Key",
+            "state_env": "JEV_API_KEY_FILE",
+            "type": "secret"
+          },
+          {
+            "advanced": true,
+            "charset": "A-Za-z0-9._:/-",
+            "default": "jev-latest",
+            "help": "The model name sent to Jev.",
+            "id": "TUTELA2_JEV_MODELO",
+            "label": "Model id",
+            "max": 80,
+            "type": "text"
+          }
+        ],
         "kind": "env",
+        "sections": [
+          {
+            "cards": [
+              {
+                "default_sub": "Users start here",
+                "fields": [
+                  "vault_judicabot_anthropic_api_key",
+                  "TUTELA2_MODELO"
+                ],
+                "icon": "A",
+                "id": "anthropic",
+                "needs": "vault_judicabot_anthropic_api_key",
+                "option": "anthropic",
+                "sub": "Available to users",
+                "title": "Anthropic",
+                "warning": "The default provider has no key. People will see \"ask your administrator\" until you add one, or add their own provider."
+              },
+              {
+                "default_sub": "Users start here",
+                "fields": [
+                  "vault_judicabot_gemini_api_key",
+                  "TUTELA2_GEMINI_MODELO"
+                ],
+                "icon": "G",
+                "id": "gemini",
+                "needs": "vault_judicabot_gemini_api_key",
+                "option": "gemini",
+                "sub": "Available to users",
+                "title": "Gemini",
+                "warning": "The default provider has no key. People will see \"ask your administrator\" until you add one, or add their own provider."
+              }
+            ],
+            "default_field": "TUTELA2_PROVEEDOR_LLM",
+            "help": "Who writes the drafts. Everyone starts with the default provider; users can still add their own.",
+            "id": "ai",
+            "title": "AI provider"
+          },
+          {
+            "cards": [
+              {
+                "cols": true,
+                "fields": [
+                  "TUTELA2_JEV_MODO",
+                  "vault_judicabot_jev_api_key",
+                  "TUTELA2_JEV_MODELO"
+                ],
+                "icon": "J",
+                "id": "jev",
+                "sub": "Never blocks or decides anything",
+                "title": "Jev",
+                "wide": true
+              }
+            ],
+            "help": "Optional, and independent of the drafting provider.",
+            "id": "jev",
+            "title": "Second reading"
+          }
+        ],
+        "strip": "JUDICABOT_PASSWORD",
         "vault_vars": [
-          "vault_judicabot_password"
+          "vault_judicabot_password",
+          "vault_judicabot_anthropic_api_key",
+          "vault_judicabot_gemini_api_key",
+          "vault_judicabot_jev_api_key",
+          "vault_judicabot_llm_provider",
+          "vault_judicabot_llm_model",
+          "vault_judicabot_gemini_model",
+          "vault_judicabot_jev_mode",
+          "vault_judicabot_jev_model"
         ]
       },
       "containers": [
@@ -566,6 +787,37 @@
       "role": "judicabot",
       "tags": [
         "judicabot"
+      ]
+    },
+    {
+      "auth": {
+        "env_keys": [],
+        "kind": "vault",
+        "vault_vars": [
+          "vault_forgejo_admin_password",
+          "vault_forgejo_secret_key",
+          "vault_github_oauth_client_id",
+          "vault_github_oauth_client_secret"
+        ]
+      },
+      "containers": [
+        "forgejo"
+      ],
+      "core": false,
+      "db": [],
+      "dir": "/opt/forgejo",
+      "host": "vps",
+      "hostname": "forgejo.web.example.test",
+      "id": "forgejo",
+      "images": [
+        "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+      ],
+      "jenkins_job": "vps-deploy",
+      "name": "Forgejo",
+      "playbook": "playbook.yml",
+      "role": "forgejo",
+      "tags": [
+        "forgejo"
       ]
     },
     {

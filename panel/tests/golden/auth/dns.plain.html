@@ -1,0 +1,125 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets rendered into the service&#39;s .env</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">DB_ROOT_PASSWORD</b>
+<div class="small muted mono">vault_pdns_db_root_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/dns/auth/DB_ROOT_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">MariaDB reads it only when it first creates its database, and nothing in the playbook changes it inside the running database.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">DB_PASSWORD</b>
+<div class="small muted mono">vault_pdns_db_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/dns/auth/DB_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">MariaDB reads it only when it first creates its database, and nothing in the playbook changes it inside the running database.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">ADMIN_SECRET_KEY</b>
+<div class="small muted mono">vault_pdns_admin_secret_key</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/dns/auth/ADMIN_SECRET_KEY/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">PowerDNS-Admin signs its sessions and may store data encrypted with it; changing it can lock the DNS admin UI out of its own data; check that before unlocking.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">PDNS_API_KEY</b>
+<div class="small muted mono">vault_pdns_api_key</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/dns/auth/PDNS_API_KEY/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">PowerDNS-Admin may keep its own copy of the API key, so changing it here could update PowerDNS and leave the DNS admin UI talking with the old one; check that before unlocking.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">github oauth client id</b>
+<div class="small muted">Also used by Monitoring, Forgejo, Panel</div>
+</div>
+<div class="pwcell">
+<span class="mono masked">••••••••••</span>
+<span class="small muted">Kept in vault.yml, which the panel cannot read.</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">github oauth client secret</b>
+<div class="small muted">Also used by Monitoring, Forgejo, Panel</div>
+</div>
+<div class="pwcell">
+<span class="mono masked">••••••••••</span>
+<span class="small muted">Kept in vault.yml, which the panel cannot read.</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.</p>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>

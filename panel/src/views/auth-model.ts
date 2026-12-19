@@ -1,17 +1,21 @@
-import type { EditStage } from "../actions/secrets";
+import type { EditOp, EditStage } from "../actions/secrets";
 import type { Service } from "../manifest";
 import { credentialsFor, type Credential } from "../secrets/credentials";
+import type { Deployed } from "../secrets/deployed";
+import { buildKit, type KitVM } from "./auth-kit-model";
 import { fmtSince, jobsHref, type ViewInput } from "./model";
 
 export interface EditView {
   service: string;
   cred: string;
   varName: string;
+  op: EditOp;
   stage: EditStage;
   message: string | null;
   editBuild: number | null;
   deployBuild: number | null;
   commit: string | null;
+  batchId: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -23,9 +27,11 @@ export interface SecretsView {
   reauthHref: string;
   revealSeconds: number;
   reauthMinutes: number;
+  signedInMinutes: number | null;
   job: string;
   applyJob: string;
   edits: EditView[];
+  deployed: Record<string, Deployed>;
   now: number;
 }
 
@@ -72,6 +78,8 @@ export interface AuthTabVM {
   kindText: string;
   gateText: string;
   rows: AuthRowVM[];
+  kit: KitVM | null;
+  applyNote: string | null;
   secrets: SecretsView | null;
   noSecrets: boolean;
 }
@@ -83,10 +91,10 @@ const KIND_TEXT: Record<Service["auth"]["kind"], string> = {
   none: "No secrets",
 };
 
-const STAGE_TEXT: Record<EditStage, { state: PendingState; text: string }> = {
+export const STAGE_TEXT: Record<EditStage, { state: PendingState; text: string }> = {
   starting: { state: "pending", text: "Sending to Jenkins" },
   queued: { state: "pending", text: "Waiting for a Jenkins executor" },
-  editing: { state: "pending", text: "Writing the value and pushing to main" },
+  editing: { state: "pending", text: "Writing the change and pushing to main" },
   deploying: { state: "pending", text: "Pushed. Waiting for vps-deploy to apply it" },
   applied: { state: "applied", text: "Applied by vps-deploy" },
   unchanged: { state: "unchanged", text: "No change" },
@@ -98,7 +106,7 @@ const enc = encodeURIComponent;
 export const MAX_PLAIN = 512;
 export const MAX_HASH_PASSWORD = 72;
 
-function pendingFor(v: SecretsView, svc: Service, c: Credential): PendingVM | null {
+export function pendingFor(v: SecretsView, svc: Service, c: Credential): PendingVM | null {
   const e = v.edits.find((x) => x.service === svc.id && x.varName === c.var);
   if (!e) return null;
   const t = STAGE_TEXT[e.stage];
@@ -112,16 +120,21 @@ function pendingFor(v: SecretsView, svc: Service, c: Credential): PendingVM | nu
   };
 }
 
-function request(v: SecretsView | null, c: Credential, rotate: boolean): string {
+function request(v: SecretsView | null, c: Credential, op: "set" | "rotate" | "clear"): string {
   const job = v?.job ?? "panel-secrets";
   const file = c.source === "hash" ? "group_vars/all.yml" : "vault.yml";
-  const value = c.source === "hash" ? `${c.user}:<bcrypt hash of the ${rotate ? "generated" : "new"} password>` : "(hidden)";
+  const value =
+    op === "clear"
+      ? "(removal marker, not a value)"
+      : c.source === "hash"
+        ? `${c.user}:<bcrypt hash of the ${op === "rotate" ? "generated" : "new"} password>`
+        : "(hidden)";
   return [
     `POST /job/${job}/buildWithParameters`,
     `VAR_NAME=${c.var}`,
     `VAR_VALUE=${value}`,
     "",
-    `Then: commit ${file} and push to main`,
+    op === "clear" ? `Then: set the line in ${file} to an empty string and push to main` : `Then: commit ${file} and push to main`,
     `Then: ${v?.applyJob ?? "vps-deploy"} builds that commit`,
   ].join("\n");
 }
@@ -138,14 +151,13 @@ function dialog(v: SecretsView | null, svc: Service, c: Credential, rotate: bool
   return {
     title: `${rotate ? "Rotate" : "Change"} ${c.label} for ${svc.name}?`,
     body: lines.join("\n\n"),
-    request: request(v, c, rotate),
+    request: request(v, c, rotate ? "rotate" : "set"),
     ok: rotate ? "Rotate and apply" : "Save and apply",
   };
 }
 
-export function buildAuthTab(input: ViewInput, svc: Service, gateText: string): AuthTabVM {
-  const v = input.secrets ?? null;
-  const rows = credentialsFor(input.manifest, svc).map<AuthRowVM>((c) => ({
+export function buildRow(v: SecretsView | null, svc: Service, c: Credential): AuthRowVM {
+  return {
     id: c.id,
     label: c.label,
     sub: c.source === "env" ? (c.var ? c.var : "no vault variable mapped") : c.source === "hash" ? c.var : null,
@@ -164,12 +176,21 @@ export function buildAuthTab(input: ViewInput, svc: Service, gateText: string): 
     pending: v ? pendingFor(v, svc, c) : null,
     edit: dialog(v, svc, c, false),
     rotate: dialog(v, svc, c, true),
-  }));
+  };
+}
+
+export function buildAuthTab(input: ViewInput, svc: Service, gateText: string): AuthTabVM {
+  const v = input.secrets ?? null;
+  const creds = credentialsFor(input.manifest, svc);
+  const kit = svc.auth.fields.length ? buildKit(input, svc, creds, gateText) : null;
+  const rows = creds.filter((c) => !kit || !kit.placed.has(c.id)).map((c) => buildRow(v, svc, c));
   return {
     kindText: KIND_TEXT[svc.auth.kind],
     gateText,
     rows,
+    kit,
+    applyNote: svc.auth.apply_note ?? null,
     secrets: v,
-    noSecrets: rows.length === 0,
+    noSecrets: creds.length === 0,
   };
 }

@@ -485,12 +485,140 @@ panel_service_auth:
       GEMINI_API_KEY: vault_decabot_gemini_api_key
       STRAVA_CLIENT_ID: vault_strava_client_id
       STRAVA_CLIENT_SECRET: vault_strava_client_secret
+  # The three API keys are vault_vars with no env_keys entry: roles/judicabot renders them as files
+  # in a mounted directory (no Reveal in the panel, rotated without a container restart). The five
+  # settings are env keys. TUTELA2_PROVEEDORES_PROPIOS is a role default, deliberately not listed here.
   judicabot:
     kind: env
-    vault_vars: [vault_judicabot_password]
-    env_keys: [JUDICABOT_PASSWORD]
+    vault_vars:
+      - vault_judicabot_password
+      - vault_judicabot_anthropic_api_key
+      - vault_judicabot_gemini_api_key
+      - vault_judicabot_jev_api_key
+      - vault_judicabot_llm_provider
+      - vault_judicabot_llm_model
+      - vault_judicabot_gemini_model
+      - vault_judicabot_jev_mode
+      - vault_judicabot_jev_model
+    env_keys: [JUDICABOT_PASSWORD, TUTELA2_PROVEEDOR_LLM, TUTELA2_MODELO, TUTELA2_GEMINI_MODELO, TUTELA2_JEV_MODO, TUTELA2_JEV_MODELO]
     env_vars:
       JUDICABOT_PASSWORD: vault_judicabot_password
+      TUTELA2_PROVEEDOR_LLM: vault_judicabot_llm_provider
+      TUTELA2_MODELO: vault_judicabot_llm_model
+      TUTELA2_GEMINI_MODELO: vault_judicabot_gemini_model
+      TUTELA2_JEV_MODO: vault_judicabot_jev_mode
+      TUTELA2_JEV_MODELO: vault_judicabot_jev_model
+    # What the panel's Auth tab shows and validates, and the ONE place the allowed choices live:
+    # the panel validates edits against them and roles/judicabot refuses a vault value outside
+    # them. They are the app's own catalogue (JUDI-65 contract, specs/contrato-llaves-admin.md);
+    # panel/tests/auth-fields.test.ts pins them to it. This block is also the whole definition of the
+    # page: `fields` says what each credential is (password, secret, choice or text) and how it is
+    # validated, `strip` and `sections` say where it is drawn. A secret field is a write-only key
+    # whose state is read from the *_FILE line in .env; a choice field lists its options (label and
+    # optional description) and an app default; `restart` is always (the default), never, or
+    # onAddRemove (the default for a secret: adding or removing restarts, replacing does not).
+    apply_note: >-
+      Changes are saved in the vault and applied by a deploy: a few minutes, never live. Settings, the first
+      key you set and removing a key restart Judicabot once; replacing a key that is already set does not.
+    strip: JUDICABOT_PASSWORD
+    sections:
+      - id: ai
+        title: AI provider
+        help: Who writes the drafts. Everyone starts with the default provider; users can still add their own.
+        default_field: TUTELA2_PROVEEDOR_LLM
+        cards:
+          - id: anthropic
+            title: Anthropic
+            icon: A
+            sub: Available to users
+            default_sub: Users start here
+            option: anthropic
+            needs: vault_judicabot_anthropic_api_key
+            warning: The default provider has no key. People will see "ask your administrator" until you add one, or add their own provider.
+            fields: [vault_judicabot_anthropic_api_key, TUTELA2_MODELO]
+          - id: gemini
+            title: Gemini
+            icon: G
+            sub: Available to users
+            default_sub: Users start here
+            option: gemini
+            needs: vault_judicabot_gemini_api_key
+            warning: The default provider has no key. People will see "ask your administrator" until you add one, or add their own provider.
+            fields: [vault_judicabot_gemini_api_key, TUTELA2_GEMINI_MODELO]
+      - id: jev
+        title: Second reading
+        help: Optional, and independent of the drafting provider.
+        cards:
+          - id: jev
+            title: Jev
+            icon: J
+            sub: Never blocks or decides anything
+            wide: true
+            cols: true
+            fields: [TUTELA2_JEV_MODO, vault_judicabot_jev_api_key, TUTELA2_JEV_MODELO]
+    fields:
+      - id: JUDICABOT_PASSWORD
+        type: password
+        label: Gate password
+      - id: TUTELA2_PROVEEDOR_LLM
+        type: choice
+        label: Default provider
+        help: Which provider drafts by default. A user's own choice inside Judicabot still wins.
+        choices:
+          - { value: anthropic, label: Anthropic }
+          - { value: gemini, label: Gemini }
+        default: anthropic
+      - id: vault_judicabot_anthropic_api_key
+        type: secret
+        label: Key
+        help: "No key yet: users must bring their own provider."
+        state_env: ANTHROPIC_API_KEY_FILE
+      - id: TUTELA2_MODELO
+        type: choice
+        label: Model
+        help: Used when the provider is Anthropic.
+        choices:
+          - { value: claude-sonnet-5-5, label: Sonnet 5.5 }
+          - { value: claude-haiku-5-5, label: Haiku 5.5 }
+          - { value: claude-opus-5-5, label: Opus 5.5 }
+        default: claude-sonnet-5-5
+      - id: vault_judicabot_gemini_api_key
+        type: secret
+        label: Key
+        help: "No key yet: users must bring their own provider. Separate from the DecaBot key."
+        state_env: GEMINI_API_KEY_FILE
+      - id: TUTELA2_GEMINI_MODELO
+        type: choice
+        label: Model
+        help: Used when the provider is Gemini.
+        choices:
+          - { value: gemini-4-argon, label: Gemini 4 Argon }
+          - { value: gemini-4-carbon, label: Gemini 4 Carbon }
+          - { value: gemini-4-hydrogen, label: Gemini 4 Hydrogen }
+        default: gemini-4-argon
+      - id: TUTELA2_JEV_MODO
+        type: choice
+        display: segmented
+        label: Mode
+        help: How much Jev does.
+        choices:
+          - { value: apagado, label: Off, description: Jev sends nothing. }
+          - { value: sombra, label: Shadow, description: Gives a second opinion and changes nothing. }
+          - { value: relleno, label: Fill, description: Also fills document roles the code could not assign. }
+        default: apagado
+      - id: vault_judicabot_jev_api_key
+        type: secret
+        label: Key
+        help: Without a key Jev sends nothing, whatever the mode.
+        state_env: JEV_API_KEY_FILE
+      - id: TUTELA2_JEV_MODELO
+        type: text
+        label: Model id
+        help: The model name sent to Jev.
+        advanced: true
+        charset: "A-Za-z0-9._:/-"
+        max: 80
+        default: jev-latest
   forgejo:
     kind: vault
     vault_vars: [vault_forgejo_admin_password, vault_forgejo_secret_key, vault_github_oauth_client_id, vault_github_oauth_client_secret]
@@ -510,6 +638,14 @@ panel_secret_editable:
   - vault_decabot_gemini_api_key
   - vault_decabot_password
   - vault_huella_password
+  - vault_judicabot_anthropic_api_key
+  - vault_judicabot_gemini_api_key
+  - vault_judicabot_gemini_model
+  - vault_judicabot_jev_api_key
+  - vault_judicabot_jev_mode
+  - vault_judicabot_jev_model
+  - vault_judicabot_llm_model
+  - vault_judicabot_llm_provider
   - vault_judicabot_password
   - vault_miplata_admin_password
   - vault_miplata_jwt_secret
@@ -548,6 +684,20 @@ panel_secret_rotatable:
   - vault_brujula_password
   - vault_huella_password
   - vault_judicabot_password
+
+# Variables the panel may set to empty ("Remove" on the Auth tab). The job refuses to clear anything
+# else, so a gate password can never be blanked. Each must also be editable and not locked. An empty
+# value renders nothing in roles/judicabot: the key file is removed and the setting falls back to the
+# app default.
+panel_secret_clearable:
+  - vault_judicabot_anthropic_api_key
+  - vault_judicabot_gemini_api_key
+  - vault_judicabot_gemini_model
+  - vault_judicabot_jev_api_key
+  - vault_judicabot_jev_mode
+  - vault_judicabot_jev_model
+  - vault_judicabot_llm_model
+  - vault_judicabot_llm_provider
 
 # Minimum lengths for editable variables, enforced by the panel and by panel-secrets.sh (rendered
 # as PANEL_SECRET_MIN). Externally issued ids and keys (Strava, the GitHub OAuth app, Gemini) have

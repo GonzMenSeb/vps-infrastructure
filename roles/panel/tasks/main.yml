@@ -4,12 +4,16 @@
     that:
       - panel_secret_unclassified | length == 0
       - panel_secret_overlap | length == 0
+      - panel_secret_clearable_invalid | length == 0
     fail_msg: >-
       Classify every vault variable of panel_service_auth as exactly one of panel_secret_editable and
       panel_secret_locked in group_vars/all.yml.
       Unclassified: {{ panel_secret_unclassified | join(', ') }}.
       In both lists: {{ panel_secret_overlap | join(', ') }}.
+      Every panel_secret_clearable entry must be editable and not locked.
+      Not clearable: {{ panel_secret_clearable_invalid | join(', ') }}.
   vars:
+    panel_secret_clearable_invalid: "{{ panel_secret_clearable | difference(panel_secret_vars) }}"
     panel_secret_referenced: "{{ panel_service_auth.values() | map(attribute='vault_vars') | flatten | unique | list }}"
     panel_secret_unclassified: "{{ panel_secret_referenced | difference(panel_secret_editable) | difference(panel_secret_locked.keys() | list) }}"
     panel_secret_overlap: "{{ panel_secret_editable | intersect(panel_secret_locked.keys() | list) }}"

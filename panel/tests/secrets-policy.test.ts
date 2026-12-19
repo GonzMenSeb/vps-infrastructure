@@ -66,7 +66,7 @@ const scratch = mkdtempSync(join(tmpdir(), "panel-secrets-policy-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 let runs = 0;
 
-function play(tasks: unknown[], extra: Record<string, unknown> = {}, files: string[] = []) {
+function play(tasks: unknown[], extra: Record<string, unknown> = {}, files: string[] = [], varsFiles: string[] = []) {
   const dir = join(scratch, `run-${runs++}`);
   Bun.spawnSync(["mkdir", "-p", dir]);
   const names = new Set<string>();
@@ -80,7 +80,7 @@ function play(tasks: unknown[], extra: Record<string, unknown> = {}, files: stri
       hosts: "localhost",
       connection: "local",
       gather_facts: false,
-      vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/jenkins.yml"), join(dir, "stubs.json")],
+      vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/jenkins.yml"), ...varsFiles, join(dir, "stubs.json")],
       tasks,
     },
   ];
@@ -164,5 +164,139 @@ ansible("the roles/panel guard", () => {
     const r = runGuard({ panel_secret_locked: { ...group.panel_secret_locked, vault_decabot_password: "both lists on purpose for this test" } });
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("vault_decabot_password");
+  });
+});
+
+describe("judicabot provider keys and settings", () => {
+  const defaults = Bun.YAML.parse(read("roles/judicabot/defaults/main.yml")) as Record<string, any>;
+  const auth = group.panel_service_auth.judicabot as { vault_vars: string[]; env_keys: string[]; env_vars: Record<string, string> };
+  const keyVars = auth.vault_vars.filter((v) => /_api_key$/.test(v));
+  const roleVars = [...new Set([...read("roles/judicabot/defaults/main.yml").matchAll(/\bvault_judicabot_[a-z0-9_]+/g)].map((m) => m[0]))].sort();
+
+  test("the role reads exactly the vault variables the panel manifest lists, plus the gate password", () => {
+    expect([...roleVars, "vault_judicabot_password"].sort()).toEqual([...auth.vault_vars].sort());
+  });
+
+  test("every new variable is editable, none is locked, rotatable or given a floor", () => {
+    for (const v of roleVars) {
+      expect(editable).toContain(v);
+      expect(locked).not.toContain(v);
+      expect(group.panel_secret_rotatable).not.toContain(v);
+      expect(minLength[v]).toBeUndefined();
+    }
+  });
+
+  test("the API keys are not env keys, so the panel never reveals them and the role renders them as files", () => {
+    expect(keyVars.sort()).toEqual(["vault_judicabot_anthropic_api_key", "vault_judicabot_gemini_api_key", "vault_judicabot_jev_api_key"]);
+    expect(Object.values(auth.env_vars)).not.toEqual(expect.arrayContaining(keyVars));
+    expect(auth.env_keys.filter((k) => /API_KEY/.test(k))).toEqual([]);
+    expect(defaults.judicabot_secret_files.map((f: { env: string }) => f.env).sort()).toEqual(["ANTHROPIC_API_KEY_FILE", "GEMINI_API_KEY_FILE", "JEV_API_KEY_FILE"]);
+  });
+
+  test("every setting the panel offers is rendered by the role, and the policy switch is a role default only", () => {
+    const rendered = Object.keys(defaults.judicabot_settings);
+    for (const k of auth.env_keys.filter((k) => k !== "JUDICABOT_PASSWORD")) expect(rendered).toContain(k);
+    expect(rendered).toContain("TUTELA2_PROVEEDORES_PROPIOS");
+    expect(auth.env_keys).not.toContain("TUTELA2_PROVEEDORES_PROPIOS");
+    expect(defaults.judicabot_own_providers).toBe("permitidos");
+  });
+
+  test("the app reads the key files from the directory the compose file mounts read-only", () => {
+    expect(defaults.judicabot_secrets_mount).toBe("/run/secrets");
+    expect(read("roles/judicabot/templates/docker-compose.yml.j2")).toContain("{{ judicabot_secrets_dir }}:{{ judicabot_secrets_mount }}:ro");
+    expect(read("roles/judicabot/templates/env.j2")).toContain("{{ key.env }}={{ judicabot_secrets_mount }}/{{ key.name }}");
+  });
+});
+
+ansible("the roles/judicabot value guard", () => {
+  const tasks = Bun.YAML.parse(read("roles/judicabot/tasks/secrets.yml")) as Record<string, any>[];
+  const guards = tasks.filter((t) => t.assert);
+  const defaultsFile = join(ROOT, "roles/judicabot/defaults/main.yml");
+  const VALID = {
+    vault_judicabot_llm_provider: "anthropic",
+    vault_judicabot_llm_model: "claude-sonnet-5-5",
+    vault_judicabot_gemini_model: "gemini-4-argon",
+    vault_judicabot_jev_mode: "sombra",
+    vault_judicabot_jev_model: "jev-latest",
+  };
+  const run = (extra: Record<string, unknown> = {}) =>
+    guards.length ? play(guards, { ...VALID, ...extra }, ["roles/judicabot/defaults/main.yml"], [defaultsFile]) : { code: 99, out: "no assert task found in roles/judicabot/tasks/secrets.yml", dir: "" };
+
+  test("accepts provisioned keys and settings, and an empty vault renders nothing to check", () => {
+    const filled = run();
+    expect({ code: filled.code, out: filled.code === 0 ? "" : filled.out.slice(-800) }).toEqual({ code: 0, out: "" });
+    const empty = run({
+      vault_judicabot_anthropic_api_key: "",
+      vault_judicabot_gemini_api_key: "",
+      vault_judicabot_jev_api_key: "",
+      vault_judicabot_llm_provider: "",
+      vault_judicabot_llm_model: "",
+      vault_judicabot_gemini_model: "",
+      vault_judicabot_jev_mode: "",
+      vault_judicabot_jev_model: "",
+    });
+    expect({ code: empty.code, out: empty.code === 0 ? "" : empty.out.slice(-800) }).toEqual({ code: 0, out: "" });
+  });
+
+  test("refuses a key with a space or a newline and names the file variable, never the value", () => {
+    for (const bad of ["has a space", "two\nlines", "x".repeat(1025)]) {
+      const r = run({ vault_judicabot_gemini_api_key: bad });
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("GEMINI_API_KEY_FILE");
+      expect(r.out).not.toContain("has a space");
+    }
+  });
+
+  test("refuses a setting that would break the unquoted .env, and an unknown own-provider policy", () => {
+    for (const bad of ["a b", "x;y", 'q"q', "$HOME", "a#b"]) {
+      const r = run({ vault_judicabot_jev_mode: bad });
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("TUTELA2_JEV_MODO");
+    }
+    const policy = run({ judicabot_own_providers: "maybe" });
+    expect(policy.code).not.toBe(0);
+    expect(policy.out).toContain("judicabot_own_providers");
+  });
+
+  test("refuses a setting outside its allowed choices, naming it and the choices, and accepts every listed one", () => {
+    const fields = group.panel_service_auth.judicabot.fields as { id: string; choices?: { value: string }[] }[];
+    const vars: Record<string, string> = { TUTELA2_PROVEEDOR_LLM: "vault_judicabot_llm_provider", TUTELA2_MODELO: "vault_judicabot_llm_model", TUTELA2_GEMINI_MODELO: "vault_judicabot_gemini_model", TUTELA2_JEV_MODO: "vault_judicabot_jev_mode" };
+    for (const f of fields.filter((x) => x.choices)) {
+      const bad = run({ [vars[f.id]!]: "not-a-listed-value" });
+      expect(bad.code).not.toBe(0);
+      expect(bad.out).toContain(f.id);
+      const values = f.choices!.map((c) => c.value);
+      expect(bad.out).toContain(values.join(", "));
+      for (const ok of values) {
+        const r = run({ [vars[f.id]!]: ok });
+        expect({ f: f.id, ok, code: r.code, out: r.code === 0 ? "" : r.out.slice(-500) }).toEqual({ f: f.id, ok, code: 0, out: "" });
+      }
+    }
+  });
+
+  test("refuses a Jev model id outside its character set or over 80 characters", () => {
+    for (const bad of ["a b", "x=y", "m".repeat(81)]) {
+      const r = run({ vault_judicabot_jev_model: bad });
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("TUTELA2_JEV_MODELO");
+    }
+    expect(run({ vault_judicabot_jev_model: "org/jev:2026.12_a" }).code).toBe(0);
+  });
+});
+
+ansible("the clearable list in what Ansible hands out", () => {
+  test("the Jenkins job receives exactly panel_secret_clearable", () => {
+    const { env } = renderCasc();
+    expect(env.get("PANEL_CLEARABLE_VARS")!.split(" ")).toEqual(group.panel_secret_clearable);
+  });
+
+  test("the roles/panel guard fails and names a clearable variable that is not editable", () => {
+    const tasks = Bun.YAML.parse(read("roles/panel/tasks/main.yml")) as Record<string, any>[];
+    const guard = tasks.find((t) => t.assert && /secret variable/i.test(String(t.name)))!;
+    const r = play([guard], { panel_secret_clearable: [...group.panel_secret_clearable, "vault_miplata_db_password"] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("vault_miplata_db_password");
+    const ok = play([guard]);
+    expect(ok.code).toBe(0);
   });
 });
