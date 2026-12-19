@@ -169,6 +169,16 @@
           environment:
             JCASC_PASSWORD: "{{ jenkins_live_admin_password }}"
             JCASC_URL: "{{ jenkins_loopback_url }}"
+          register: jenkins_reload_previous
+          ignore_errors: true
+
+        # A reload that failed after the security realm was applied leaves Jenkins with the new admin password.
+        - name: Try the admin password of the new configuration if the old one is no longer accepted
+          command: "{{ jenkins_reload_script }} reload"
+          environment:
+            JCASC_PASSWORD: "{{ vault_jenkins_admin_password }}"
+            JCASC_URL: "{{ jenkins_loopback_url }}"
+          when: jenkins_reload_previous is failed
           ignore_errors: true
 
         - name: Fail with what happened
