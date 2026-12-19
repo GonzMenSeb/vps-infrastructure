@@ -1,0 +1,486 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets rendered into the service&#39;s .env</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="body">
+<div class="alert info apply-note" role="note">
+<span>ⓘ</span>
+<span>Changes are saved in the vault and applied by a deploy, so they take a few minutes and nothing on this page is live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key that is already set does not.</span>
+</div>
+</div>
+<section class="sect" aria-label="Access">
+<div class="sect-head">
+<h3>Access</h3>
+<p class="hint">The password people type to open Judicabot.</p>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b>Gate password</b>
+<div class="small muted">The single password that opens Judicabot (12 characters or more). Show it, change it, or rotate it to a random one.</div>
+<div class="small muted mono">vault_judicabot_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/judicabot/auth/JUDICABOT_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:JUDICABOT_PASSWORD">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Judicabot restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-JUDICABOT_PASSWORD">New value (12-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-JUDICABOT_PASSWORD" class="mono" type="text" name="value" required="" minlength="12" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="button" class="btn sm" data-action="secret-gen#fill">Generate</button>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Judicabot restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too.
+
+The new value is shown once, on the next page. The panel does not keep it." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Rotate</button>
+</form>
+</div>
+</div>
+</div>
+</section>
+<section class="sect" aria-label="AI provider (drafting)">
+<div class="sect-head">
+<h3>AI provider (drafting)</h3>
+<p class="hint">Which AI provider writes the drafts, and the administration&#39;s own keys. Users can still add their own provider inside Judicabot; those keys live only in the running app.</p>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Default provider</b>
+<div class="small muted">Which provider drafts by default. A user&#39;s own choice inside Judicabot still wins.</div>
+<div class="small muted mono">vault_judicabot_llm_provider</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:TUTELA2_PROVEEDOR_LLM">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/TUTELA2_PROVEEDOR_LLM" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Default provider for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+Judicabot restarts so it reads the new setting.
+
+Users can still choose differently inside Judicabot; their saved choice wins over this default." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_llm_provider
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-TUTELA2_PROVEEDOR_LLM">Choose a value</label>
+<div class="pwcell">
+<select id="v-TUTELA2_PROVEEDOR_LLM" name="value" required="" data-secret-gen-target="input">
+<option value="" disabled="" selected="">Choose...</option>
+<option value="anthropic">anthropic</option>
+<option value="gemini">gemini</option>
+</select>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/TUTELA2_PROVEEDOR_LLM/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Default provider for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+The setting is removed from Judicabot&#39;s .env and the app uses its default, anthropic. Judicabot restarts so it reads the change." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_llm_provider
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Reset and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Reset to default</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Anthropic API key</b>
+<div class="small muted">Write-only. The panel never shows it; it only says whether one is configured.</div>
+<div class="small muted mono">ANTHROPIC_API_KEY_FILE</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:vault_judicabot_anthropic_api_key">
+<summary class="btn sm">Set key</summary>
+<form method="post" action="/services/judicabot/auth/vault_judicabot_anthropic_api_key" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Anthropic API key for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+If no key is configured yet, Judicabot restarts once to be told where to find it; replacing a key that already exists needs no restart.
+
+The panel never shows this key again, and neither the key nor any part of it is recorded in the audit log." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_anthropic_api_key
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-vault_judicabot_anthropic_api_key">New key</label>
+<p class="hint">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The value is never echoed back, even in an error.</p>
+<div class="pwcell">
+<input id="v-vault_judicabot_anthropic_api_key" class="mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/vault_judicabot_anthropic_api_key/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Anthropic API key for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+This deletes the key file and takes the key&#39;s line out of Judicabot&#39;s .env, so Judicabot restarts once. Until a new key is set, Judicabot has no administration key for this provider." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_anthropic_api_key
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Remove and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Remove</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Default Anthropic model</b>
+<div class="small muted">Used when the provider is Anthropic.</div>
+<div class="small muted mono">vault_judicabot_llm_model</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:TUTELA2_MODELO">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/TUTELA2_MODELO" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Default Anthropic model for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+Judicabot restarts so it reads the new setting.
+
+Users can still choose differently inside Judicabot; their saved choice wins over this default." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_llm_model
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-TUTELA2_MODELO">Choose a value</label>
+<div class="pwcell">
+<select id="v-TUTELA2_MODELO" name="value" required="" data-secret-gen-target="input">
+<option value="" disabled="" selected="">Choose...</option>
+<option value="claude-sonnet-5-5">claude-sonnet-5-5</option>
+<option value="claude-haiku-5-5">claude-haiku-5-5</option>
+<option value="claude-opus-5-5">claude-opus-5-5</option>
+</select>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/TUTELA2_MODELO/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Default Anthropic model for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+The setting is removed from Judicabot&#39;s .env and the app uses its default, claude-sonnet-5-5. Judicabot restarts so it reads the change." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_llm_model
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Reset and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Reset to default</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Gemini API key</b>
+<div class="small muted">Write-only, and separate from the DecaBot key. The panel never shows it.</div>
+<div class="small muted mono">GEMINI_API_KEY_FILE</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:vault_judicabot_gemini_api_key">
+<summary class="btn sm">Set key</summary>
+<form method="post" action="/services/judicabot/auth/vault_judicabot_gemini_api_key" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Gemini API key for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+If no key is configured yet, Judicabot restarts once to be told where to find it; replacing a key that already exists needs no restart.
+
+The panel never shows this key again, and neither the key nor any part of it is recorded in the audit log." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_gemini_api_key
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-vault_judicabot_gemini_api_key">New key</label>
+<p class="hint">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The value is never echoed back, even in an error.</p>
+<div class="pwcell">
+<input id="v-vault_judicabot_gemini_api_key" class="mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/vault_judicabot_gemini_api_key/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Gemini API key for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+This deletes the key file and takes the key&#39;s line out of Judicabot&#39;s .env, so Judicabot restarts once. Until a new key is set, Judicabot has no administration key for this provider." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_gemini_api_key
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Remove and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Remove</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Default Gemini model</b>
+<div class="small muted">Used when the provider is Gemini.</div>
+<div class="small muted mono">vault_judicabot_gemini_model</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:TUTELA2_GEMINI_MODELO">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/TUTELA2_GEMINI_MODELO" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Default Gemini model for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+Judicabot restarts so it reads the new setting.
+
+Users can still choose differently inside Judicabot; their saved choice wins over this default." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_gemini_model
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-TUTELA2_GEMINI_MODELO">Choose a value</label>
+<div class="pwcell">
+<select id="v-TUTELA2_GEMINI_MODELO" name="value" required="" data-secret-gen-target="input">
+<option value="" disabled="" selected="">Choose...</option>
+<option value="gemini-4-argon">gemini-4-argon</option>
+<option value="gemini-4-carbon">gemini-4-carbon</option>
+<option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+</select>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/TUTELA2_GEMINI_MODELO/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Default Gemini model for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+The setting is removed from Judicabot&#39;s .env and the app uses its default, gemini-4-argon. Judicabot restarts so it reads the change." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_gemini_model
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Reset and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Reset to default</button>
+</form>
+</div>
+</div>
+</div>
+</section>
+<section class="sect" aria-label="Jev (second reading)">
+<div class="sect-head">
+<h3>Jev (second reading)</h3>
+<p class="hint">Jev is an optional second opinion on document roles and key facts. It never blocks or decides anything, and with no key it sends nothing, whatever the mode.</p>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Jev mode</b>
+<div class="small muted">apagado: off. sombra: gives a second opinion and changes nothing. relleno: also fills document roles the code could not assign.</div>
+<div class="small muted mono">vault_judicabot_jev_mode</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:TUTELA2_JEV_MODO">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/TUTELA2_JEV_MODO" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Jev mode for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+Judicabot restarts so it reads the new setting.
+
+Users can still choose differently inside Judicabot; their saved choice wins over this default." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_jev_mode
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-TUTELA2_JEV_MODO">Choose a value</label>
+<div class="pwcell">
+<select id="v-TUTELA2_JEV_MODO" name="value" required="" data-secret-gen-target="input">
+<option value="" disabled="" selected="">Choose...</option>
+<option value="apagado">apagado</option>
+<option value="sombra">sombra</option>
+<option value="relleno">relleno</option>
+</select>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/TUTELA2_JEV_MODO/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Jev mode for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+The setting is removed from Judicabot&#39;s .env and the app uses its default, apagado. Judicabot restarts so it reads the change." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_jev_mode
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Reset and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Reset to default</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Jev API key</b>
+<div class="small muted">Write-only. Without a key Jev sends nothing, whatever the mode. The panel never shows it.</div>
+<div class="small muted mono">JEV_API_KEY_FILE</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:vault_judicabot_jev_api_key">
+<summary class="btn sm">Set key</summary>
+<form method="post" action="/services/judicabot/auth/vault_judicabot_jev_api_key" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Jev API key for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+If no key is configured yet, Judicabot restarts once to be told where to find it; replacing a key that already exists needs no restart.
+
+The panel never shows this key again, and neither the key nor any part of it is recorded in the audit log." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_jev_api_key
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-vault_judicabot_jev_api_key">New key</label>
+<p class="hint">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The value is never echoed back, even in an error.</p>
+<div class="pwcell">
+<input id="v-vault_judicabot_jev_api_key" class="mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/vault_judicabot_jev_api_key/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Jev API key for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+This deletes the key file and takes the key&#39;s line out of Judicabot&#39;s .env, so Judicabot restarts once. Until a new key is set, Judicabot has no administration key for this provider." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_jev_api_key
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Remove and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Remove</button>
+</form>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="fld">
+<div class="who">
+<b>Jev model id</b>
+<div class="small muted">The model name sent to Jev.</div>
+<div class="small muted mono">vault_judicabot_jev_model</div>
+</div>
+<div class="fstate">
+<span class="chip warn">
+<span class="lamp">
+</span>Unknown</span>
+<span class="small muted">The panel has not read the service&#39;s .env.</span>
+</div>
+<details class="acct-edit" data-k="edit:TUTELA2_JEV_MODELO">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/judicabot/auth/TUTELA2_JEV_MODELO" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change Jev model id for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+Judicabot restarts so it reads the new setting." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_jev_model
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-TUTELA2_JEV_MODELO">New value</label>
+<p class="hint">Up to 80 characters: only letters, digits and . _ : / -.</p>
+<div class="pwcell">
+<input id="v-TUTELA2_JEV_MODELO" class="mono" type="text" name="value" required="" minlength="1" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+<form method="post" action="/services/judicabot/auth/TUTELA2_JEV_MODELO/clear" class="inline fld-clear" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Remove Jev model id for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which sets the value to empty in vault.yml and pushes it to main. That push triggers vps-deploy, which applies it; allow a few minutes.
+
+The setting is removed from Judicabot&#39;s .env and the app uses its default, jev-latest. Judicabot restarts so it reads the change." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_judicabot_jev_model
+VAR_VALUE=(removal marker, not a value)
+
+Then: set the line in vault.yml to an empty string and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Reset and apply" data-confirm-danger-value="true">
+<input type="hidden" name="_csrf" value=""/>
+<button type="submit" class="btn sm">Reset to default</button>
+</form>
+</div>
+</div>
+</div>
+</section>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. Every show, change and removal is recorded without the value.</p>
+</div>
+</section>

@@ -1,0 +1,44 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets rendered into the service&#39;s .env</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">ADMIN_TOKEN</b>
+<div class="small muted mono">vault_vaultwarden_admin_token</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/vaultwarden/auth/ADMIN_TOKEN/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="muted small acct-lock">Locked while pending</span>
+</div>
+<div class="acct-state" role="status">
+<span class="chip info">
+<span class="lamp pulse">
+</span>Pending</span>
+<span class="sec">Pushed. Waiting for vps-deploy to apply it</span>
+<a href="/jobs?job=panel-secrets&amp;build=7">Edit build</a>
+<span class="muted">1 min ago</span>
+</div>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>

@@ -33,6 +33,8 @@
     "locked": {
       "vault_categorizer_api_token": "The Jenkins host keeps a copy as the categorizer-api-token credential, and vps-deploy does not update that host.",
       "vault_categorizer_db_password": "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.",
+      "vault_forgejo_admin_password": "The forgejo role creates the administrator with it and signs in to Forgejo's API with it on every run, and nothing changes the account's password, so a new value here fails the deploy.",
+      "vault_forgejo_secret_key": "It is an encryption key: Forgejo derives the keys for stored 2FA secrets, webhook headers and mirror credentials from it, and cannot read them after the change.",
       "vault_github_oauth_client_id": "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.",
       "vault_github_oauth_client_secret": "The panel, Grafana, PowerDNS-Admin and Forgejo all sign in with this shared GitHub OAuth app, so a wrong value locks the panel out along with the others.",
       "vault_grafana_admin_password": "Grafana reads admin_password only when it first creates its database.",
@@ -130,7 +132,8 @@
       "containers": [
         "pdns",
         "pdns-db",
-        "pdns-admin"
+        "pdns-admin",
+        "pdns-auth"
       ],
       "core": true,
       "db": [
@@ -708,6 +711,37 @@
       "role": "judicabot",
       "tags": [
         "judicabot"
+      ]
+    },
+    {
+      "auth": {
+        "env_keys": [],
+        "kind": "vault",
+        "vault_vars": [
+          "vault_forgejo_admin_password",
+          "vault_forgejo_secret_key",
+          "vault_github_oauth_client_id",
+          "vault_github_oauth_client_secret"
+        ]
+      },
+      "containers": [
+        "forgejo"
+      ],
+      "core": false,
+      "db": [],
+      "dir": "/opt/forgejo",
+      "host": "vps",
+      "hostname": "forgejo.web.example.test",
+      "id": "forgejo",
+      "images": [
+        "codeberg.org/forgejo/forgejo:15.0.12-rootless"
+      ],
+      "jenkins_job": "vps-deploy",
+      "name": "Forgejo",
+      "playbook": "playbook.yml",
+      "role": "forgejo",
+      "tags": [
+        "forgejo"
       ]
     },
     {

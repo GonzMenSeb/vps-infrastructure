@@ -1,0 +1,154 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets rendered into the service&#39;s .env</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">POSTGRES_PASSWORD</b>
+<div class="small muted mono">vault_miplata_db_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/miplata/auth/POSTGRES_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">JWT_SECRET</b>
+<div class="small muted mono">vault_miplata_jwt_secret</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/miplata/auth/JWT_SECRET/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:JWT_SECRET">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/miplata/auth/JWT_SECRET" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change JWT_SECRET for Miplata?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Miplata restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_miplata_jwt_secret
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-JWT_SECRET">New value (12-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-JWT_SECRET" class="mono" type="text" name="value" required="" minlength="12" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="button" class="btn sm" data-action="secret-gen#fill">Generate</button>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">ENCRYPTION_KEY</b>
+<div class="small muted mono">vault_miplata_encryption_key</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/miplata/auth/ENCRYPTION_KEY/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">It is an encryption key: data already encrypted with the old key cannot be read after the change.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">ADMIN_PASSWORD</b>
+<div class="small muted mono">vault_miplata_admin_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/miplata/auth/ADMIN_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<details class="acct-edit" data-k="edit:ADMIN_PASSWORD">
+<summary class="btn sm">Change</summary>
+<form method="post" action="/services/miplata/auth/ADMIN_PASSWORD" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change ADMIN_PASSWORD for Miplata?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Miplata restarts if its configuration changed.
+
+A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
+VAR_NAME=vault_miplata_admin_password
+VAR_VALUE=(hidden)
+
+Then: commit vault.yml and push to main
+Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+<input type="hidden" name="_csrf" value=""/>
+<label class="small sec" for="v-ADMIN_PASSWORD">New value (12-512 characters)</label>
+<p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
+<div class="pwcell">
+<input id="v-ADMIN_PASSWORD" class="mono" type="text" name="value" required="" minlength="12" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" data-secret-gen-target="input"/>
+<button type="button" class="btn sm" data-action="secret-gen#fill">Generate</button>
+<button type="submit" class="btn sm primary">Save</button>
+</div>
+</form>
+</details>
+</div>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">CATEGORIZER_API_TOKEN</b>
+<div class="small muted mono">vault_categorizer_api_token</div>
+<div class="small muted">Also used by Categorizer</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/miplata/auth/CATEGORIZER_API_TOKEN/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">The Jenkins host keeps a copy as the categorizer-api-token credential, and vps-deploy does not update that host.</p>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>

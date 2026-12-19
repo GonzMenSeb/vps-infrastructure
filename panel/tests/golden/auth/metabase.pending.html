@@ -1,0 +1,83 @@
+<section class="panel" aria-label="Auth">
+<header>
+<h2>Auth</h2>
+<span class="sub">Secrets rendered into the service&#39;s .env</span>
+</header>
+<div class="body">
+<dl class="kv">
+<dt>Gate at Traefik</dt>
+<dd>Traefik basic-auth</dd>
+</dl>
+</div>
+<div class="acct-list">
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">MB_DB_PASS</b>
+<div class="small muted mono">vault_metabase_db_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/metabase/auth/MB_DB_PASS/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">POSTGRES_PASSWORD</b>
+<div class="small muted mono">vault_metabase_db_password</div>
+</div>
+<div class="pwcell" data-controller="secret" data-secret-url-value="/services/metabase/auth/POSTGRES_PASSWORD/reveal" data-secret-seconds-value="20">
+<span class="mono masked" data-secret-target="mask">••••••••••</span>
+<code class="mono reveal" data-secret-target="value" hidden="">
+</code>
+<button type="button" class="btn sm" data-secret-target="show" data-action="secret#show">Show</button>
+<button type="button" class="btn sm" data-secret-target="hide" data-action="secret#hide" hidden="">Hide</button>
+<button type="button" class="btn sm" data-secret-target="copy" data-action="secret#copy" hidden="">Copy</button>
+<span class="small muted" data-secret-target="note" role="status" aria-live="polite">
+</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">miplata ro password</b>
+</div>
+<div class="pwcell">
+<span class="mono masked">••••••••••</span>
+<span class="small muted">Kept in vault.yml, which the panel cannot read.</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">The playbook changes the Postgres role, but Metabase keeps its own copy of the password, written only during its first setup.</p>
+</div>
+<div class="acct-wrap">
+<div class="acct">
+<div class="who">
+<b class="mono">metabase admin password</b>
+</div>
+<div class="pwcell">
+<span class="mono masked">••••••••••</span>
+<span class="small muted">Kept in vault.yml, which the panel cannot read.</span>
+</div>
+<span class="small muted acct-lock">Read-only</span>
+</div>
+<p class="hint acct-why">The metabase role uses it only to create the admin during first setup.</p>
+</div>
+</div>
+<div class="body">
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+</div>
+</section>
