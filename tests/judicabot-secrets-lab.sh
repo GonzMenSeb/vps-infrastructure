@@ -10,7 +10,8 @@
 # directory that the container mounts read-only and reads as uid 1001; rotating the key replaces the
 # file and the running container sees it without a recreate (the property a single-file Compose
 # secret lacks); clearing a key removes its file; malformed values fail before anything is written;
-# a converged re-run changes nothing; no key value reaches `docker inspect`.
+# settings outside the allowed choices fail by name; a converged re-run changes nothing; no key
+# value reaches `docker inspect`.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -70,6 +71,7 @@ cat >"$W/lab.yml" <<EOF
   connection: local
   gather_facts: false
   vars_files:
+    - $ROOT/group_vars/all.yml
     - $ROLE/defaults/main.yml
   tasks:
     - name: lab directory
@@ -114,6 +116,8 @@ sed "s/$K1/$K2/" "$W/one.json" >"$W/two.json"
 sed "s/\"$JV\"/\"\"/" "$W/two.json" >"$W/three.json"
 sed "s/\"$K2\"/\"has a space\"/" "$W/two.json" >"$W/bad-key.json"
 sed 's/"jev-latest"/"bad value;"/' "$W/two.json" >"$W/bad-setting.json"
+echo '{"vault_judicabot_llm_provider": "openai"}' >"$W/bad-choice.json"
+echo "{\"vault_judicabot_jev_model\": \"$(printf 'm%.0s' $(seq 1 81))\"}" >"$W/long-model.json"
 echo '{"judicabot_own_providers": "bloqueados"}' >"$W/blocked.json"
 echo '{"judicabot_own_providers": "maybe"}' >"$W/bad-policy.json"
 
@@ -176,6 +180,10 @@ out=$(play "$W/bad-key.json") && die "a key with a space was accepted"
 check "the failure names the variable, not the value" test -n "$(grep -F ANTHROPIC_API_KEY_FILE <<<"$out")" -a -z "$(grep -F 'has a space' <<<"$out")"
 out=$(play "$W/bad-setting.json") && die "a setting with ; was accepted"
 check "a setting that would break .env is refused" test -n "$(grep -F TUTELA2_JEV_MODO <<<"$out" || true)" -o -n "$(grep -F TUTELA2_JEV_MODELO <<<"$out" || true)"
+out=$(play "$W/two.json" -e "@$W/bad-choice.json") && die "a provider outside the allowed choices was accepted"
+check "a provider outside the allowed choices is refused, naming it" test -n "$(grep -F TUTELA2_PROVEEDOR_LLM <<<"$out")"
+out=$(play "$W/two.json" -e "@$W/long-model.json") && die "an 81-character Jev model id was accepted"
+check "a Jev model id over 80 characters is refused" test -n "$(grep -F TUTELA2_JEV_MODELO <<<"$out")"
 out=$(play "$W/bad-policy.json") && die "an unknown own-provider policy was accepted"
 check "an unknown own-provider policy is refused" test -n "$(grep -F judicabot_own_providers <<<"$out")"
 check "nothing changed on disk" test "$(as_root sha256sum "$J/secrets/anthropic_api_key" "$J/.env")" = "$before"

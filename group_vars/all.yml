@@ -508,6 +508,83 @@ panel_service_auth:
       TUTELA2_GEMINI_MODELO: vault_judicabot_gemini_model
       TUTELA2_JEV_MODO: vault_judicabot_jev_mode
       TUTELA2_JEV_MODELO: vault_judicabot_jev_model
+    # What the panel's Auth tab shows and validates, and the ONE place the allowed choices live:
+    # the panel validates edits against them and roles/judicabot refuses a vault value outside
+    # them. They are the app's own catalogue (JUDI-65 contract, specs/contrato-llaves-admin.md);
+    # panel/tests/secrets-policy.test.ts pins them to it. A field is exactly one of: secret (a
+    # write-only key, its state read from the *_FILE line in .env), choices, or charset with max.
+    apply_note: >-
+      Changes are saved in the vault and applied by a deploy, so they take a few minutes and nothing on this
+      page is live. Settings, the first key you set and removing a key restart Judicabot once; replacing a key
+      that is already set does not.
+    groups:
+      - id: access
+        title: Access
+        help: The password people type to open Judicabot.
+      - id: ai
+        title: AI provider (drafting)
+        help: >-
+          Which AI provider writes the drafts, and the administration's own keys. Users can still add their own
+          provider inside Judicabot; those keys live only in the running app.
+      - id: jev
+        title: Jev (second reading)
+        help: >-
+          Jev is an optional second opinion on document roles and key facts. It never blocks or decides anything,
+          and with no key it sends nothing, whatever the mode.
+    fields:
+      - id: JUDICABOT_PASSWORD
+        group: access
+        label: Gate password
+        help: The single password that opens Judicabot (12 characters or more). Show it, change it, or rotate it to a random one.
+      - id: TUTELA2_PROVEEDOR_LLM
+        group: ai
+        label: Default provider
+        help: Which provider drafts by default. A user's own choice inside Judicabot still wins.
+        choices: [anthropic, gemini]
+        default: anthropic
+      - id: vault_judicabot_anthropic_api_key
+        group: ai
+        label: Anthropic API key
+        help: Write-only. The panel never shows it; it only says whether one is configured.
+        secret: true
+        state_env: ANTHROPIC_API_KEY_FILE
+      - id: TUTELA2_MODELO
+        group: ai
+        label: Default Anthropic model
+        help: Used when the provider is Anthropic.
+        choices: [claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5]
+        default: claude-sonnet-5-5
+      - id: vault_judicabot_gemini_api_key
+        group: ai
+        label: Gemini API key
+        help: Write-only, and separate from the DecaBot key. The panel never shows it.
+        secret: true
+        state_env: GEMINI_API_KEY_FILE
+      - id: TUTELA2_GEMINI_MODELO
+        group: ai
+        label: Default Gemini model
+        help: Used when the provider is Gemini.
+        choices: [gemini-4-argon, gemini-4-carbon, gemini-4-hydrogen]
+        default: gemini-4-argon
+      - id: TUTELA2_JEV_MODO
+        group: jev
+        label: Jev mode
+        help: "apagado: off. sombra: gives a second opinion and changes nothing. relleno: also fills document roles the code could not assign."
+        choices: [apagado, sombra, relleno]
+        default: apagado
+      - id: vault_judicabot_jev_api_key
+        group: jev
+        label: Jev API key
+        help: Write-only. Without a key Jev sends nothing, whatever the mode. The panel never shows it.
+        secret: true
+        state_env: JEV_API_KEY_FILE
+      - id: TUTELA2_JEV_MODELO
+        group: jev
+        label: Jev model id
+        help: The model name sent to Jev.
+        charset: "A-Za-z0-9._:/-"
+        max: 80
+        default: jev-latest
   forgejo:
     kind: vault
     vault_vars: [vault_forgejo_admin_password, vault_forgejo_secret_key, vault_github_oauth_client_id, vault_github_oauth_client_secret]
@@ -573,6 +650,20 @@ panel_secret_rotatable:
   - vault_brujula_password
   - vault_huella_password
   - vault_judicabot_password
+
+# Variables the panel may set to empty ("Remove" on the Auth tab). The job refuses to clear anything
+# else, so a gate password can never be blanked. Each must also be editable and not locked. An empty
+# value renders nothing in roles/judicabot: the key file is removed and the setting falls back to the
+# app default.
+panel_secret_clearable:
+  - vault_judicabot_anthropic_api_key
+  - vault_judicabot_gemini_api_key
+  - vault_judicabot_gemini_model
+  - vault_judicabot_jev_api_key
+  - vault_judicabot_jev_mode
+  - vault_judicabot_jev_model
+  - vault_judicabot_llm_model
+  - vault_judicabot_llm_provider
 
 # Minimum lengths for editable variables, enforced by the panel and by panel-secrets.sh (rendered
 # as PANEL_SECRET_MIN). Externally issued ids and keys (Strava, the GitHub OAuth app, Gemini) have

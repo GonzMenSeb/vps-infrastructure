@@ -109,6 +109,7 @@ function run(r: Rig, name: string, value: string, extra: Record<string, string |
     VAR_VALUE: value,
     PANEL_SECRET_VARS: SECRET_VARS,
     PANEL_HASH_VARS: "traefik_dashboard_auth",
+    PANEL_CLEARABLE_VARS: "vault_alpha vault_beta vault_seeded vault_seeded_bare",
     PANEL_SECRET_MIN: "vault_min12:12",
     SHM_DIR: r.shm,
     TMPDIR: r.tmp,
@@ -187,6 +188,71 @@ suite("panel-secrets job script", () => {
     expect(text).toContain('vault_seeded: "claude-sonnet-5-5"   # seeded empty, like the optional judicabot variables in vault.yml.example');
     expect(text).toContain('vault_seeded_bare: "lab-key-0123456789"');
     expect(text).toContain('vault_last: "last-old"');
+  });
+
+  describe("clearing a variable", () => {
+    const SENTINEL = "__PANEL_CLEAR_THIS_VARIABLE__";
+
+    test("sets only that line to an empty string, keeps its comment, and says Clear in the commit", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_beta", SENTINEL);
+      ok(res);
+      expect(readFileSync(r.out, "utf8").trim()).toBe(`commit ${originHead(r)}`);
+      expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Clear vault_beta via the admin panel");
+      expect(git(r.dir, "--git-dir", r.origin, "diff", "--name-only", before, originHead(r))).toBe("vault.yml");
+      expect(originVault(r)).toBe(replaceLine(PLAIN, "vault_beta:", `vault_beta: ""   # keep this comment`));
+      expect(everything(r, res)).not.toContain(SENTINEL);
+    });
+
+    test("an already empty variable is reported as unchanged and nothing is committed", () => {
+      const before = originHead(r);
+      ok(run(r, "vault_seeded_bare", SENTINEL));
+      expect(readFileSync(r.out, "utf8").trim()).toBe("unchanged");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("a variable that is editable but not on the clearable list keeps its value, and the marker is not stored as a value", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_gamma", SENTINEL);
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("may not be cleared");
+      expect(originHead(r)).toBe(before);
+      expect(git(r.work, "status", "--porcelain")).toBe("");
+    });
+
+    test("fails closed when the Jenkins host has no clearable list yet", () => {
+      const before = originHead(r);
+      const res = run(r, "vault_alpha", SENTINEL, { PANEL_CLEARABLE_VARS: undefined });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("PANEL_CLEARABLE_VARS is not set");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("an empty clearable list clears nothing", () => {
+      const res = run(r, "vault_alpha", SENTINEL, { PANEL_CLEARABLE_VARS: "" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("may not be cleared");
+    });
+
+    test("a hash variable can never be cleared, even if someone lists it", () => {
+      const before = originHead(r);
+      const res = run(r, "traefik_dashboard_auth", SENTINEL, { PANEL_CLEARABLE_VARS: "traefik_dashboard_auth" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("only a vault variable can be cleared");
+      expect(originHead(r)).toBe(before);
+      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+    });
+
+    test("a name outside the allowlist is still refused first", () => {
+      const res = run(r, "vault_not_allowed", SENTINEL, { PANEL_CLEARABLE_VARS: "vault_not_allowed" });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("is not in the allowlist");
+    });
+
+    test("the marker plus any other character is an ordinary value, not a clear", () => {
+      ok(run(r, "vault_alpha", `${SENTINEL}x`));
+      expect(originVault(r)).toContain(`vault_alpha: "${SENTINEL}x"`);
+    });
   });
 
   test("every allowed punctuation character is written and read back byte for byte", () => {

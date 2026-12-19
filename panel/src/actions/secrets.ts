@@ -5,8 +5,9 @@ import { JenkinsError, type JenkinsClient } from "../collectors/jenkins";
 import { indexManifest, type Manifest } from "../manifest";
 import { findCredential } from "../secrets/credentials";
 import { envPath, readEnvKeys } from "../secrets/envfile";
-import { htpasswdLine, validateValue } from "../secrets/values";
+import { CLEAR_SENTINEL, htpasswdLine, validateValue } from "../secrets/values";
 
+export type EditOp = "set" | "clear";
 export type EditStage = "starting" | "queued" | "editing" | "deploying" | "applied" | "unchanged" | "failed" | "unverified";
 
 const ACTIVE_STAGES: readonly EditStage[] = ["starting", "queued", "editing", "deploying"];
@@ -21,6 +22,7 @@ export interface EditRow {
   cred: string;
   var_name: string;
   actor: string;
+  op: EditOp;
   stage: EditStage;
   queue_id: number | null;
   edit_build: number | null;
@@ -53,13 +55,16 @@ export class EditStore {
       );
       CREATE INDEX IF NOT EXISTS secret_edits_service ON secret_edits (service, id);
     `);
+    if (!db.query<{ name: string }, []>("PRAGMA table_info(secret_edits)").all().some((c) => c.name === "op")) {
+      db.exec("ALTER TABLE secret_edits ADD COLUMN op TEXT NOT NULL DEFAULT 'set'");
+    }
   }
 
-  insert(r: Pick<EditRow, "service" | "cred" | "var_name" | "actor">, now: number): number {
+  insert(r: Pick<EditRow, "service" | "cred" | "var_name" | "actor" | "op">, now: number): number {
     return Number(
       this.db
-        .query("INSERT INTO secret_edits (created_at, updated_at, service, cred, var_name, actor, stage) VALUES (?, ?, ?, ?, ?, ?, 'starting')")
-        .run(now, now, r.service, r.cred, r.var_name, r.actor).lastInsertRowid,
+        .query("INSERT INTO secret_edits (created_at, updated_at, service, cred, var_name, actor, op, stage) VALUES (?, ?, ?, ?, ?, ?, ?, 'starting')")
+        .run(now, now, r.service, r.cred, r.var_name, r.actor, r.op).lastInsertRowid,
     );
   }
 
@@ -184,11 +189,20 @@ export class SecretActions {
     return { ok: true, value };
   }
 
-  async edit(actor: string, serviceId: string, credId: string, raw: unknown): Promise<EditResult> {
+  edit(actor: string, serviceId: string, credId: string, raw: unknown): Promise<EditResult> {
+    return this.submit("set", actor, serviceId, credId, raw);
+  }
+
+  clear(actor: string, serviceId: string, credId: string): Promise<EditResult> {
+    return this.submit("clear", actor, serviceId, credId, undefined);
+  }
+
+  private async submit(op: EditOp, actor: string, serviceId: string, credId: string, raw: unknown): Promise<EditResult> {
     const { db } = this.deps;
     const target = `${serviceId}/${credId}`;
+    const action = op === "clear" ? "secret.clear" : "secret.edit";
     const reject = (outcome: EditOutcome, message: string): EditResult => {
-      audit(db, { actor, action: "secret.edit", target, outcome, detail: message });
+      audit(db, { actor, action, target, outcome, detail: message });
       return { ok: false, outcome, message };
     };
     const svc = this.index.byId.get(serviceId);
@@ -196,24 +210,29 @@ export class SecretActions {
     if (!svc || !cred) return reject("rejected", "Unknown service or credential.");
     if (!this.canEdit) return reject("rejected", this.blockedReason ?? NOT_CONFIGURED);
     if (!cred.editable) return reject("rejected", cred.readOnlyReason ?? "This credential is read-only.");
-    const valid = validateValue(cred, raw);
-    if (!valid.ok) return reject("rejected", valid.error);
+    if (op === "clear" && !cred.clearable) return reject("rejected", `${cred.label} cannot be removed from the panel.`);
+    let value = "";
+    if (op === "set") {
+      const valid = validateValue(cred, raw);
+      if (!valid.ok) return reject("rejected", valid.error);
+      value = valid.value;
+    }
     const busy = this.store.conflict(svc.id, cred.var);
     if (busy) {
       return reject("busy", busy.service === svc.id ? `Another change to ${svc.name} is still pending.` : `${cred.var} is already being changed from ${busy.service}.`);
     }
-    const id = this.store.insert({ service: svc.id, cred: cred.id, var_name: cred.var, actor }, this.now());
-    audit(db, { actor, action: "secret.edit", target, outcome: "requested", detail: `var=${cred.var}` });
+    const id = this.store.insert({ service: svc.id, cred: cred.id, var_name: cred.var, actor, op }, this.now());
+    audit(db, { actor, action, target, outcome: "requested", detail: `var=${cred.var}` });
     try {
-      const sent = cred.source === "hash" ? await htpasswdLine(cred.user!, valid.value, this.deps.hashCost) : valid.value;
+      const sent = op === "clear" ? CLEAR_SENTINEL : cred.source === "hash" ? await htpasswdLine(cred.user!, value, this.deps.hashCost) : value;
       const queueId = await this.trigger(cred.var, sent);
       this.store.update(id, { stage: "queued", queue_id: queueId, message: null }, this.now());
-      audit(db, { actor, action: "secret.edit", target, outcome: "queued", detail: `var=${cred.var} queue=${queueId}` });
+      audit(db, { actor, action, target, outcome: "queued", detail: `var=${cred.var} queue=${queueId}` });
       return { ok: true, outcome: "queued", message: `Sent to ${this.deps.job}.`, id };
     } catch (err) {
       const message = err instanceof PreflightError ? err.message : `Jenkins did not accept the request: ${errMessage(err)}`;
       this.store.update(id, { stage: "failed", message }, this.now());
-      audit(db, { actor, action: "secret.edit", target, outcome: "failed", detail: message });
+      audit(db, { actor, action, target, outcome: "failed", detail: message });
       return { ok: false, outcome: "failed", message, id };
     }
   }
@@ -256,7 +275,7 @@ export class SecretActions {
     const deployBuild = patch.deploy_build ?? row.deploy_build;
     audit(this.deps.db, {
       actor: row.actor,
-      action: "secret.edit",
+      action: row.op === "clear" ? "secret.clear" : "secret.edit",
       target: `${row.service}/${row.cred}`,
       outcome: stage,
       detail: [`var=${row.var_name}`, editBuild ? `${this.deps.job} #${editBuild}` : "", deployBuild ? `${this.deps.applyJob} #${deployBuild}` : "", message ?? ""]

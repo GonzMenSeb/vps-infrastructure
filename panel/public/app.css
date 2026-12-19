@@ -283,12 +283,28 @@ dialog.confirm .btn.stop{background:var(--bad);border-color:var(--bad);color:#ff
 .acct-edit[open]{flex-basis:100%}
 .acct-edit[open] summary{margin-bottom:8px}
 .editform{display:grid;gap:6px;width:100%}
-.editform input[type="text"]{flex:1;min-width:200px;background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:6px 10px;color:var(--ink)}
+.editform input[type="text"],.editform input[type="password"],.editform select{flex:1;min-width:200px;background:var(--raised);border:1px solid var(--line);border-radius:7px;padding:6px 10px;color:var(--ink);font:inherit}
+.sect{border-top:1px solid var(--line)}
+.sect-head{padding:18px 16px 6px}
+.sect-head h3{margin:0;font-size:16px;font-weight:600;color:var(--ink)}
+.sect-head p{margin:4px 0 0;max-width:80ch}
+.sect .acct-list{border-top:0}
+.apply-note{margin:0}
+.fld{display:grid;grid-template-columns:minmax(220px,2fr) minmax(180px,1.4fr) auto auto;gap:8px 12px;align-items:center;padding:12px 16px}
+.fld>*{min-width:0}
+.fld .who{grid-row:1;grid-column:1;overflow-wrap:anywhere}
+.fld .who>b{font-weight:600}
+.fld .fstate{grid-row:1;grid-column:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fld .acct-edit{grid-row:1;grid-column:3;justify-self:end}
+.fld .acct-edit[open]{grid-row:2;grid-column:1 / -1;justify-self:stretch}
+.fld .fld-clear{grid-row:1;grid-column:4;justify-self:end}
+.fld .acct-lock{grid-row:1;grid-column:3 / span 2;justify-self:end;text-align:right}
+.fld [hidden]{display:none!important}
 .once .pwcell{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .once .reveal{font-size:1.05em;padding:4px 10px}
 @media (max-width:1040px){
-  .acct{grid-template-columns:1fr}
-  .acct .who,.acct>.pwcell,.acct-lock,.acct-edit,.acct-edit[open],.acct-rotate{grid-row:auto;grid-column:1;justify-self:start;text-align:left}
+  .acct,.fld{grid-template-columns:1fr}
+  .acct .who,.acct>.pwcell,.acct-lock,.acct-edit,.acct-edit[open],.acct-rotate,.fld .who,.fld .fstate,.fld .fld-clear,.fld .acct-edit,.fld .acct-edit[open],.fld .acct-lock{grid-row:auto;grid-column:1;justify-self:start;text-align:left}
 }
 textarea{font:inherit;color:inherit}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px}

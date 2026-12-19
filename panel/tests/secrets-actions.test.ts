@@ -7,6 +7,7 @@ import { SecretActions } from "../src/actions/secrets";
 import { JenkinsClient } from "../src/collectors/jenkins";
 import { openDb } from "../src/db";
 import { loadManifest, type Manifest } from "../src/manifest";
+import { CLEAR_SENTINEL } from "../src/secrets/values";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const SECRET = "Sup3r-Secret-Value-123";
@@ -333,5 +334,89 @@ describe("tracking", () => {
     expect(a.store.recent("decabot", clock - 30 * 60_000)).toHaveLength(1);
     a.store.update(1, { stage: "applied" }, clock - 60 * 60_000);
     expect(a.store.recent("decabot", clock - 30 * 60_000)).toEqual([]);
+  });
+});
+
+describe("clear", () => {
+  const KEY = "vault_judicabot_jev_api_key";
+
+  test("sends the removal marker as the value, records the operation, and audits secret.clear without any value", async () => {
+    const a = make();
+    const r = await a.clear("owner", "judicabot", KEY);
+    expect(r).toMatchObject({ ok: true, outcome: "queued", id: 1 });
+    expect(fake.posts).toHaveLength(1);
+    expect(fake.posts[0]!.path).toBe("/job/panel-secrets/buildWithParameters");
+    expect(Object.fromEntries(new URLSearchParams(fake.posts[0]!.body))).toEqual({ VAR_NAME: KEY, VAR_VALUE: CLEAR_SENTINEL });
+    expect(row(a)).toMatchObject({ op: "clear", stage: "queued", var_name: KEY });
+    expect(audits()).toEqual([
+      { actor: "owner", action: "secret.clear", target: `judicabot/${KEY}`, outcome: "requested", detail: `var=${KEY}` },
+      { actor: "owner", action: "secret.clear", target: `judicabot/${KEY}`, outcome: "queued", detail: `var=${KEY} queue=77` },
+    ]);
+  });
+
+  test("follows the change to applied and audits every step as secret.clear", async () => {
+    const a = make();
+    await a.clear("owner", "judicabot", KEY);
+    fake.queue = { executable: { number: 5 } };
+    await a.tick();
+    fake.build = { building: false, result: "SUCCESS", description: `commit ${SHA}` };
+    await a.tick();
+    fake.apply = { builds: [{ number: 41, building: false, result: "SUCCESS", actions: [{ lastBuiltRevision: { SHA1: SHA } }] }] };
+    await a.tick();
+    expect(row(a)).toMatchObject({ stage: "applied", op: "clear" });
+    expect(audits().map((x) => `${x.action}:${x.outcome}`)).toEqual(["secret.clear:requested", "secret.clear:queued", "secret.clear:applied"]);
+  });
+
+  test("an already empty value ends as unchanged", async () => {
+    const a = make();
+    await a.clear("owner", "judicabot", KEY);
+    fake.queue = { executable: { number: 5 } };
+    fake.build = { building: false, result: "SUCCESS", description: "unchanged" };
+    await a.tick();
+    await a.tick();
+    expect(row(a).stage).toBe("unchanged");
+  });
+
+  test("refuses what is not on the clearable list, read-only credentials, unknown ones and a missing Jenkins", async () => {
+    const a = make();
+    for (const [svc, key, msg] of [
+      ["judicabot", "JUDICABOT_PASSWORD", "cannot be removed"],
+      ["decabot", "DECABOT_PASSWORD", "cannot be removed"],
+      ["miplata", "POSTGRES_PASSWORD", "Postgres reads it only"],
+      ["judicabot", "NOPE", "Unknown service or credential"],
+    ] as const) {
+      const r = await a.clear("owner", svc, key);
+      expect({ svc, key, ok: r.ok, outcome: r.outcome }).toEqual({ svc, key, ok: false, outcome: "rejected" });
+      expect(r.message).toContain(msg);
+    }
+    expect(fake.posts).toEqual([]);
+    expect(audits().every((x) => x.action === "secret.clear" && x.outcome === "rejected")).toBe(true);
+    expect(await make({ client: null }).clear("owner", "judicabot", KEY)).toMatchObject({ ok: false, outcome: "rejected" });
+  });
+
+  test("shares the one-pending-change-per-service lock with edits", async () => {
+    const a = make();
+    expect((await a.edit("owner", "judicabot", "TUTELA2_JEV_MODO", "sombra")).ok).toBe(true);
+    expect(await a.clear("owner", "judicabot", KEY)).toMatchObject({ ok: false, outcome: "busy" });
+  });
+
+  test("a set of a field passes its own validation: a bad choice never reaches Jenkins", async () => {
+    const a = make();
+    expect(await a.edit("owner", "judicabot", "TUTELA2_JEV_MODO", "encendido")).toMatchObject({ ok: false, outcome: "rejected", message: "Choose one of: apagado, sombra, relleno." });
+    expect(fake.posts).toEqual([]);
+  });
+});
+
+describe("the edit history table", () => {
+  test("a table created before clearing existed gains the op column and keeps its rows as plain edits", () => {
+    const old = openDb(":memory:");
+    old.exec(`
+      CREATE TABLE secret_edits (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, service TEXT NOT NULL, cred TEXT NOT NULL,
+        var_name TEXT NOT NULL, actor TEXT NOT NULL, stage TEXT NOT NULL, queue_id INTEGER, edit_build INTEGER, commit_sha TEXT, edit_done_at INTEGER, deploy_build INTEGER, message TEXT);
+      INSERT INTO secret_edits (created_at, updated_at, service, cred, var_name, actor, stage) VALUES (1, 1, 'decabot', 'DECABOT_PASSWORD', 'vault_decabot_password', 'owner', 'applied');
+    `);
+    const a = new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "vps-deploy", trackTimeoutMs: 1000, now: () => 5 });
+    expect(a.store.get(1)).toMatchObject({ op: "set", stage: "applied" });
+    new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "vps-deploy", trackTimeoutMs: 1000, now: () => 5 });
   });
 });

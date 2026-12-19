@@ -9,6 +9,7 @@ import { JenkinsClient } from "../src/collectors/jenkins";
 import { DOCKER_SOURCES } from "../src/collectors/docker";
 import { PROM_SOURCES } from "../src/collectors/prometheus";
 import { loadConfig } from "../src/config";
+import { CLEAR_SENTINEL } from "../src/secrets/values";
 import { openDb } from "../src/db";
 import { loadManifest, type Manifest } from "../src/manifest";
 import { Poller } from "../src/poller";
@@ -55,7 +56,10 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "secret-routes-"));
   mkdirSync(join(root, "opt/judicabot"), { recursive: true });
   mkdirSync(join(root, "opt/decabot"), { recursive: true });
-  writeFileSync(join(root, "opt/judicabot/.env"), `JUDICABOT_PASSWORD=${ENV_VALUE}\nOTHER=hidden-other\n`);
+  writeFileSync(
+    join(root, "opt/judicabot/.env"),
+    `JUDICABOT_PASSWORD=${ENV_VALUE}\nOTHER=hidden-other\nTUTELA2_PROVEEDOR_LLM=gemini\nGEMINI_API_KEY_FILE=/run/secrets/gemini_api_key\nANTHROPIC_API_KEY=decoy-never-rendered-key\n`,
+  );
   writeFileSync(join(root, "opt/decabot/.env"), "DECABOT_PASSWORD=decabot-env-pass\nGEMINI_API_KEY=gemini-env-key\n");
 });
 afterAll(() => {
@@ -369,3 +373,165 @@ describe("the jobs page", () => {
     expect(vm.jobs.find((j) => j.name === "vps-deploy")!.run).not.toBeNull();
   });
 });
+
+describe("the Judicabot admin page", () => {
+  const frameOf = async (r: Awaited<ReturnType<typeof rig>>) => (await r.frame("/services/judicabot?tab=auth")).text();
+
+  test("groups the settings, uses plain labels and says what applying takes", async () => {
+    const html = await frameOf(await rig());
+    for (const text of ["AI provider (drafting)", "Jev (second reading)", "Default provider", "Default Anthropic model", "Default Gemini model", "Anthropic API key", "Gemini API key", "Jev API key", "Jev mode", "Jev model id", "Gate password"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).toContain("nothing on this page is live");
+    expect(html).toContain("restart Judicabot once");
+    expect(html).toContain("replacing a key that is already set does not");
+    expect(html.indexOf("AI provider (drafting)")).toBeLessThan(html.indexOf("Jev (second reading)"));
+  });
+
+  test("a key is write-only: its state comes from the _FILE line, and no value, path or other .env line is shown", async () => {
+    const r = await rig();
+    const html = await frameOf(r);
+    expect(html.match(/>\s*Configured\s*</g) ?? []).toHaveLength(1);
+    expect(html.match(/Not configured/g) ?? []).toHaveLength(2);
+    for (const leak of ["/run/secrets", "decoy-never-rendered-key", ENV_VALUE, "hidden-other"]) expect(html).not.toContain(leak);
+    expect(html).not.toContain("/auth/vault_judicabot_gemini_api_key/reveal");
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*name="value"|<input[^>]*name="value"[^>]*type="password"/);
+    expect(html).not.toMatch(/<input[^>]*type="password"[^>]*\svalue=/);
+  });
+
+  test("a setting shows its deployed value or the app default, and a choice is a list of exactly the allowed values", async () => {
+    const html = await frameOf(await rig());
+    expect(html).toContain(">gemini</code>");
+    expect(html).toContain("Not set: the app uses its default, claude-sonnet-5-5.");
+    expect(html).toContain("Not set: the app uses its default, jev-latest.");
+    const select = (id: string) => new RegExp(`<select id="v-${id}"[\\s\\S]*?</select>`).exec(html)![0];
+    expect([...select("TUTELA2_MODELO").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]);
+    expect([...select("TUTELA2_JEV_MODO").matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual(["apagado", "sombra", "relleno"]);
+    expect(select("TUTELA2_PROVEEDOR_LLM")).toMatch(/<option value="gemini" selected/);
+  });
+
+  test("when the .env cannot be read the page says Unknown and guesses nothing", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "secret-routes-empty-"));
+    try {
+      const html = await frameOf(await rig({ ENV_FILES_ROOT: empty }));
+      expect(html.match(/>\s*Unknown\s*</g)!.length).toBeGreaterThanOrEqual(8);
+      expect(html).toContain("could not read the service&#39;s .env");
+      expect(html).not.toMatch(/>\s*Configured\s*</);
+      expect(html).not.toContain("Not set:");
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  });
+
+  test("a gate password edit still uses the long-standing form, with Generate and Rotate", async () => {
+    const html = await frameOf(await rig());
+    expect(html).toContain('action="/services/judicabot/auth/JUDICABOT_PASSWORD/rotate"');
+    expect(html).toContain("secret-gen#fill");
+    expect(html).not.toContain('action="/services/judicabot/auth/JUDICABOT_PASSWORD/clear"');
+  });
+});
+
+describe("judicabot settings and keys: edit and clear", () => {
+  const MODEL = "/services/judicabot/auth/TUTELA2_MODELO";
+  const KEY = "/services/judicabot/auth/vault_judicabot_gemini_api_key";
+  const sent = () => Object.fromEntries(new URLSearchParams(posts[0]!.body));
+
+  test("a listed choice is sent as the value, an unlisted one is refused with the list before Jenkins", async () => {
+    const r = await rig();
+    expect((await r.post(MODEL, { body: { value: "claude-haiku-5-5" } })).status).toBe(303);
+    expect(sent()).toEqual({ VAR_NAME: "vault_judicabot_llm_model", VAR_VALUE: "claude-haiku-5-5" });
+    const r2 = await rig();
+    const bad = await r2.post(MODEL, { body: { value: "claude-sonnet-4" } });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("Choose one of: claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5.");
+    expect(posts).toEqual([]);
+  });
+
+  test("the Jev model id keeps to its character set and length", async () => {
+    const r = await rig();
+    const url = "/services/judicabot/auth/TUTELA2_JEV_MODELO";
+    const chars = await r.post(url, { body: { value: "bad value;" } });
+    expect(chars.status).toBe(400);
+    expect(await chars.text()).toContain("Use only letters, digits and . _ : / -.");
+    const long = await r.post(url, { body: { value: "m".repeat(81) } });
+    expect(long.status).toBe(400);
+    expect(await long.text()).toContain("Use at most 80 characters.");
+    expect(posts).toEqual([]);
+    expect((await r.post(url, { body: { value: "jev-latest" } })).status).toBe(303);
+  });
+
+  test("a key with characters the service would misread is refused without repeating any part of it", async () => {
+    const r = await rig();
+    const secret = "sk-test abc$def-secret-XYZ";
+    const bad = await r.post(KEY, { body: { value: secret } });
+    expect(bad.status).toBe(400);
+    const html = await bad.text();
+    expect(html).toContain("may only contain letters, digits and");
+    for (const part of ["sk-test", "abc$def", "abc&#36;def", "secret-XYZ", "&quot;$&quot;", "&quot; &quot;"]) expect(html).not.toContain(part);
+    expect(posts).toEqual([]);
+    expect(JSON.stringify(rows())).not.toMatch(/sk-test|abc|XYZ/);
+  });
+
+  test("a good key is sent once and is never shown, stored or audited", async () => {
+    const r = await rig();
+    const key = "gk-Test_key-0123456789";
+    expect((await r.post(KEY, { body: { value: key } })).status).toBe(303);
+    expect(sent()).toEqual({ VAR_NAME: "vault_judicabot_gemini_api_key", VAR_VALUE: key });
+    const frame = await frameOfPage(r);
+    expect(frame).toContain("Locked while pending");
+    expect(frame).not.toContain(key);
+    expect(JSON.stringify([rows(), db.query("SELECT * FROM secret_edits").all()])).not.toContain(key);
+  });
+
+  test("removing sends the removal marker, never a value, audits secret.clear and locks the row while pending", async () => {
+    const r = await rig();
+    const res = await r.post(`${KEY}/clear`);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/services/judicabot?tab=auth");
+    expect(sent()).toEqual({ VAR_NAME: "vault_judicabot_gemini_api_key", VAR_VALUE: CLEAR_SENTINEL });
+    expect(rows()).toEqual([
+      { action: "secret.clear", target: "judicabot/vault_judicabot_gemini_api_key", outcome: "requested", detail: "var=vault_judicabot_gemini_api_key" },
+      { action: "secret.clear", target: "judicabot/vault_judicabot_gemini_api_key", outcome: "queued", detail: "var=vault_judicabot_gemini_api_key queue=9" },
+    ]);
+    expect(db.query("SELECT op FROM secret_edits").all()).toEqual([{ op: "clear" }]);
+    expect(await frameOfPage(r)).toContain("Locked while pending");
+    const again = await r.post(`${KEY}/clear`);
+    expect(again.status).toBe(409);
+  });
+
+  test("a setting can be reset to the app default the same way", async () => {
+    const r = await rig();
+    expect((await r.post("/services/judicabot/auth/TUTELA2_PROVEEDOR_LLM/clear")).status).toBe(303);
+    expect(sent()).toEqual({ VAR_NAME: "vault_judicabot_llm_provider", VAR_VALUE: CLEAR_SENTINEL });
+  });
+
+  test("the gate password, other services and unknown credentials cannot be removed", async () => {
+    const r = await rig();
+    const gate = await r.post("/services/judicabot/auth/JUDICABOT_PASSWORD/clear");
+    expect(gate.status).toBe(403);
+    expect(await gate.text()).toContain("not on the removal list");
+    expect((await r.post("/services/decabot/auth/DECABOT_PASSWORD/clear")).status).toBe(403);
+    expect((await r.post("/services/judicabot/auth/NOPE/clear")).status).toBe(404);
+    expect(posts).toEqual([]);
+  });
+
+  test("removing needs origin, csrf and a fresh sign-in, and says why when Jenkins is not connected", async () => {
+    const r = await rig();
+    expect((await r.post(`${KEY}/clear`, { origin: null })).status).toBe(403);
+    expect((await r.post(`${KEY}/clear`, { token: "wrong" })).status).toBe(403);
+    expect((await r.post(`${KEY}/clear`, { token: "none" })).status).toBe(403);
+    r.age(16 * 60_000);
+    const stale = await r.post(`${KEY}/clear`);
+    expect(stale.status).toBe(303);
+    expect(stale.headers.get("location")).toBe("/auth/dev?next=%2Fservices%2Fjudicabot%3Ftab%3Dauth");
+    expect(posts).toEqual([]);
+    const off = await rig({}, false);
+    const res = await off.post(`${KEY}/clear`);
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain("Editing needs the Jenkins connection");
+  });
+});
+
+async function frameOfPage(r: Awaited<ReturnType<typeof rig>>) {
+  return (await r.frame("/services/judicabot?tab=auth")).text();
+}

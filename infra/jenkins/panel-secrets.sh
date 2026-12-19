@@ -57,31 +57,48 @@ else
   die "$VAR_NAME is not in the allowlist"
 fi
 
-(( ${#VAR_VALUE} >= 1 && ${#VAR_VALUE} <= 512 )) || die "the value must be 1 to 512 characters"
-[[ $VAR_VALUE =~ ^[[:print:]]+$ ]] || die "the value must be printable ASCII on a single line"
-[[ $VAR_VALUE != " "* && $VAR_VALUE != *" " ]] || die "the value must not start or end with a space"
-case $VAR_VALUE in
-  *'{{'* | *'{%'* | *'{#'*) die "the value must not contain Jinja delimiters" ;;
-esac
+# The panel sends this exact marker instead of a value to ask for an empty string, because a real
+# value must have at least one character. Only a variable the Jenkins host lists in
+# PANEL_CLEARABLE_VARS (rendered from panel_secret_clearable) may be cleared, and only in vault.yml.
+CLEAR_SENTINEL='__PANEL_CLEAR_THIS_VARIABLE__'
+clearing=0
+if [ "$VAR_VALUE" = "$CLEAR_SENTINEL" ]; then
+  [ "$target" = vault ] || die "only a vault variable can be cleared"
+  [ -n "${PANEL_CLEARABLE_VARS+set}" ] || die "PANEL_CLEARABLE_VARS is not set; run jenkins-playbook.yml so the job knows which variables may be cleared"
+  read -r -a clearable_vars <<<"$PANEL_CLEARABLE_VARS"
+  in_list "$VAR_NAME" ${clearable_vars[@]+"${clearable_vars[@]}"} || die "$VAR_NAME may not be cleared"
+  clearing=1
+fi
 
 safe_re='^[A-Za-z0-9._~+=:@%^*!?,/-]+$'
 min_length=1
-if [ "$target" = vault ]; then
-  [[ $VAR_VALUE =~ $safe_re ]] || die "the value may only contain letters, digits and . _ ~ + = : @ % ^ * ! ? , / -"
-  [ -n "${PANEL_SECRET_MIN+set}" ] || die "PANEL_SECRET_MIN is not set; run jenkins-playbook.yml so the job knows the minimum lengths"
-  read -r -a min_entries <<<"$PANEL_SECRET_MIN"
-  for entry in ${min_entries[@]+"${min_entries[@]}"}; do
-    [[ $entry =~ ^([A-Za-z_][A-Za-z0-9_]*):([1-9][0-9]{0,3})$ ]] || die "malformed PANEL_SECRET_MIN entry"
-    if [ "${BASH_REMATCH[1]}" = "$VAR_NAME" ] && (( BASH_REMATCH[2] > min_length )); then
-      min_length=${BASH_REMATCH[2]}
-    fi
-  done
-  (( ${#VAR_VALUE} >= min_length )) || die "the value for $VAR_NAME must be at least $min_length characters"
+if [ "$clearing" = 0 ]; then
+  (( ${#VAR_VALUE} >= 1 && ${#VAR_VALUE} <= 512 )) || die "the value must be 1 to 512 characters"
+  [[ $VAR_VALUE =~ ^[[:print:]]+$ ]] || die "the value must be printable ASCII on a single line"
+  [[ $VAR_VALUE != " "* && $VAR_VALUE != *" " ]] || die "the value must not start or end with a space"
+  case $VAR_VALUE in
+    *'{{'* | *'{%'* | *'{#'*) die "the value must not contain Jinja delimiters" ;;
+  esac
+  if [ "$target" = vault ]; then
+    [[ $VAR_VALUE =~ $safe_re ]] || die "the value may only contain letters, digits and . _ ~ + = : @ % ^ * ! ? , / -"
+    [ -n "${PANEL_SECRET_MIN+set}" ] || die "PANEL_SECRET_MIN is not set; run jenkins-playbook.yml so the job knows the minimum lengths"
+    read -r -a min_entries <<<"$PANEL_SECRET_MIN"
+    for entry in ${min_entries[@]+"${min_entries[@]}"}; do
+      [[ $entry =~ ^([A-Za-z_][A-Za-z0-9_]*):([1-9][0-9]{0,3})$ ]] || die "malformed PANEL_SECRET_MIN entry"
+      if [ "${BASH_REMATCH[1]}" = "$VAR_NAME" ] && (( BASH_REMATCH[2] > min_length )); then
+        min_length=${BASH_REMATCH[2]}
+      fi
+    done
+    (( ${#VAR_VALUE} >= min_length )) || die "the value for $VAR_NAME must be at least $min_length characters"
+  fi
 fi
 
 export LC_ALL=C.UTF-8
 
-if [ "$target" = grouphash ]; then
+if [ "$clearing" = 1 ]; then
+  stored=""
+  edit_file=$VAULT_FILE
+elif [ "$target" = grouphash ]; then
   [[ $VAR_VALUE =~ ^[A-Za-z0-9._-]{1,32}:\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || die "a hash variable needs a user:bcrypt line"
   stored=${VAR_VALUE//\$/\$\$}
   edit_file=$GROUP_FILE
@@ -172,7 +189,9 @@ sha256_of() {
 }
 
 verify_report() {
-  grep -vF -e "$VAR_VALUE" -e "$stored" "$work/verify.out" 2>/dev/null | grep -E 'ERROR|error|fatal|FAILED|Traceback|Error' | tail -6 | cut -c1-200 >&2 || true
+  local hide=(-e "$VAR_VALUE")
+  [ -z "$stored" ] || hide+=(-e "$stored")
+  grep -vF "${hide[@]}" "$work/verify.out" 2>/dev/null | grep -E 'ERROR|error|fatal|FAILED|Traceback|Error' | tail -6 | cut -c1-200 >&2 || true
 }
 
 verify_value() {
@@ -242,8 +261,10 @@ while :; do
   git_w add -- "$edit_file"
   [ "$(git_w diff --cached --name-only)" = "$edit_file" ] || die "the commit would touch files other than $edit_file"
   [ -z "$(git_w status --porcelain --untracked-files=all | grep -v "^M  $edit_file\$" || true)" ] || die "the working tree has unexpected changes"
+  verb=Update
+  [ "$clearing" = 0 ] || verb=Clear
   git_w -c user.name="panel-secrets" -c user.email="panel-secrets@jenkins.invalid" commit --quiet \
-    -m "Update $VAR_NAME via the admin panel" \
+    -m "$verb $VAR_NAME via the admin panel" \
     -m "Applied by the panel-secrets Jenkins job. The value is not recorded here."
   sha=$(git_w rev-parse HEAD)
   if git_w push --quiet "$REMOTE" "HEAD:refs/heads/$BRANCH" 2>"$work/push.err"; then

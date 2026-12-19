@@ -4,6 +4,10 @@ judicabot_app_port: 8000
 judicabot_container_uid: 1001
 judicabot_container_gid: 1001
 judicabot_mem_limit: "2g"
+# The panel's field definitions for this service (labels, allowed choices, character sets). The
+# panel validates edits against them and the guard in tasks/secrets.yml refuses a vault value
+# outside them, so group_vars/all.yml is the one place the allowed choices live.
+judicabot_fields: "{{ panel_service_auth.judicabot.fields }}"
 judicabot_secrets_dir: "{{ judicabot_dir }}/secrets"
 judicabot_secrets_mount: /run/secrets
 # Policy switch for the app's "own providers": permitidos (or empty, which renders nothing) lets

@@ -210,10 +210,17 @@ describe("judicabot provider keys and settings", () => {
 
 ansible("the roles/judicabot value guard", () => {
   const tasks = Bun.YAML.parse(read("roles/judicabot/tasks/secrets.yml")) as Record<string, any>[];
-  const guard = tasks.find((t) => t.assert);
+  const guards = tasks.filter((t) => t.assert);
   const defaultsFile = join(ROOT, "roles/judicabot/defaults/main.yml");
+  const VALID = {
+    vault_judicabot_llm_provider: "anthropic",
+    vault_judicabot_llm_model: "claude-sonnet-5-5",
+    vault_judicabot_gemini_model: "gemini-4-argon",
+    vault_judicabot_jev_mode: "sombra",
+    vault_judicabot_jev_model: "jev-latest",
+  };
   const run = (extra: Record<string, unknown> = {}) =>
-    guard ? play([guard], extra, ["roles/judicabot/defaults/main.yml"], [defaultsFile]) : { code: 99, out: "no assert task found in roles/judicabot/tasks/secrets.yml", dir: "" };
+    guards.length ? play(guards, { ...VALID, ...extra }, ["roles/judicabot/defaults/main.yml"], [defaultsFile]) : { code: 99, out: "no assert task found in roles/judicabot/tasks/secrets.yml", dir: "" };
 
   test("accepts provisioned keys and settings, and an empty vault renders nothing to check", () => {
     const filled = run();
@@ -249,5 +256,46 @@ ansible("the roles/judicabot value guard", () => {
     const policy = run({ judicabot_own_providers: "maybe" });
     expect(policy.code).not.toBe(0);
     expect(policy.out).toContain("judicabot_own_providers");
+  });
+
+  test("refuses a setting outside its allowed choices, naming it and the choices, and accepts every listed one", () => {
+    const fields = group.panel_service_auth.judicabot.fields as { id: string; choices?: string[] }[];
+    const vars: Record<string, string> = { TUTELA2_PROVEEDOR_LLM: "vault_judicabot_llm_provider", TUTELA2_MODELO: "vault_judicabot_llm_model", TUTELA2_GEMINI_MODELO: "vault_judicabot_gemini_model", TUTELA2_JEV_MODO: "vault_judicabot_jev_mode" };
+    for (const f of fields.filter((x) => x.choices)) {
+      const bad = run({ [vars[f.id]!]: "not-a-listed-value" });
+      expect(bad.code).not.toBe(0);
+      expect(bad.out).toContain(f.id);
+      expect(bad.out).toContain(f.choices!.join(", "));
+      for (const ok of f.choices!) {
+        const r = run({ [vars[f.id]!]: ok });
+        expect({ f: f.id, ok, code: r.code, out: r.code === 0 ? "" : r.out.slice(-500) }).toEqual({ f: f.id, ok, code: 0, out: "" });
+      }
+    }
+  });
+
+  test("refuses a Jev model id outside its character set or over 80 characters", () => {
+    for (const bad of ["a b", "x=y", "m".repeat(81)]) {
+      const r = run({ vault_judicabot_jev_model: bad });
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("TUTELA2_JEV_MODELO");
+    }
+    expect(run({ vault_judicabot_jev_model: "org/jev:2026.12_a" }).code).toBe(0);
+  });
+});
+
+ansible("the clearable list in what Ansible hands out", () => {
+  test("the Jenkins job receives exactly panel_secret_clearable", () => {
+    const { env } = renderCasc();
+    expect(env.get("PANEL_CLEARABLE_VARS")!.split(" ")).toEqual(group.panel_secret_clearable);
+  });
+
+  test("the roles/panel guard fails and names a clearable variable that is not editable", () => {
+    const tasks = Bun.YAML.parse(read("roles/panel/tasks/main.yml")) as Record<string, any>[];
+    const guard = tasks.find((t) => t.assert && /secret variable/i.test(String(t.name)))!;
+    const r = play([guard], { panel_secret_clearable: [...group.panel_secret_clearable, "vault_miplata_db_password"] });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("vault_miplata_db_password");
+    const ok = play([guard]);
+    expect(ok.code).toBe(0);
   });
 });
