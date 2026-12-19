@@ -89,6 +89,26 @@ ansible-playbook tests/w1-health-check.yml
 └── Jenkinsfile                   # CI pipeline run by Jenkins
 ```
 
+## Judicabot proxy trust
+
+On the VPS, Traefik and Judicabot are the only members of `judicabot-ingress`.
+It is an internal Docker bridge in `isolated` gateway mode (no host bridge
+address). Judicabot uses its own Compose network for outbound traffic, not
+the shared `proxy` network. The role reads the ingress bridge's Docker-allocated
+IPv4 CIDR into `FORWARDED_ALLOW_IPS`; do not attach other containers to it or
+replace it with a shared network. There is no operator-assigned subnet. Both
+Compose projects treat the ingress bridge as external, so service recreation
+does not replace it. If it is removed, rerun the infrastructure roles in
+playbook order before running the app deploy job.
+
+`vps-deploy` must finish with the previous Judicabot image still deployed before
+shipping an app image that requires explicit proxy trust. The Traefik Compose
+change recreates Traefik, briefly interrupting all routes. Verify Docker supports
+isolated bridge gateway mode and has a free address pool before scheduling the
+change. To roll back only the app, keep the new infrastructure and redeploy the
+known-good image. To roll back the infrastructure too, restore the previous app
+image first; the old Compose configuration does not set proxy trust.
+
 ## CI
 
 Jenkins watches this repo. Pushing to `main` triggers:

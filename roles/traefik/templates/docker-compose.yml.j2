@@ -3,6 +3,11 @@ networks:
     external: true
   socket-proxy:
     driver: bridge
+{% if judicabot_ingress_network is defined %}
+  judicabot-ingress:
+    name: {{ judicabot_ingress_network }}
+    external: true
+{% endif %}
 
 services:
   docker-proxy:
@@ -22,7 +27,12 @@ services:
     container_name: traefik
     restart: unless-stopped
     depends_on: [docker-proxy]
-    networks: [proxy, socket-proxy]
+    networks:
+      - proxy
+      - socket-proxy
+{% if judicabot_ingress_network is defined %}
+      - judicabot-ingress
+{% endif %}
     ports:
       - "80:80"
       - "443:443"
