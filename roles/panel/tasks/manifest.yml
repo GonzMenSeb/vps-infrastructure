@@ -1,0 +1,111 @@
+---
+- name: Pull panel image (tolerant of empty registry on first bootstrap)
+  command: docker compose pull
+  args:
+    chdir: "{{ panel_dir }}"
+  register: panel_pull
+  failed_when: false
+  changed_when: "'Pulled' in panel_pull.stdout"
+
+- name: Look for a panel image on this host
+  command: docker image inspect --format '{% raw %}{{.Id}}{% endraw %}' {{ panel_image }}
+  register: panel_image_local
+  check_mode: false
+  failed_when: false
+  changed_when: false
+
+- name: Check the services manifest with the panel image that will run it, then install it
+  block:
+    - name: Make a scratch directory for the rendered services manifest
+      tempfile:
+        state: directory
+        suffix: .panel-manifest
+      register: panel_manifest_scratch
+      check_mode: false
+      changed_when: false
+
+    - name: Render the services manifest into the scratch directory
+      template:
+        src: services.json.j2
+        dest: "{{ panel_manifest_scratch.path }}/services.json"
+        owner: root
+        group: root
+        mode: "0644"
+      check_mode: false
+      changed_when: false
+
+    - name: Run the panel image's own manifest parser on the rendered file
+      command:
+        argv:
+          - docker
+          - run
+          - --rm
+          - --pull=never
+          - --network=none
+          - --read-only
+          - --cap-drop=ALL
+          - --security-opt=no-new-privileges
+          - --memory=256m
+          - "--volume={{ panel_manifest_scratch.path }}/services.json:/services.json:ro"
+          - --entrypoint=bun
+          - "{{ panel_image }}"
+          - src/validate-manifest.ts
+          - /services.json
+      register: panel_manifest_check
+      when: panel_image_local.rc == 0
+      check_mode: false
+      failed_when: false
+      changed_when: false
+
+    - name: Refuse to install a services manifest the panel image rejects
+      fail:
+        msg: >-
+          {{ (panel_manifest_check.stderr | default('', true)) | trim }}
+          (exit {{ panel_manifest_check.rc }} from {{ panel_image }}). {{ panel_dir }}/services.json is unchanged and
+          the running panel keeps its last good manifest. Fix panel_services in group_vars/all.yml or
+          roles/panel/templates/services.json.j2. A missing-module error means the image predates
+          src/validate-manifest.ts: run panel-deploy first.
+      when: panel_manifest_check is not skipped and panel_manifest_check.rc != 0
+
+    - name: Warn that no panel image exists to check the services manifest against
+      debug:
+        msg: >-
+          No panel image on this host (first bootstrap), so the services manifest is installed unchecked.
+          Nothing is running it yet; the panel-deploy job builds the image and starts it.
+      when: panel_image_local.rc != 0
+
+    - name: Install panel services manifest
+      copy:
+        src: "{{ panel_manifest_scratch.path }}/services.json"
+        dest: "{{ panel_dir }}/services.json"
+        remote_src: true
+        owner: root
+        group: "{{ ssh_allowed_users }}"
+        mode: "0644"
+      register: panel_manifest
+  always:
+    - name: Remove the scratch directory
+      file:
+        path: "{{ panel_manifest_scratch.path }}"
+        state: absent
+      when: panel_manifest_scratch is defined and panel_manifest_scratch.path is defined
+      check_mode: false
+      changed_when: false
+
+- name: Start panel stack (only if the image was pulled successfully)
+  community.docker.docker_compose_v2:
+    project_src: "{{ panel_dir }}"
+    state: present
+    pull: never
+  when: panel_pull.rc == 0
+
+- name: Restart panel so it reloads the services manifest
+  command: docker restart panel
+  when: panel_pull.rc == 0 and panel_manifest.changed
+
+- name: Warn when the panel image is not yet in the registry
+  debug:
+    msg: >
+      panel image not yet available in {{ zot_host }} - skipping `up`.
+      The `panel-deploy` Jenkins job builds and pushes it on every push to main.
+  when: panel_pull.rc != 0

@@ -64,15 +64,6 @@
     group: "{{ ssh_allowed_users }}"
     mode: "0640"
 
-- name: Render panel services manifest
-  template:
-    src: services.json.j2
-    dest: "{{ panel_dir }}/services.json"
-    owner: root
-    group: "{{ ssh_allowed_users }}"
-    mode: "0644"
-  register: panel_manifest
-
 - name: Copy docker-compose file
   template:
     src: docker-compose.yml.j2
@@ -103,28 +94,5 @@
   register: panel_dns
   changed_when: panel_dns.stdout | trim == 'changed'
 
-- name: Pull panel image (tolerant of empty registry on first bootstrap)
-  command: docker compose pull
-  args:
-    chdir: "{{ panel_dir }}"
-  register: panel_pull
-  failed_when: false
-  changed_when: "'Pulled' in panel_pull.stdout"
-
-- name: Start panel stack (only if the image was pulled successfully)
-  community.docker.docker_compose_v2:
-    project_src: "{{ panel_dir }}"
-    state: present
-    pull: never
-  when: panel_pull.rc == 0
-
-- name: Restart panel so it reloads the services manifest
-  command: docker restart panel
-  when: panel_pull.rc == 0 and panel_manifest.changed
-
-- name: Warn when the panel image is not yet in the registry
-  debug:
-    msg: >
-      panel image not yet available in {{ zot_host }} - skipping `up`.
-      The `panel-deploy` Jenkins job builds and pushes it on every push to main.
-  when: panel_pull.rc != 0
+- name: Check the services manifest against the panel image, install it, and start or restart the panel
+  import_tasks: manifest.yml
