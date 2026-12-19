@@ -1,0 +1,17 @@
+---
+- name: Derive the panel-secrets allowlists from the checked-out group_vars
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ policy_vars_file }}"
+  tasks:
+    - name: Write the four lists, one per line, as panel-secrets.sh reads them
+      ansible.builtin.copy:
+        dest: "{{ policy_out }}"
+        mode: "0600"
+        content: |
+          secret={{ panel_secret_vars | join(' ') }}
+          hash={{ panel_hash_vars | join(' ') }}
+          clearable={{ panel_secret_clearable | join(' ') }}
+          min={{ panel_secret_min_length | dictsort | map('join', ':') | join(' ') }}

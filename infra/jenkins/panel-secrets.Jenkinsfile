@@ -24,7 +24,7 @@ pipeline {
                             printf %s "$VAULT_PASS" > "$scratch/vault-pass"
                             rm -rf "$WORKSPACE/repo" "$WORKSPACE/result.txt"
                             git clone --quiet --branch main --single-branch "$PANEL_SECRETS_REPO" "$WORKSPACE/repo"
-                            cp "$WORKSPACE/repo/infra/jenkins/panel-secrets.sh" "$WORKSPACE/repo/infra/jenkins/panel-secrets-verify.yml" "$scratch/"
+                            cp "$WORKSPACE/repo/infra/jenkins/panel-secrets.sh" "$WORKSPACE/repo/infra/jenkins/panel-secrets-verify.yml" "$WORKSPACE/repo/infra/jenkins/panel-allowlists.yml" "$scratch/"
                             VAULT_PASSWORD_FILE="$scratch/vault-pass" \
                                 WORK_DIR="$WORKSPACE/repo" \
                                 OUTPUT_FILE="$WORKSPACE/result.txt" \

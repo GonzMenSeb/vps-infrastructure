@@ -3,6 +3,12 @@
 # commits it with a message that names only the variable, and pushes to main.
 # The value is read from VAR_VALUE and never appears in argv, logs, commits or messages.
 #
+# Which variables may be edited, cleared or hashed, and their minimum lengths, is read from the
+# checkout of main that this job has just fetched (group_vars/all.yml, evaluated by Ansible exactly as
+# the panel's own manifest is), never from Jenkins configuration. Nothing in Jenkins can widen it, and
+# a change to the policy reaches this job with the commit that makes it. If the lists cannot be
+# computed the job stops before it reads a value.
+#
 # A batch (VAR_BATCH, one NAME=value per line) edits up to MAX_BATCH vault variables in ONE
 # decrypt, one commit and one push, so one deploy applies all of them. Every entry goes through the
 # same allowlist, clear-marker, character, length and minimum checks as a single edit; a hash
@@ -31,8 +37,6 @@ else
   : "${VAR_VALUE:?VAR_VALUE is required}"
 fi
 : "${VAULT_PASSWORD_FILE:?VAULT_PASSWORD_FILE is required}"
-PANEL_SECRET_VARS="${PANEL_SECRET_VARS:-}"
-PANEL_HASH_VARS="${PANEL_HASH_VARS:-}"
 SHM_DIR="${SHM_DIR:-/dev/shm}"
 WORK_DIR="${WORK_DIR:-.}"
 BRANCH="${BRANCH:-main}"
@@ -44,6 +48,7 @@ OUTPUT_FILE="${OUTPUT_FILE:-}"
 MAX_BATCH=12
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERIFY_PLAYBOOK="${VERIFY_PLAYBOOK:-$HERE/panel-secrets-verify.yml}"
+POLICY_PLAYBOOK="${POLICY_PLAYBOOK:-$HERE/panel-allowlists.yml}"
 VAULT_HEADER="\$ANSIBLE_VAULT;1.1;AES256"
 
 in_list() {
@@ -55,12 +60,51 @@ in_list() {
   return 1
 }
 
-read -r -a secret_vars <<<"$PANEL_SECRET_VARS"
-read -r -a hash_vars <<<"$PANEL_HASH_VARS"
+git_w() {
+  git -C "$WORK_DIR" "$@"
+}
 
-# The panel sends this exact marker instead of a value to ask for an empty string, because a real
-# value must have at least one character. Only a variable the Jenkins host lists in
-# PANEL_CLEARABLE_VARS (rendered from panel_secret_clearable) may be cleared, and only in vault.yml.
+[ -d "$SHM_DIR" ] && [ -w "$SHM_DIR" ] && [ -x "$SHM_DIR" ] || die "$SHM_DIR is not usable; refusing to write the decrypted vault to disk"
+work=$(mktemp -d "$SHM_DIR/panel-secrets.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+printf '[defaults]\n' >"$work/ansible.cfg"
+export ANSIBLE_CONFIG="$work/ansible.cfg"
+
+# Reads the four lists from group_vars/all.yml of the freshly fetched main. Every ANSIBLE_ variable
+# Jenkins or a caller might have set is irrelevant: the lists are whatever the play prints.
+policy_line() {
+  local key=$1 line
+  line=$(grep -E "^$key=" "$work/policy.txt" || true)
+  [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || die "could not read the $key list from $GROUP_FILE; nothing was edited"
+  printf '%s' "${line#"$key="}"
+}
+
+load_policy() {
+  [ -f "$WORK_DIR/$GROUP_FILE" ] || die "$GROUP_FILE is missing from the checkout; nothing was edited"
+  LC_ALL=C.UTF-8 ANSIBLE_LOCALHOST_WARNING=False ANSIBLE_INVENTORY_UNPARSED_WARNING=False ANSIBLE_NOCOLOR=True \
+    ANSIBLE_VAULT_PASSWORD_FILE=$VAULT_PASSWORD_FILE ansible-playbook -i localhost, -c local -e "policy_vars_file=$WORK_DIR/$GROUP_FILE" -e "policy_out=$work/policy.txt" \
+    "$POLICY_PLAYBOOK" >"$work/policy.out" 2>&1 \
+    || { tail -n 4 "$work/policy.out" | cut -c1-200 >&2 || true; die "could not compute the allowlists from $GROUP_FILE; nothing was edited"; }
+  local secret hash clearable min token
+  secret=$(policy_line secret)
+  hash=$(policy_line hash)
+  clearable=$(policy_line clearable)
+  min=$(policy_line min)
+  for token in $secret $hash $clearable; do
+    [[ $token =~ ^[A-Za-z_][A-Za-z0-9_]{0,127}$ ]] || die "the allowlists computed from $GROUP_FILE hold an invalid name; nothing was edited"
+  done
+  for token in $min; do
+    [[ $token =~ ^[A-Za-z_][A-Za-z0-9_]{0,127}:[1-9][0-9]{0,3}$ ]] || die "the minimum lengths computed from $GROUP_FILE are malformed; nothing was edited"
+  done
+  read -r -a secret_vars <<<"$secret"
+  read -r -a hash_vars <<<"$hash"
+  read -r -a clearable_vars <<<"$clearable"
+  read -r -a min_entries <<<"$min"
+}
+
+# Only a variable listed in panel_secret_clearable may be cleared, and only in vault.yml. The panel
+# sends this exact marker instead of a value to ask for an empty string, because a real value must
+# have at least one character.
 CLEAR_SENTINEL='__PANEL_CLEAR_THIS_VARIABLE__'
 safe_re='^[A-Za-z0-9._~+=:@%^*!?,/-]+$'
 
@@ -80,8 +124,6 @@ validate_entry() {
   entry_clearing=0
   if [ "$value" = "$CLEAR_SENTINEL" ]; then
     [ "$entry_target" = vault ] || die "only a vault variable can be cleared"
-    [ -n "${PANEL_CLEARABLE_VARS+set}" ] || die "PANEL_CLEARABLE_VARS is not set; run jenkins-playbook.yml so the job knows which variables may be cleared"
-    read -r -a clearable_vars <<<"$PANEL_CLEARABLE_VARS"
     in_list "$name" ${clearable_vars[@]+"${clearable_vars[@]}"} || die "$name may not be cleared"
     entry_clearing=1
   fi
@@ -94,10 +136,8 @@ validate_entry() {
     esac
     if [ "$entry_target" = vault ]; then
       [[ $value =~ $safe_re ]] || die "the value may only contain letters, digits and . _ ~ + = : @ % ^ * ! ? , / -"
-      [ -n "${PANEL_SECRET_MIN+set}" ] || die "PANEL_SECRET_MIN is not set; run jenkins-playbook.yml so the job knows the minimum lengths"
-      read -r -a min_entries <<<"$PANEL_SECRET_MIN"
       for entry in ${min_entries[@]+"${min_entries[@]}"}; do
-        [[ $entry =~ ^([A-Za-z_][A-Za-z0-9_]*):([1-9][0-9]{0,3})$ ]] || die "malformed PANEL_SECRET_MIN entry"
+        [[ $entry =~ ^([A-Za-z_][A-Za-z0-9_]*):([1-9][0-9]{0,3})$ ]] || die "malformed minimum length entry"
         if [ "${BASH_REMATCH[1]}" = "$name" ] && (( BASH_REMATCH[2] > min_length )); then
           min_length=${BASH_REMATCH[2]}
         fi
@@ -115,6 +155,11 @@ validate_entry() {
     entry_stored=$value
   fi
 }
+
+git_w fetch --quiet "$REMOTE" "$BRANCH" || die "could not fetch $REMOTE/$BRANCH"
+git_w reset --quiet --hard "$REMOTE/$BRANCH"
+git_w clean --quiet -fd
+load_policy
 
 names=()
 values=()
@@ -144,12 +189,6 @@ for i in "${!names[@]}"; do
   stored+=("$entry_stored")
   clearing+=("$entry_clearing")
 done
-
-[ -d "$SHM_DIR" ] && [ -w "$SHM_DIR" ] && [ -x "$SHM_DIR" ] || die "$SHM_DIR is not usable; refusing to write the decrypted vault to disk"
-work=$(mktemp -d "$SHM_DIR/panel-secrets.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-printf '[defaults]\n' >"$work/ansible.cfg"
-export ANSIBLE_CONFIG="$work/ansible.cfg"
 
 # Replaces the value of one top-level "key: scalar" line of file $1 (key $2, value $3). Reads the
 # value from EDIT_VALUE (never from argv, since awk -v would process backslash escapes) and
@@ -310,10 +349,6 @@ apply_edit() {
     cp "$work/new.yml" "$file"
   fi
   rm -f "$work"/*.yml "$work"/new.vault
-}
-
-git_w() {
-  git -C "$WORK_DIR" "$@"
 }
 
 result() {

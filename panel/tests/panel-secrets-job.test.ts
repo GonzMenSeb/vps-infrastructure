@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 
 const SCRIPT = resolve(import.meta.dir, "../../infra/jenkins/panel-secrets.sh");
 const VERIFY = resolve(import.meta.dir, "../../infra/jenkins/panel-secrets-verify.yml");
+const POLICY_PLAY = resolve(import.meta.dir, "../../infra/jenkins/panel-allowlists.yml");
 const JENKINSFILE = readFileSync(resolve(import.meta.dir, "../../infra/jenkins/panel-secrets.Jenkinsfile"), "utf8");
 const have = (bin: string) => Bun.which(bin) !== null;
 const ready = existsSync(SCRIPT) && ["ansible-vault", "ansible-playbook", "git", "bash", "awk", "diff"].every(have);
@@ -35,13 +36,50 @@ const PLAIN = [
   "",
 ].join("\n");
 
-const GROUP = [
-  "---",
-  "domain: example.test",
-  'traefik_dashboard_auth: "admin:$$2y$$05$$0123456789012345678901uAbCdEfGhIjKlMnOpQrStUvWxYz01234"',
-  "other: kept",
-  "",
-].join("\n");
+const SECRET_NAMES = ["vault_alpha", "vault_beta", "vault_gamma", "vault_block", "vault_empty", "vault_dup", "vault_multi", "vault_seeded", "vault_seeded_bare", "vault_last", "vault_missing_everywhere"];
+const SECRET_VARS = SECRET_NAMES.join(" ");
+
+interface Policy {
+  editable: string[];
+  locked: Record<string, string>;
+  hash: string[];
+  clearable: string[] | null;
+  min: Record<string, number> | null;
+}
+
+const DEFAULT_POLICY: Policy = {
+  editable: SECRET_NAMES,
+  locked: { vault_locked_example: "a reason" },
+  hash: ["traefik_dashboard_auth"],
+  clearable: ["vault_alpha", "vault_beta", "vault_seeded", "vault_seeded_bare"],
+  min: { vault_min12: 12 },
+};
+
+const list = (key: string, items: string[]) => (items.length ? [`${key}:`, ...items.map((i) => `  - ${i}`)] : [`${key}: []`]);
+
+// The same shapes as the real group_vars/all.yml: the lists are plain YAML and panel_secret_vars is
+// the same Jinja expression, so the play under test evaluates what it evaluates in production.
+const groupText = (p: Policy = DEFAULT_POLICY) =>
+  [
+    "---",
+    "domain: example.test",
+    'traefik_dashboard_auth: "admin:$$2y$$05$$0123456789012345678901uAbCdEfGhIjKlMnOpQrStUvWxYz01234"',
+    "other: kept",
+    ...list("panel_secret_editable", p.editable),
+    "panel_secret_locked:",
+    ...Object.entries(p.locked).map(([k, v]) => `  ${k}: "${v}"`),
+    "panel_secret_vars: >-",
+    "  {{ panel_secret_editable",
+    "     | difference(panel_secret_locked.keys() | list)",
+    "     | sort",
+    "     | list }}",
+    ...list("panel_hash_vars", p.hash),
+    ...(p.clearable === null ? [] : list("panel_secret_clearable", p.clearable)),
+    ...(p.min === null ? [] : Object.keys(p.min).length ? ["panel_secret_min_length:", ...Object.entries(p.min).map(([k, v]) => `  ${k}: ${v}`)] : ["panel_secret_min_length: {}"]),
+    "",
+  ].join("\n");
+
+const GROUP = groupText();
 
 let root: string;
 let counter = 0;
@@ -101,16 +139,24 @@ function rig(): Rig {
 const ALLOWED_PUNCTUATION = "._~+=:@%^*!?,/-";
 const EXCLUDED = Array.from({ length: 94 }, (_, i) => String.fromCharCode(0x21 + i)).filter((c) => !/[A-Za-z0-9]/.test(c) && !ALLOWED_PUNCTUATION.includes(c));
 
-const SECRET_VARS = "vault_alpha vault_beta vault_gamma vault_block vault_empty vault_dup vault_multi vault_seeded vault_seeded_bare vault_last vault_missing_everywhere";
+// Publishes a different policy to main, the way a commit to group_vars/all.yml would. The job reads
+// the lists from main and from nowhere else, so this is the only lever there is.
+function setPolicy(r: Rig, patch: Partial<Policy>): string {
+  const text = groupText({ ...DEFAULT_POLICY, ...patch });
+  git(r.work, "fetch", "--quiet", "origin", "main");
+  git(r.work, "reset", "--quiet", "--hard", "origin/main");
+  writeFileSync(join(r.work, "group_vars", "all.yml"), text);
+  if (sh(r.work, ["git", "diff", "--quiet"]).code !== 0) {
+    git(r.work, "commit", "--quiet", "-am", "policy");
+    git(r.work, "push", "--quiet", "origin", "main");
+  }
+  return text;
+}
 
 function run(r: Rig, name: string, value: string, extra: Record<string, string | undefined> = {}, cwd = r.dir) {
   return sh(cwd, ["bash", SCRIPT], {
     VAR_NAME: name,
     VAR_VALUE: value,
-    PANEL_SECRET_VARS: SECRET_VARS,
-    PANEL_HASH_VARS: "traefik_dashboard_auth",
-    PANEL_CLEARABLE_VARS: "vault_alpha vault_beta vault_seeded vault_seeded_bare",
-    PANEL_SECRET_MIN: "vault_min12:12",
     SHM_DIR: r.shm,
     TMPDIR: r.tmp,
     VAULT_PASSWORD_FILE: r.pass,
@@ -220,31 +266,35 @@ suite("panel-secrets job script", () => {
       expect(git(r.work, "status", "--porcelain")).toBe("");
     });
 
-    test("fails closed when the Jenkins host has no clearable list yet", () => {
+    test("fails closed when main does not define the clearable list", () => {
+      setPolicy(r, { clearable: null });
       const before = originHead(r);
-      const res = run(r, "vault_alpha", SENTINEL, { PANEL_CLEARABLE_VARS: undefined });
+      const res = run(r, "vault_alpha", SENTINEL);
       expect(res.code).not.toBe(0);
-      expect(res.err).toContain("PANEL_CLEARABLE_VARS is not set");
+      expect(res.err).toContain("could not compute the allowlists");
       expect(originHead(r)).toBe(before);
     });
 
     test("an empty clearable list clears nothing", () => {
-      const res = run(r, "vault_alpha", SENTINEL, { PANEL_CLEARABLE_VARS: "" });
+      setPolicy(r, { clearable: [] });
+      const res = run(r, "vault_alpha", SENTINEL);
       expect(res.code).not.toBe(0);
       expect(res.err).toContain("may not be cleared");
     });
 
     test("a hash variable can never be cleared, even if someone lists it", () => {
+      const policy = setPolicy(r, { clearable: [...DEFAULT_POLICY.clearable!, "traefik_dashboard_auth"] });
       const before = originHead(r);
-      const res = run(r, "traefik_dashboard_auth", SENTINEL, { PANEL_CLEARABLE_VARS: "traefik_dashboard_auth" });
+      const res = run(r, "traefik_dashboard_auth", SENTINEL);
       expect(res.code).not.toBe(0);
       expect(res.err).toContain("only a vault variable can be cleared");
       expect(originHead(r)).toBe(before);
-      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+      expect(originFile(r, "group_vars/all.yml")).toBe(policy);
     });
 
     test("a name outside the allowlist is still refused first", () => {
-      const res = run(r, "vault_not_allowed", SENTINEL, { PANEL_CLEARABLE_VARS: "vault_not_allowed" });
+      setPolicy(r, { clearable: [...DEFAULT_POLICY.clearable!, "vault_not_allowed"] });
+      const res = run(r, "vault_not_allowed", SENTINEL);
       expect(res.code).not.toBe(0);
       expect(res.err).toContain("is not in the allowlist");
     });
@@ -333,20 +383,22 @@ suite("panel-secrets job script", () => {
     });
 
     test("is still checked like any other value", () => {
+      setPolicy(r, { min: { vault_missing_everywhere: 12 } });
       const before = originHead(r);
       for (const [value, msg] of [["bad value", /only contain letters/], ["x".repeat(513), /1 to 512/], ["a{{b", /Jinja/]] as const) {
         const res = run(r, "vault_missing_everywhere", value);
         expect(res.code).not.toBe(0);
         expect(res.err).toMatch(msg);
       }
-      const short = run(r, "vault_missing_everywhere", "short", { PANEL_SECRET_MIN: "vault_missing_everywhere:12" });
+      const short = run(r, "vault_missing_everywhere", "short");
       expect(short.err).toContain("at least 12 characters");
       expect(originHead(r)).toBe(before);
     });
 
     test("clearing one that is absent is already the empty state: nothing is created or committed", () => {
+      setPolicy(r, { clearable: [...DEFAULT_POLICY.clearable!, "vault_missing_everywhere"] });
       const before = originHead(r);
-      ok(run(r, "vault_missing_everywhere", SENTINEL, { PANEL_CLEARABLE_VARS: "vault_missing_everywhere" }));
+      ok(run(r, "vault_missing_everywhere", SENTINEL));
       expect(readFileSync(r.out, "utf8").trim()).toBe("unchanged");
       expect(originHead(r)).toBe(before);
     });
@@ -359,12 +411,13 @@ suite("panel-secrets job script", () => {
     });
 
     test("a hash variable that is absent from group_vars is refused, not created", () => {
+      const policy = setPolicy(r, { hash: ["traefik_missing_hash"] });
       const before = originHead(r);
-      const res = run(r, "traefik_missing_hash", `admin:$2y$05$${"a".repeat(53)}`, { PANEL_HASH_VARS: "traefik_missing_hash" });
+      const res = run(r, "traefik_missing_hash", `admin:$2y$05$${"a".repeat(53)}`);
       expect(res.code).not.toBe(0);
       expect(res.err).toContain("exactly once, found 0");
       expect(originHead(r)).toBe(before);
-      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+      expect(originFile(r, "group_vars/all.yml")).toBe(policy);
     });
 
     test("a vault that ends a YAML document cannot take an appended line", () => {
@@ -406,8 +459,9 @@ suite("panel-secrets job script", () => {
     });
 
     test("a mix of values, a clear and a variable the vault lacks is still one commit, and the vault round-trips", () => {
+      setPolicy(r, { clearable: ["vault_beta", "vault_alpha"] });
       const n = commits();
-      const res = batch(["vault_alpha=alpha-NEW-111", `vault_beta=${SENTINEL}`, "vault_missing_everywhere=made-1234567"], { PANEL_CLEARABLE_VARS: "vault_beta vault_alpha" });
+      const res = batch(["vault_alpha=alpha-NEW-111", `vault_beta=${SENTINEL}`, "vault_missing_everywhere=made-1234567"]);
       ok(res);
       expect(commits()).toBe(n + 1);
       expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Update vault_alpha, vault_beta, vault_missing_everywhere via the admin panel");
@@ -418,7 +472,8 @@ suite("panel-secrets job script", () => {
     });
 
     test("a batch of only clears says Clear", () => {
-      ok(batch([`vault_alpha=${SENTINEL}`, `vault_beta=${SENTINEL}`], { PANEL_CLEARABLE_VARS: "vault_alpha vault_beta" }));
+      setPolicy(r, { clearable: ["vault_alpha", "vault_beta"] });
+      ok(batch([`vault_alpha=${SENTINEL}`, `vault_beta=${SENTINEL}`]));
       expect(git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%s", "main")).toBe("Clear vault_alpha, vault_beta via the admin panel");
     });
 
@@ -432,11 +487,11 @@ suite("panel-secrets job script", () => {
     });
 
     test("one refused entry refuses the whole batch and leaves origin and the working tree untouched", () => {
-      const cases: [string, string[], Record<string, string | undefined>, RegExp][] = [
+      const cases: [string, string[], Partial<Policy>, RegExp][] = [
         ["a name outside the allowlist", ["vault_alpha=alpha-NEW-111", "vault_secret_not_listed=x1234"], {}, /not in the allowlist/],
         ["a hash variable", ["vault_alpha=alpha-NEW-111", `traefik_dashboard_auth=admin:$2y$05$${"a".repeat(53)}`], {}, /vault variables only/],
         ["a value outside the character set", ["vault_alpha=alpha-NEW-111", "vault_beta=bad value"], {}, /only contain letters/],
-        ["a value that is too short for its variable", ["vault_alpha=alpha-NEW-111", "vault_beta=short"], { PANEL_SECRET_MIN: "vault_beta:12" }, /at least 12 characters/],
+        ["a value that is too short for its variable", ["vault_alpha=alpha-NEW-111", "vault_beta=short"], { min: { vault_beta: 12 } }, /at least 12 characters/],
         ["a clear of a variable that may not be cleared", ["vault_alpha=alpha-NEW-111", `vault_gamma=${SENTINEL}`], {}, /may not be cleared/],
         ["a Jinja delimiter", ["vault_alpha=alpha-NEW-111", "vault_beta=a{{b"], {}, /Jinja/],
         ["a variable listed twice", ["vault_alpha=alpha-NEW-111", "vault_alpha=alpha-NEW-222"], {}, /listed twice/],
@@ -446,9 +501,10 @@ suite("panel-secrets job script", () => {
         ["a block scalar in the vault", ["vault_alpha=alpha-NEW-111", "vault_block=x1234"], {}, /plain single-line scalar/],
         ["a duplicated key in the vault", ["vault_alpha=alpha-NEW-111", "vault_dup=x1234"], {}, /exactly once, found 2/],
       ];
-      for (const [label, lines, extra, msg] of cases) {
+      for (const [label, lines, patch, msg] of cases) {
+        setPolicy(r, patch);
         const before = originHead(r);
-        const res = batch(lines, extra);
+        const res = batch(lines);
         expect({ label, code: res.code }).toEqual({ label, code: 1 });
         expect({ label, err: res.err }).toEqual({ label, err: expect.stringMatching(msg) });
         for (const line of lines) {
@@ -462,8 +518,9 @@ suite("panel-secrets job script", () => {
 
     test("more than twelve variables are refused", () => {
       const names = Array.from({ length: 13 }, (_, i) => `vault_v${i}`);
+      setPolicy(r, { editable: names });
       const before = originHead(r);
-      const res = batch(names.map((n) => `${n}=value-${n}`), { PANEL_SECRET_VARS: names.join(" ") });
+      const res = batch(names.map((n) => `${n}=value-${n}`));
       expect(res.code).toBe(1);
       expect(res.err).toContain("1 to 12 variables");
       expect(originHead(r)).toBe(before);
@@ -471,8 +528,9 @@ suite("panel-secrets job script", () => {
 
     test("exactly twelve are accepted, as one commit", () => {
       const names = Array.from({ length: 12 }, (_, i) => `vault_v${i}`);
+      setPolicy(r, { editable: names });
       const n = commits();
-      ok(batch(names.map((x) => `${x}=value-${x}`), { PANEL_SECRET_VARS: names.join(" ") }));
+      ok(batch(names.map((x) => `${x}=value-${x}`)));
       expect(commits()).toBe(n + 1);
       expect(originVault(r)).toContain('vault_v11: "value-vault_v11"');
     });
@@ -481,7 +539,7 @@ suite("panel-secrets job script", () => {
       const both = run(r, "vault_alpha", "alpha-NEW-111", { VAR_BATCH: "vault_beta=beta-NEW-222" });
       expect(both.code).toBe(1);
       expect(both.err).toContain("either VAR_BATCH or VAR_NAME and VAR_VALUE");
-      const none = sh(r.dir, ["bash", SCRIPT], { PANEL_SECRET_VARS: SECRET_VARS, VAULT_PASSWORD_FILE: r.pass, WORK_DIR: r.work });
+      const none = sh(r.dir, ["bash", SCRIPT], { SHM_DIR: r.shm, VAULT_PASSWORD_FILE: r.pass, WORK_DIR: r.work });
       expect(none.code).not.toBe(0);
       expect(none.err).toContain("VAR_NAME is required");
     });
@@ -571,42 +629,50 @@ suite("panel-secrets job script", () => {
     expect(originHead(r)).toBe(before);
   });
 
-  describe("minimum lengths from PANEL_SECRET_MIN", () => {
+  describe("minimum lengths from panel_secret_min_length on main", () => {
     test("a value shorter than the entry for its variable is refused, exactly the minimum is accepted", () => {
+      setPolicy(r, { min: { vault_beta: 3, vault_alpha: 12 } });
       const before = originHead(r);
-      const short = run(r, "vault_alpha", "short-1", { PANEL_SECRET_MIN: "vault_beta:3 vault_alpha:12" });
+      const short = run(r, "vault_alpha", "short-1");
       expect(short.code).toBe(1);
       expect(short.err).toContain("must be at least 12 characters");
       expect(short.err).not.toContain("short-1");
       expect(originHead(r)).toBe(before);
-      ok(run(r, "vault_alpha", "twelve-chars", { PANEL_SECRET_MIN: "vault_beta:3 vault_alpha:12" }));
+      ok(run(r, "vault_alpha", "twelve-chars"));
       expect(originHead(r)).not.toBe(before);
     });
 
     test("a variable without an entry has a minimum of one character", () => {
-      ok(run(r, "vault_beta", "x", { PANEL_SECRET_MIN: "vault_alpha:12" }));
+      setPolicy(r, { min: { vault_alpha: 12 } });
+      ok(run(r, "vault_beta", "x"));
     });
 
-    test("an empty PANEL_SECRET_MIN means no minimums, an unset one refuses the edit", () => {
-      ok(run(r, "vault_beta", "x", { PANEL_SECRET_MIN: "" }));
-      const res = run(r, "vault_gamma", "gamma-new", { PANEL_SECRET_MIN: undefined });
+    test("an empty minimum table means no minimums, a missing one refuses the edit", () => {
+      setPolicy(r, { min: {} });
+      ok(run(r, "vault_beta", "x"));
+      setPolicy(r, { min: null });
+      const before = originHead(r);
+      const res = run(r, "vault_gamma", "gamma-new");
       expect(res.code).toBe(1);
-      expect(res.err).toContain("PANEL_SECRET_MIN is not set");
+      expect(res.err).toContain("could not compute the allowlists");
+      expect(originHead(r)).toBe(before);
     });
 
-    for (const bad of ["vault_alpha", "vault_alpha:", ":12", "vault_alpha:abc", "vault_alpha:0", "vault_alpha:12:3", "vault_alpha=12", "bad name:12", "vault_alpha:12x"]) {
-      test(`a malformed entry (${bad}) refuses the edit`, () => {
+    test("a minimum that is not a positive whole number up to four digits refuses the edit", () => {
+      for (const bad of [0, -3, 12345]) {
+        setPolicy(r, { min: { vault_alpha: bad } });
         const before = originHead(r);
-        const res = run(r, "vault_beta", "beta-NEW-1234567890", { PANEL_SECRET_MIN: bad });
-        expect(res.code).toBe(1);
-        expect(res.err).toContain("malformed PANEL_SECRET_MIN");
+        const res = run(r, "vault_beta", "beta-NEW-1234567890");
+        expect({ bad, code: res.code }).toEqual({ bad, code: 1 });
+        expect(res.err).toContain("minimum lengths");
         expect(originHead(r)).toBe(before);
-      });
-    }
+      }
+    });
 
-    test("a hash variable does not depend on PANEL_SECRET_MIN", () => {
-      const res = run(r, "traefik_dashboard_auth", "admin:plaintext", { PANEL_SECRET_MIN: undefined });
-      expect(res.err).toContain("user:bcrypt");
+    test("a hash variable does not depend on the minimum table", () => {
+      setPolicy(r, { min: null });
+      const res = run(r, "traefik_dashboard_auth", "admin:plaintext");
+      expect(res.err).toContain("could not compute the allowlists");
     });
   });
 
@@ -674,6 +740,7 @@ suite("panel-secrets job script", () => {
       mkdirSync(join(x.work, "infra", "jenkins"), { recursive: true });
       copyFileSync(SCRIPT, join(x.work, "infra", "jenkins", "panel-secrets.sh"));
       copyFileSync(VERIFY, join(x.work, "infra", "jenkins", "panel-secrets-verify.yml"));
+      copyFileSync(POLICY_PLAY, join(x.work, "infra", "jenkins", "panel-allowlists.yml"));
       git(x.work, "add", "infra");
       git(x.work, "commit", "--quiet", "-m", "infra");
       git(x.work, "push", "--quiet", "origin", "main");
@@ -691,9 +758,6 @@ suite("panel-secrets job script", () => {
           PANEL_SECRETS_REPO: x.origin,
           VAR_NAME: "vault_alpha",
           VAR_VALUE: "alpha-NEW-1234567890",
-          PANEL_SECRET_VARS: SECRET_VARS,
-          PANEL_HASH_VARS: "traefik_dashboard_auth",
-          PANEL_SECRET_MIN: "vault_min12:12",
           PUSH_RETRY_SLEEP: "0",
           SHM_DIR: x.shm,
           TMPDIR: x.tmp,
@@ -816,8 +880,162 @@ suite("panel-secrets job script", () => {
     }
 
     test("a hash variable cannot be set through the vault path and vice versa", () => {
-      expect(run(r, "traefik_dashboard_auth", "x1234", { PANEL_HASH_VARS: "" }).err).toContain("not in the allowlist");
-      expect(run(r, "vault_alpha", "x1234", { PANEL_SECRET_VARS: "" }).err).toContain("not in the allowlist");
+      setPolicy(r, { hash: [] });
+      expect(run(r, "traefik_dashboard_auth", "x1234").err).toContain("not in the allowlist");
+      setPolicy(r, { editable: [] });
+      expect(run(r, "vault_alpha", "x1234").err).toContain("not in the allowlist");
+    });
+  });
+
+  describe("the allowlists come from main and from nowhere else", () => {
+    const derive = (r: Rig, groupFile: string) => {
+      const out = join(r.dir, `policy-${counter++}.txt`);
+      const res = sh(r.dir, ["ansible-playbook", "-i", "localhost,", "-c", "local", "-e", `policy_vars_file=${groupFile}`, "-e", `policy_out=${out}`, POLICY_PLAY], {
+        LC_ALL: "C.UTF-8",
+        ANSIBLE_LOCALHOST_WARNING: "False",
+        ANSIBLE_INVENTORY_UNPARSED_WARNING: "False",
+      });
+      if (res.code !== 0) throw new Error(`derive: ${res.err}${res.out}`);
+      return readFileSync(out, "utf8");
+    };
+    const pyBcrypt = pythonHas("bcrypt");
+    const makeLine = () => {
+      const h = sh(r.dir, ["python3", "-I", "-c", "import bcrypt;print(bcrypt.hashpw(b'a-new-dashboard-password', bcrypt.gensalt(10)).decode(),end='')"]).out;
+      return `${OLD_HASH_USER}:${h.replace(/^\$2b\$/, "$2y$")}`;
+    };
+
+    test("the play prints the four lists exactly the way the Jenkins host used to receive them", () => {
+      expect(derive(r, join(r.work, "group_vars", "all.yml"))).toBe(
+        [
+          `secret=${[...SECRET_NAMES].sort().join(" ")}`,
+          "hash=traefik_dashboard_auth",
+          "clearable=vault_alpha vault_beta vault_seeded vault_seeded_bare",
+          "min=vault_min12:12",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    test("a locked variable is not editable even when it is also listed as editable", () => {
+      setPolicy(r, { locked: { vault_alpha: "locked on purpose" } });
+      const res = run(r, "vault_alpha", "alpha-NEW-1234567890");
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("is not in the allowlist");
+    });
+
+    test("PANEL_* variables in the job environment change nothing: they neither widen nor narrow the policy", () => {
+      const before = originHead(r);
+      const widened = run(r, "vault_not_in_policy", "value-1234567", {
+        PANEL_SECRET_VARS: "vault_not_in_policy vault_alpha",
+        PANEL_HASH_VARS: "vault_not_in_policy",
+        PANEL_CLEARABLE_VARS: "vault_not_in_policy",
+        PANEL_SECRET_MIN: "vault_not_in_policy:1",
+      });
+      expect(widened.code).toBe(1);
+      expect(widened.err).toContain("vault_not_in_policy is not in the allowlist");
+      expect(originHead(r)).toBe(before);
+      ok(run(r, "vault_alpha", "alpha-NEW-1234567890", { PANEL_SECRET_VARS: "", PANEL_HASH_VARS: "", PANEL_CLEARABLE_VARS: "", PANEL_SECRET_MIN: "vault_alpha:200" }));
+      expect(originHead(r)).not.toBe(before);
+    });
+
+    test("an uncommitted local edit of the working tree does not widen the policy: only main counts", () => {
+      writeFileSync(join(r.work, "group_vars", "all.yml"), groupText({ ...DEFAULT_POLICY, editable: [...SECRET_NAMES, "vault_local_only"] }));
+      const before = originHead(r);
+      const res = run(r, "vault_local_only", "value-1234567");
+      expect(res.code).toBe(1);
+      expect(res.err).toContain("vault_local_only is not in the allowlist");
+      expect(originHead(r)).toBe(before);
+    });
+
+    test("a policy change that reaches main applies to the very next run, with no Jenkins change", () => {
+      expect(run(r, "vault_new_service_key", "value-1234567").err).toContain("not in the allowlist");
+      setPolicy(r, { editable: [...SECRET_NAMES, "vault_new_service_key"], min: { vault_new_service_key: 12 } });
+      expect(run(r, "vault_new_service_key", "short").err).toContain("at least 12 characters");
+      ok(run(r, "vault_new_service_key", "value-1234567"));
+      expect(originVault(r)).toContain('vault_new_service_key: "value-1234567"');
+    });
+
+    test("fails closed, before a value is read, when group_vars/all.yml cannot be evaluated", () => {
+      for (const [label, text] of [
+        ["invalid YAML", "panel_secret_editable: [unclosed\n"],
+        ["an undefined variable in the derivation", "panel_secret_vars: \"{{ nothing_defines_this }}\"\npanel_hash_vars: []\npanel_secret_clearable: []\npanel_secret_min_length: {}\n"],
+        ["no lists at all", "domain: example.test\n"],
+      ] as const) {
+        writeFileSync(join(r.work, "group_vars", "all.yml"), text);
+        git(r.work, "commit", "--quiet", "-am", label);
+        git(r.work, "push", "--quiet", "origin", "main");
+        const before = originHead(r);
+        const res = run(r, "vault_alpha", "alpha-NEW-1234567890");
+        expect({ label, code: res.code }).toEqual({ label, code: 1 });
+        expect(res.err).toContain("could not compute the allowlists");
+        expect(res.err).not.toContain("alpha-NEW-1234567890");
+        expect(originHead(r)).toBe(before);
+      }
+    });
+
+    test("fails closed when group_vars/all.yml is missing from main", () => {
+      git(r.work, "rm", "--quiet", "group_vars/all.yml");
+      git(r.work, "commit", "--quiet", "-m", "drop group_vars");
+      git(r.work, "push", "--quiet", "origin", "main");
+      const res = run(r, "vault_alpha", "alpha-NEW-1234567890");
+      expect(res.code).toBe(1);
+      expect(res.err).toContain("group_vars/all.yml is missing from the checkout");
+    });
+
+    test("a name with shell or YAML syntax in a list is refused instead of being split into words", () => {
+      for (const evil of ["vault_a;rm", "vault_a$(id)", "vault-a", "1vault"]) {
+        setPolicy(r, { editable: [...SECRET_NAMES, evil] });
+        const before = originHead(r);
+        const res = run(r, "vault_alpha", "alpha-NEW-1234567890");
+        expect({ evil, code: res.code }).toEqual({ evil, code: 1 });
+        expect(res.err).toContain("invalid name");
+        expect(originHead(r)).toBe(before);
+      }
+    });
+
+    test("the job cannot widen its own allowlist: the lists derived from main are identical after every kind of edit it can make", () => {
+      const lists = () => derive(r, join(r.dir, "main-group.yml"));
+      const snapshot = () => {
+        writeFileSync(join(r.dir, "main-group.yml"), originFile(r, "group_vars/all.yml"));
+        return lists();
+      };
+      const baseline = snapshot();
+      ok(run(r, "vault_alpha", "alpha-NEW-1234567890"));
+      expect(snapshot()).toBe(baseline);
+      ok(run(r, "vault_missing_everywhere", "created-1234567"));
+      expect(snapshot()).toBe(baseline);
+      ok(run(r, "vault_alpha", "__PANEL_CLEAR_THIS_VARIABLE__"));
+      expect(snapshot()).toBe(baseline);
+      ok(run(r, "", "", { VAR_BATCH: "vault_beta=beta-NEW-1234567\nvault_gamma=gamma-NEW-123456" }));
+      expect(snapshot()).toBe(baseline);
+      expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+    });
+
+    test.skipIf(!pyBcrypt)("a hash edit touches only its own line and cannot change what main's policy derives", () => {
+      const baseline = derive(r, join(r.work, "group_vars", "all.yml"));
+      const line = makeLine();
+      ok(run(r, "traefik_dashboard_auth", line));
+      writeFileSync(join(r.dir, "main-group.yml"), originFile(r, "group_vars/all.yml"));
+      expect(derive(r, join(r.dir, "main-group.yml"))).toBe(baseline);
+    });
+
+    test("a hash value that tries to smuggle a line, a quote or a Jinja block into group_vars is refused outright", () => {
+      const tail = "a".repeat(53);
+      const attempts = [
+        `admin:$2y$05$${tail}\npanel_secret_editable: [vault_everything]`,
+        `admin:$2y$05$${tail}"\npanel_secret_editable: ["x`,
+        `admin:$2y$05$${tail}{{ 1 }}`,
+        `admin:$2y$05$${tail} # x`,
+        `admin:$2y$05$${tail.slice(1)}"`,
+        `ad"min:$2y$05$${tail}`,
+      ];
+      for (const bad of attempts) {
+        const before = originHead(r);
+        const res = run(r, "traefik_dashboard_auth", bad);
+        expect({ bad, code: res.code }).toEqual({ bad, code: 1 });
+        expect(originHead(r)).toBe(before);
+        expect(originFile(r, "group_vars/all.yml")).toBe(GROUP);
+      }
     });
   });
 });
