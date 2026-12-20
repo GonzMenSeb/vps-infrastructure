@@ -70,9 +70,10 @@ cleanup() {
   if [ "${LAB_KEEP:-0}" = 1 ]; then say "kept: Jenkins on $URL (admin / $ADMIN_PW), scratch in $LAB"; return; fi
   docker rm -f jenkins >/dev/null 2>&1 || true
   [ "$made_network" = 0 ] || docker network rm proxy >/dev/null 2>&1 || true
-  if as_root crontab -u root -l 2>/dev/null | grep -q jenkins-docker-weekly-prune; then
-    as_root crontab -u root -l | grep -v jenkins-docker-weekly-prune | as_root crontab -u root - 2>/dev/null || true
+  if as_root crontab -u root -l 2>/dev/null | grep -qE 'jenkins-docker-weekly-prune|jenkins-docker-prune'; then
+    as_root crontab -u root -l | grep -vE 'jenkins-docker-weekly-prune|jenkins-docker-prune' | as_root crontab -u root - 2>/dev/null || true
   fi
+  as_root rm -f /usr/local/sbin/jenkins-docker-prune
   as_root rm -rf "$LAB"
 }
 trap cleanup EXIT
@@ -187,6 +188,7 @@ jpost() { local path=$1 jar=$LAB/jar crumb; shift; rm -f "$jar"
   J -b "$jar" -H "Jenkins-Crumb: $crumb" -X POST "$@" "$URL$path"; }
 code() { J -o /dev/null -w '%{http_code}' "$@" || true; }
 started_at() { docker inspect -f '{{.State.StartedAt}}' jenkins; }
+executors() { J "$URL/computer/api/json?tree=computer[numExecutors]" | python3 -c 'import json,sys; print(sum(c["numExecutors"] for c in json.load(sys.stdin)["computer"]))'; }
 last_build() { J "$URL/job/$1/api/json?tree=lastBuild[number]" | python3 -c 'import json,sys; d=json.load(sys.stdin)["lastBuild"]; print(d["number"] if d else 0)'; }
 build_result() { J "$URL/job/$1/$2/api/json?tree=result,building" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("BUILDING" if d["building"] else d["result"])'; }
 build_time() { J "$URL/job/$1/$2/api/json?tree=timestamp,duration" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["timestamp"], d["timestamp"]+d["duration"])'; }
@@ -232,9 +234,18 @@ jc_run() { # waits for the jenkins-config build that the last publish started; p
   echo "$n"
 }
 jc_text() { console jenkins-config "$1"; }
-failed_with() { [ "$(build_result jenkins-config "$1")" = FAILURE ] && console jenkins-config "$1" | grep -qF -- "$2"; }
-succeeded_with() { [ "$(build_result jenkins-config "$1")" = SUCCESS ] && console jenkins-config "$1" | grep -qF -- "$2"; }
-console_lacks() { ! console "$1" "$2" | grep -qF -- "$3"; }
+# The console is read into a variable before grep: "grep -q" exits at its first match, curl then fails writing to the
+# closed pipe, and under pipefail that failure made a console that DOES hold the text read as not holding it (and made
+# console_lacks pass on a console that does). It failed step 8 in two of three full runs.
+failed_with() {
+  local r out; r=$(build_result jenkins-config "$1"); out=$(console jenkins-config "$1")
+  if [ "$r" = FAILURE ] && grep -qF -- "$2" <<<"$out"; then return 0; fi
+  say "    (jenkins-config build $1 ended $r without '$2'; end of its console:)" >&2
+  grep -v '^\[Pipeline\]' <<<"$out" | tail -n 12 | cut -c1-200 >&2
+  return 1
+}
+succeeded_with() { local out; out=$(console jenkins-config "$1"); [ "$(build_result jenkins-config "$1")" = SUCCESS ] && grep -qF -- "$2" <<<"$out"; }
+console_lacks() { local out; out=$(console "$1" "$2"); ! grep -qF -- "$3" <<<"$out"; }
 casc_edit() { python3 - "$WORK/roles/jenkins/templates/casc.yml.j2" "$@" <<'PY'
 import sys
 path, old, new = sys.argv[1:4]
@@ -253,7 +264,10 @@ check "Jenkins answers and the admin from the vault can sign in" [ "$(code "$URL
 check "the live casc carries the old PANEL_SECRET_VARS global env var" grep -q 'key: "PANEL_SECRET_VARS"' "$DATA/casc.yml"
 check "there is no jenkins-config job yet" [ "$(code "$URL/job/jenkins-config/api/json")" = 404 ]
 check "there is no restart stamp yet" [ ! -e "$DATA/.ansible-restart-fingerprint" ]
-for j in s1-deploy panel-secrets panel-deploy; do check "$j is defined by casc" [ "$(code "$URL/job/$j/api/json")" = 200 ]; done
+check "it runs the 2 executors of today" [ "$(executors)" = 2 ]
+BASE_DEPLOY_JOB=s1-deploy
+grep -q "pipelineJob('vps-deploy')" "$BASE/roles/jenkins/templates/casc.yml.j2" && BASE_DEPLOY_JOB=vps-deploy
+for j in "$BASE_DEPLOY_JOB" panel-secrets panel-deploy; do check "$j is defined by casc" [ "$(code "$URL/job/$j/api/json")" = 200 ]; done
 stop_after 1
 
 # =============================================================================================
@@ -264,6 +278,9 @@ wait_for 240 jenkins_up || die "Jenkins did not come back after the first run"
 check "the run restarted Jenkins, as the playbook always did when casc changes" [ "$(started_at)" != "$before_start" ]
 check "the PANEL_* policy env vars are gone from the casc Jenkins runs" bash -c "! grep -q 'PANEL_SECRET_VARS\\|PANEL_HASH_VARS\\|PANEL_CLEARABLE_VARS\\|PANEL_SECRET_MIN' '$DATA/casc.yml'"
 check "the restart stamp is recorded" [ -s "$DATA/.ansible-restart-fingerprint" ]
+check "the casc of this change gives the node 3 executors" [ "$(executors)" = 3 ]
+check "the housekeeping script is installed" [ -x /usr/local/sbin/jenkins-docker-prune ]
+check "and the weekly cron job calls it instead of a bare docker system prune" bash -c "$(declare -f as_root); as_root crontab -u root -l | grep -A1 'Ansible: jenkins-docker-weekly-prune' | grep -q 'usr/local/sbin/jenkins-docker-prune'"
 check "jenkins-config is visible after the run (a job added during a restart would answer 404 without the reload handler)" [ "$(code "$URL/job/jenkins-config/api/json")" = 200 ]
 check "the playbook output shows the reload that followed the restart" grep -q 'reload jenkins configuration after a restart' "$LAB/role.log"
 stop_after 2
@@ -323,7 +340,8 @@ casc_edit "$ENV_ANCHOR" '          - key: "LAB_ENV"
 '"$ENV_ANCHOR"
 casc_edit "stringParam('VAR_NAME'" "stringParam('LAB_PARAM', 'x', 'added by the lab')
           stringParam('VAR_NAME'"
-commit "lab: a global env var and a Job DSL parameter"
+casc_edit '  numExecutors: 3' '  numExecutors: 4'
+commit "lab: a global env var, a Job DSL parameter and the executor count"
 jc_before=$(last_build jenkins-config)
 dep_before=$(last_build s1-deploy)
 publish
@@ -337,6 +355,7 @@ check "the running build finished successfully" [ "$(build_result panel-secrets 
 check "and ran to the end" grep -q finished-ok <(console panel-secrets "$long")
 check "Jenkins was reloaded exactly once" [ "$(reloads)" = "$((RELOADS0 + 1))" ]
 check "Jenkins was never restarted: StartedAt is unchanged" [ "$(started_at)" = "$START0" ]
+check "the new executor count (4) is live" [ "$(executors)" = 4 ]
 check "the new Job DSL parameter is live" bash -c "J() { curl -gsS -u admin:$ADMIN_PW \"\$@\"; }; J '$URL/job/panel-secrets/api/json?tree=property[parameterDefinitions[name]]' | grep -q LAB_PARAM"
 set_sleep secrets-sleep 1
 b=$(secrets_build 1) || die "could not start a panel-secrets build"
@@ -447,7 +466,7 @@ stop_after 7
 # =============================================================================================
 step "8. a configuration Jenkins rejects never replaces the one it runs"
 before=$(last_build jenkins-config)
-casc_edit '  numExecutors: 2' '  numExecutors: 2
+casc_edit '  numExecutors: 4' '  numExecutors: 4
   labBogusKey: 1'
 commit "lab: an unknown key"
 publish

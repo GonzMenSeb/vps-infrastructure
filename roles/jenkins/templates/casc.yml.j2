@@ -1,6 +1,11 @@
 jenkins:
   systemMessage: "VPS Infrastructure CI/CD - Managed by Ansible"
-  numExecutors: 2
+  # The built-in node is the only node: every job's pipeline runs on these executors. At 2, a long judicabot-deploy build
+  # plus an s1-deploy left panel-deploy and jenkins-config waiting for an executor for up to 12 minutes (36 minutes in
+  # three days, 17-20 Dec 2026) while the CPUs averaged 29-41% busy. Over those days 3 builds ran at once for 0.9% of the
+  # time and 4 for 36 seconds, so 3 covers the demand; the host has 4 vCPUs and 7.75 GiB without swap, where a fourth
+  # executor would only let heavy builds contend. A reload applies a new count without interrupting running builds.
+  numExecutors: 3
   securityRealm:
     local:
       allowsSignup: false
