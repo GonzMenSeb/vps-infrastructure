@@ -1,7 +1,7 @@
 import type { Access, Finding, Hosts, NetTest, Port, Proto, Rule, SshRule, SshTest, Stage } from "./types";
 import { STAGES, TEST_KINDS } from "./types";
 
-export const ROLES = ["production", "agent", "ci", "candidate", "integration", "external", "retired"] as const;
+export const ROLES = ["production", "agent", "ci", "candidate", "integration", "external", "capability", "retired"] as const;
 const OWNER_BUILTINS = ["autogroup:admin", "autogroup:owner"];
 const NONROOT = "autogroup:nonroot";
 const USER_RE = /^[a-z_][a-z0-9_-]*$/;
@@ -212,6 +212,9 @@ export function checkStatic(a: Access, today: string): { findings: Finding[]; ac
   for (const [section, r] of allRules(a)) {
     if (section === "legacy_rules") continue;
     for (const side of ["src", "dst"] as const) {
+      for (const s of r[side]) {
+        if (a.tags[s]?.role === "capability") findings.push({ code: "capability-in-rule", message: `${section}.${r.id}: ${side} uses capability tag ${s}, which is a marker and grants nothing` });
+      }
       if (r[side].includes("*")) findings.push({ code: "wildcard", message: `${section}.${r.id}: ${side} must not contain * outside legacy_rules` });
     }
     if (!exc.active.has(r.id)) findings.push(...flowFindings(a, section, r));

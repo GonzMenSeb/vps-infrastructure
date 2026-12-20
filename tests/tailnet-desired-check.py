@@ -149,8 +149,10 @@ def check_cross(hosts, access):
         for tag in host.get("tags") or []:
             if tag not in catalog:
                 bad("hosts.%s: %s is not in the tag catalog of access.yml" % (key, tag))
-            elif catalog[tag].get("role") not in (host.get("role"), "integration"):
+            elif catalog[tag].get("role") not in (host.get("role"), "integration", "capability"):
                 bad("hosts.%s: %s belongs to role %s, not %s" % (key, tag, catalog[tag].get("role"), host.get("role")))
+        if host.get("tags") and not any((catalog.get(tag) or {}).get("role") == host.get("role") for tag in host["tags"]):
+            bad("hosts.%s: needs at least one tag with the %s role" % (key, host.get("role")))
 
 
 def main():

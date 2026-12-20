@@ -299,6 +299,8 @@ def check_host_tags(value, entry, catalog):
             raise refused("%s is not in the tag catalog" % shown(tag))
         if info.get("role") in UNSAFE_TAG_ROLES:
             raise refused("%s is reserved for the replacement workflow" % shown(tag))
+        if info.get("role") == "external":
+            raise refused("%s is for hosts the playbooks do not manage and cannot be set on a managed host" % shown(tag))
     if not any(catalog[t].get("role") == entry.get("role") for t in value):
         raise refused("tags must include one whose catalog role is the host's role")
 

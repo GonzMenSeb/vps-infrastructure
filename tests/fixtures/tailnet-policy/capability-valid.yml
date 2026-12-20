@@ -1,0 +1,58 @@
+schema_version: 1
+
+groups:
+  group:ops: {description: "operators"}
+  group:admins: {description: "administrators"}
+
+tags:
+  tag:app: {role: production, owners: [group:admins], legacy: false}
+  tag:worker: {role: agent, owners: [group:admins], legacy: false}
+  tag:partner: {role: external, owners: [group:admins], legacy: false}
+  tag:ready: {role: capability, owners: [group:admins], legacy: false}
+
+grants:
+  - {id: ops-to-worker, src: [group:ops], dst: [tag:worker], proto: tcp, ports: [22]}
+  - {id: admins-to-app, src: [group:admins], dst: [tag:app], proto: tcp, ports: [22]}
+  - {id: ops-to-partner, src: [group:ops], dst: [tag:partner], proto: tcp, ports: [22]}
+  - {id: partner-to-app, src: [tag:partner], dst: [tag:app], proto: tcp, ports: [22]}
+  - {id: partner-to-worker, src: [tag:partner], dst: [tag:worker], proto: tcp, ports: [22]}
+
+ssh_rules:
+  - {id: ops-ssh-worker, src: [group:ops], dst: [tag:worker], users: [ubuntu], action: accept}
+  - {id: admins-ssh-app, src: [group:admins], dst: [tag:app], users: [ubuntu], action: accept}
+  - {id: ops-ssh-partner, src: [group:ops], dst: [tag:partner], users: ["autogroup:nonroot"], action: accept}
+  - {id: partner-ssh-app, src: [tag:partner], dst: [tag:app], users: [ubuntu], action: accept}
+  - {id: partner-ssh-worker, src: [tag:partner], dst: [tag:worker], users: [ubuntu], action: accept}
+
+legacy_rules:
+  - {id: allow-all, src: ["*"], dst: ["*"], proto: any, ports: ["*"]}
+
+exceptions: []
+
+tests:
+  accept:
+    - {src: "group:ops", dst: "tag:worker", proto: tcp, port: 22}
+    - {src: "group:admins", dst: "tag:app", proto: tcp, port: 22}
+    - {src: "group:ops", dst: "tag:partner", proto: tcp, port: 22}
+    - {src: "tag:partner", dst: "tag:app", proto: tcp, port: 22}
+    - {src: "tag:partner", dst: "tag:worker", proto: tcp, port: 22}
+  deny:
+    - {src: "tag:worker", dst: "tag:app", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:partner", dst: "tag:app", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:partner", dst: "tag:worker", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:partner", dst: "tag:partner", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:app", dst: "tag:partner", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:worker", dst: "tag:partner", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:ops", dst: "tag:partner", proto: tcp, port: 443, from_stage: 2}
+  ssh_accept:
+    - {src: "group:ops", dst: "tag:worker", user: ubuntu}
+    - {src: "group:admins", dst: "tag:app", user: ubuntu}
+    - {src: "group:ops", dst: "tag:partner", user: ubuntu}
+    - {src: "tag:partner", dst: "tag:app", user: ubuntu}
+    - {src: "tag:partner", dst: "tag:worker", user: ubuntu}
+  ssh_deny:
+    - {src: "group:ops", dst: "tag:worker", user: root}
+    - {src: "group:admins", dst: "tag:app", user: root}
+    - {src: "group:ops", dst: "tag:partner", user: root}
+    - {src: "tag:partner", dst: "tag:app", user: root}
+    - {src: "tag:partner", dst: "tag:worker", user: root}

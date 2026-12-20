@@ -39,6 +39,10 @@ tags:
     role: external
     owners: [group:admins]
     legacy: false
+  tag:agent-capable:
+    role: capability
+    owners: [group:admins]
+    legacy: false
 
 grants:
   - id: operators-ssh-agent

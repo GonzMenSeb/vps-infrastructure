@@ -31,3 +31,6 @@ external-to-ci.yml	both	fail	external-path
 agent-to-external.yml	both	fail	external-target
 integration-to-external.yml	both	fail	external-target
 group-deny-needs-disjoint-groups.yml	2	fail	deny-test-failed
+capability-valid.yml	both	pass	-
+capability-as-source.yml	both	fail	capability-in-rule
+capability-as-destination.yml	both	fail	capability-in-rule
