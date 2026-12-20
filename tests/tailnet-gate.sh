@@ -209,6 +209,46 @@ check_routine_cannot_enroll() {
   [ -z "$out" ] || { echo "CI references enrollment or the tailnet tooling:"; echo "$out"; return 1; }
 }
 
+check_playbook_references() {
+  local f path bad=0
+  for f in "${PLAYBOOKS[@]}" "${W1_TESTS[@]}"; do
+    while IFS= read -r path; do
+      [ -e "$path" ] || { echo "$f references $path, which does not exist"; bad=1; }
+    done < <(grep -oE '\{\{ *playbook_dir *\}\}/[A-Za-z0-9_./-]+' "$f" | sed -E 's#^\{\{ *playbook_dir *\}\}/##' | sort -u)
+  done
+  return "$bad"
+}
+
+check_enroll_controller_play() {
+  local key=$GATE_TMP/key out
+  stage_tree
+  (umask 077 && printf 'synthetic-single-use-key-for-the-gate' >"$key")
+  out=$(tree_ansible -i 'w1,localhost,' -c local -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e "tailscale_enroll_key_file=$key" --limit localhost tailscale-enroll-playbook.yml --check 2>&1) || { echo "$out" | tail -n 15; return 1; }
+  grep -qF synthetic-single-use-key "$GATE_TMP/tree/tailscale-enroll-playbook.yml" && { echo "key in the playbook"; return 1; }
+  ! grep -qF synthetic-single-use-key <<<"$out" || { echo "the key reached the output"; return 1; }
+  chmod 644 "$key"
+  ! tree_ansible -i 'w1,localhost,' -c local -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e "tailscale_enroll_key_file=$key" --limit localhost tailscale-enroll-playbook.yml --check >/dev/null 2>&1 || { echo "a world-readable key file was accepted"; return 1; }
+  ! tree_ansible -i 'w1,localhost,' -c local -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll other'" -e "tailscale_enroll_key_file=$key" --limit localhost tailscale-enroll-playbook.yml --check >/dev/null 2>&1 || { echo "a wrong confirmation was accepted"; return 1; }
+}
+
+check_peer_confirmation_order() {
+  "$PY" -I - <<'EOF2'
+import yaml
+
+tasks = yaml.safe_load(open("roles/tailscale/tasks/configure.yml"))
+block = next(t for t in tasks if "block" in t)
+names = [t.get("name", "") for t in block["block"]]
+probe = next(i for i, n in enumerate(names) if n.startswith("Ask an authorized peer"))
+disarm = next(i for i, n in enumerate(names) if n.startswith("Disarm the dead-man rollback"))
+arm = next(i for i, n in enumerate(names) if n.startswith("Arm a dead-man"))
+apply = next(i for i, n in enumerate(names) if n.startswith("Apply each owned"))
+assert arm < apply < probe < disarm, names
+task = block["block"][probe]
+assert task.get("delegate_to") and task["command"]["argv"][0] == "python3", task
+assert any(t.get("name", "").startswith("Refuse a lockout-prone change") for t in tasks), "no up-front refusal"
+EOF2
+}
+
 check_hygiene() {
   local base added hits=0 ipv4 email
   base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)
@@ -243,6 +283,9 @@ run_check "the tailscale tag selects the role and the stage order holds" check_s
 run_check "no destructive command, restart, upgrade or comment in the role" check_forbidden
 run_check "the enrollment key only travels on stdin under no_log" check_secret_handling
 run_check "no routine path can enroll, install, or switch mode, and CI does not know the tooling" check_routine_cannot_enroll
+run_check "every file the playbooks point at exists" check_playbook_references
+run_check "the enrollment controller play reads a private key file and nothing else" check_enroll_controller_play
+run_check "the dead-man timer is disarmed only after the peer check" check_peer_confirmation_order
 run_check "public-repo hygiene of the added lines" check_hygiene
 run_check "helper scripts parse" check_helpers
 
