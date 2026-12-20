@@ -58,8 +58,8 @@ def render(variant, extra):
     out = tmp / variant
     out.mkdir()
     (out / "extra.json").write_text(json.dumps(extra))
-    mon = [str(root / f) for f in ["group_vars/all.yml", "host_vars/s1.yml"] + [f"roles/{r}/defaults/main.yml" for r in ROLES]] + [str(tmp / "stubs.json")]
-    jen = [str(root / f) for f in ["group_vars/all.yml", "host_vars/jenkins.yml", "roles/jenkins/defaults/main.yml"]] + [str(tmp / "stubs.json")]
+    mon = [str(root / f) for f in ["group_vars/all.yml", "app-switches.yml", "host_vars/s1.yml"] + [f"roles/{r}/defaults/main.yml" for r in ROLES]] + [str(tmp / "stubs.json")]
+    jen = [str(root / f) for f in ["group_vars/all.yml", "app-switches.yml", "host_vars/jenkins.yml", "roles/jenkins/defaults/main.yml"]] + [str(tmp / "stubs.json")]
     def play(vars_files, tpls):
         return {"hosts": "localhost", "connection": "local", "gather_facts": False, "vars_files": vars_files,
                 "tasks": [{"ansible.builtin.template": {"src": str(root / src), "dest": str(out / dest)}} for dest, src in tpls]}
@@ -77,9 +77,13 @@ def jobs_of(casc):
     scripts = [j["script"] for j in yaml.safe_load(casc)["jobs"]]
     return {m.group(1): s for s in scripts for m in [re.search(r"pipelineJob\('([^']+)'\)", s)] if m}
 
-defaults = yaml.safe_load((root / "group_vars/all.yml").read_text())
+group = yaml.safe_load((root / "group_vars/all.yml").read_text())
+switches = yaml.safe_load((root / "app-switches.yml").read_text())
 for app in APPS:
-    check(f"group_vars/all.yml defines {app}_enabled as false", defaults.get(f"{app}_enabled") is False)
+    check(f"app-switches.yml defines {app}_enabled as false, and group_vars/all.yml does not define it", switches.get(f"{app}_enabled") is False and f"{app}_enabled" not in group)
+check("app-switches.yml holds the five switches and nothing else", sorted(switches) == sorted(f"{a}_enabled" for a in APPS))
+for pb, entry in (("playbook.yml", "app-switches.yml"), ("jenkins-playbook.yml", "app-switches.yml"), ("jenkins-config-playbook.yml", "app-switches.yml"), ("tests/health-check.yml", "../app-switches.yml")):
+    check(f"{pb} loads app-switches.yml", entry in (yaml.safe_load((root / pb).read_text())[0].get("vars_files") or []))
 
 variants = {"all-off": {}, "all-on": {f"{a}_enabled": True for a in APPS},
             "llm-and-metabase-on": {"llm_inference_enabled": True, "metabase_enabled": True}}

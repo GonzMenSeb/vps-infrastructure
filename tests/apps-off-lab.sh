@@ -13,7 +13,10 @@
 #      containers and the project network, keeps the named volume and the bind-mounted data, the .env and
 #      compose files, and a second run changes nothing;
 #   4. turned back on, "docker compose up -d" finds the data again, and the role of an app that is on takes
-#      its deploy path (its first task creates the directory) instead of the off path.
+#      its deploy path (its first task creates the directory) instead of the off path;
+#   5. when the Alloy config changes, the monitoring role's "restart alloy" handler restarts Alloy alone
+#      (the other service of the project keeps running) and Alloy sees the replaced file, which a
+#      single-file bind mount does not do until the container restarts.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)
@@ -31,7 +34,7 @@ docker compose version >/dev/null 2>&1 || die "docker compose is required"
 LAB=$(mktemp -d)
 PREFIX=appsofflab$$
 cleanup() {
-  for app in "${APPS[@]}"; do
+  for app in "${APPS[@]}" monitoring; do
     [ ! -f "$LAB/$PREFIX-$app/docker-compose.yml" ] || docker compose --project-directory "$LAB/$PREFIX-$app" down -v --remove-orphans >/dev/null 2>&1 || true
   done
   rm -rf "$LAB"
@@ -51,7 +54,7 @@ stubs = {n: f"stub-{n}" for n in names}
 stubs.update({"vault_domain": "lab.example.test", "vault_main_vps_ip": "192.0.2.10"})
 (lab / "stubs.json").write_text(json.dumps(stubs))
 play = [{"hosts": "localhost", "connection": "local", "gather_facts": False,
-         "vars_files": [str(root / "group_vars/all.yml"), str(lab / "stubs.json")],
+         "vars_files": [str(root / "group_vars/all.yml"), str(root / "app-switches.yml"), str(lab / "stubs.json")],
          "roles": [{"role": a} for a in ["miplata", "categorizer", "decabot", "brujula", "huella"]]}]
 (lab / "play.json").write_text(json.dumps(play))
 PY
@@ -138,6 +141,41 @@ for app in "${APPS[@]}"; do
   check "$app: with its flag true the role takes the deploy path (its first task creates the directory)" grep -qi "TASK \[$app : Create $app directory\]" "$LAB/on-$app.log"
   check "$app: and not the off path" bash -c "! grep -q 'TASK \[$app : Say that' '$LAB/on-$app.log'"
 done
+
+step "5. the Alloy config changes (a probe is removed): only Alloy restarts, and it sees the new file"
+M=$LAB/$PREFIX-monitoring
+mkdir -p "$M"
+printf 'v1\n' >"$M/alloy-config.alloy"
+cat >"$M/docker-compose.yml" <<'EOF'
+services:
+  alloy:
+    image: alpine:3.20
+    command: ["sleep", "3600"]
+    volumes:
+      - ./alloy-config.alloy:/etc/alloy/config.alloy:ro
+  prometheus:
+    image: alpine:3.20
+    command: ["sleep", "3600"]
+EOF
+docker compose --project-directory "$M" up -d >/dev/null 2>&1
+started() { docker inspect -f '{{.State.StartedAt}}' "$(docker compose --project-directory "$M" ps -q "$1")"; }
+alloy0=$(started alloy); prom0=$(started prometheus)
+printf 'v2\n' >"$M/alloy-config.alloy.new" && mv "$M/alloy-config.alloy.new" "$M/alloy-config.alloy"
+check "the template's atomic replace leaves the container reading the old file (so a reload would not help)" [ "$(docker compose --project-directory "$M" exec -T alloy cat /etc/alloy/config.alloy)" = v1 ]
+sleep 1
+python3 - "$LAB" "$ROOT" <<'PY'
+import json, sys
+lab, root = sys.argv[1:3]
+play = [{"hosts": "localhost", "connection": "local", "gather_facts": False,
+         "tasks": [{"name": "the Alloy config changed", "command": "true", "changed_when": True, "notify": "restart alloy"}],
+         "handlers": [{"import_tasks": f"{root}/roles/monitoring/handlers/main.yml"}]}]
+open(f"{lab}/handler.json", "w").write(json.dumps(play))
+PY
+ANSIBLE_CONFIG=$LAB/ansible.cfg ansible-playbook -i localhost, -e "monitoring_dir=$M" -e ansible_become=false -e ansible_python_interpreter="$(head -n1 "$(command -v ansible-playbook)" | sed 's/^#!//')" "$LAB/handler.json" >"$LAB/handler.log" 2>&1 || { tail -n 20 "$LAB/handler.log" >&2; die "the handler play failed"; }
+check "the run restarted exactly the restart alloy handler" bash -c "grep -q 'RUNNING HANDLER \[restart alloy\]' '$LAB/handler.log' && ! grep -q 'RUNNING HANDLER \[restart monitoring\]' '$LAB/handler.log'"
+check "Alloy was restarted" [ "$(started alloy)" != "$alloy0" ]
+check "Alloy now reads the new file" [ "$(docker compose --project-directory "$M" exec -T alloy cat /etc/alloy/config.alloy)" = v2 ]
+check "the other service of the project was not restarted" [ "$(started prometheus)" = "$prom0" ]
 
 say ""
 say "apps-off lab: $pass checks passed"

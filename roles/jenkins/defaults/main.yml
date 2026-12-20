@@ -28,16 +28,26 @@ coros_repo_ssh_url: "git@github.com:GonzMenSeb/corosBot.git"
 # template and the role actually read.
 #   roles/jenkins/    the template, its variables above, the Dockerfile, plugins.txt, compose file
 #   jenkins-playbook.yml, vault.yml    the play that applies them and the secrets the template embeds
-#   group_vars/all.yml    the values casc.yml.j2 takes from it: the host names and the registry user it
-#                         shares with other roles, and the *_enabled switches that turn an app off on
-#                         purpose (its job is defined disabled). A push that edits the file for any
-#                         other reason starts the job as well, which renders the same file Jenkins
-#                         runs, says so and stops: nothing is reloaded.
+#   app-switches.yml    the *_enabled switches of the apps turned off on purpose: casc.yml.j2 defines an app's
+#                       job as disabled while its switch is false, so a push that flips one has to start the job
+# group_vars/all.yml is deliberately absent: it is edited for every other service. The few values
+# casc.yml.j2 takes from it are listed in jenkins_config_shared_inputs.
 jenkins_config_input_regions:
   - 'roles/jenkins/.*'
   - 'jenkins-playbook[.]yml'
   - 'vault[.]yml'
-  - 'group_vars/all[.]yml'
+  - 'app-switches[.]yml'
+
+# Variables casc.yml.j2 reads from group_vars/all.yml because other roles share them. They are
+# host names built from vault_domain and one registry user, so they change only with a migration;
+# the job picks a change up the next time it runs for any input above, and jenkins-playbook.yml
+# applies it by hand.
+jenkins_config_shared_inputs:
+  - jenkins_host
+  - zot_host
+  - zot_registry_user
+  - panel_host
+  - categorizer_host
 
 # The running controller, as the jenkins-config job sees it (it runs inside the container).
 jenkins_container_home: /var/jenkins_home

@@ -4,6 +4,7 @@
   become: true
   vars_files:
     - ../vault.yml
+    - ../app-switches.yml
 
   tasks:
     # ── CRITICAL: SSH still works ──

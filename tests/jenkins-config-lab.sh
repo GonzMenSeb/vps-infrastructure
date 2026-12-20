@@ -20,7 +20,7 @@
 #      answers 404 until JCasC is applied once more) and records the restart stamp;
 #   3. the first push after the job exists starts it once, whatever it touches (Git has no revision to
 #      compare with yet) and the build finds nothing to apply; from then on an unrelated merge (judicabot
-#      role, host_vars/s1.yml, panel code) does not start jenkins-config at all, and does not reload;
+#      role, a panel field in group_vars, panel code) does not start jenkins-config at all, and does not reload;
 #   4. a Jenkins merge (a global env var, a Job DSL parameter) applies by reload while another job's
 #      build is running: that build finishes green, Jenkins' StartedAt is unchanged, the env var and
 #      the parameter are live; and an apply that finds s1-deploy running waits for it first;
@@ -33,11 +33,12 @@
 #   8. the manual playbook run afterwards finds nothing to change (the render in the container is
 #      byte-identical to the one on the host) and does not restart Jenkins.
 #   9. the five app jobs (miplata, categorizer, decabot, brujula, huella) are defined but disabled while their
-#      *_enabled switch in group_vars/all.yml is false: they refuse a build, a push webhook for their repository
-#      starts no build (while the same push starts miplata-deploy once it is enabled), the other jobs stay enabled; and a push that only flips one switch in group_vars/all.yml
-#      starts s1-deploy and jenkins-config, which enables that job by reload, without a restart; flipping it
-#      back disables it again, and a group_vars/all.yml edit that changes nothing casc.yml.j2 reads starts the
-#      job, which finds nothing to apply.
+#      *_enabled switch in app-switches.yml is false: they refuse a build and a push to their repository starts
+#      none (while the same push starts miplata-deploy once its switch is on); the other jobs stay enabled; a push
+#      that only flips one switch starts s1-deploy and jenkins-config, which enables that job by reload, without
+#      a restart, and the rendered configuration differs by that one disabled(...) line; flipping it back
+#      disables the job again. (An unrelated edit of group_vars/all.yml starts neither the job nor anything
+#      else: step 3's second half.)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)
@@ -185,6 +186,7 @@ cat >"$LAB/role.yml" <<'EOF'
   gather_facts: false
   vars_files:
     - "{{ lab_tree }}/group_vars/all.yml"
+    - ["{{ lab_tree }}/app-switches.yml", "{{ lab_work }}/vault.yml"]
     - "{{ lab_work }}/vault.yml"
   roles:
     - jenkins
@@ -342,9 +344,16 @@ SHA0=$(live_sha)
 stop_after 3
 
 # =============================================================================================
-step "4. an unrelated merge (judicabot role, host_vars/s1.yml, panel code) does not start jenkins-config"
+step "4. an unrelated merge (judicabot role, a panel field in group_vars, panel code) does not start jenkins-config"
 echo "# lab: unrelated edit" >>"$WORK/roles/judicabot/tasks/main.yml"
-echo "# lab: unrelated edit" >>"$WORK/host_vars/s1.yml"
+python3 - "$WORK/group_vars/all.yml" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+m = re.search(r"^(\s+label: )(\S.*)$", s, re.M)
+assert m
+open(p, "w").write(s[:m.start()] + m.group(1) + m.group(2) + " (lab)" + s[m.end():])
+PY
 echo "// lab: unrelated edit" >>"$WORK/panel/src/server.ts"
 commit "lab: unrelated merge"
 jc_before=$(last_build jenkins-config)
@@ -543,18 +552,20 @@ check "Jenkins' StartedAt is still the one from before step 3" [ "$(started_at)"
 
 # =============================================================================================
 step "10. an app turned on and off again: one push that flips its switch reaches s1-deploy and jenkins-config, and the job follows by reload, never by restart"
-flag() { sed -i "s/^$1_enabled: .*/$1_enabled: $2/" "$WORK/group_vars/all.yml"; grep -q "^$1_enabled: $2\$" "$WORK/group_vars/all.yml" || die "could not set $1_enabled in the lab's group_vars"; }
+flag() { sed -i "s/^$1_enabled: .*/$1_enabled: $2/" "$WORK/app-switches.yml"; grep -q "^$1_enabled: $2\$" "$WORK/app-switches.yml" || die "could not set $1_enabled in the lab's app-switches.yml"; }
 RELOADS4=$(reloads)
+cp "$DATA/casc.yml" "$LAB/casc.before"
 before=$(last_build jenkins-config)
 dep_before=$(last_build s1-deploy)
 flag miplata true
-commit "lab: miplata_enabled true (group_vars/all.yml only)"
+commit "lab: miplata_enabled true (app-switches.yml only)"
 publish
 d=$(wait_build_after s1-deploy "$dep_before" 120) || die "the push that flips a switch did not start s1-deploy"
 ok "the push that only flips miplata_enabled started s1-deploy ($d)"
 n=$(jc_run "$before") || die "the push that only flips a switch did not start jenkins-config"
 ok "and it started jenkins-config (build $n)"
 check "jenkins-config succeeded and reloaded the configuration" succeeded_with "$n" 'Jenkins reloaded its configuration'
+check "the configuration Jenkins runs differs from the one before in that job's disabled(...) line and nothing else" bash -c "[ \"\$(diff '$LAB/casc.before' '$DATA/casc.yml' | grep '^[<>]')\" = \"\$(printf '%s\n%s' '<         disabled(true)' '>         disabled(false)')\" ]"
 check "miplata-deploy is enabled now" [ "$(buildable_of miplata-deploy)" = True ]
 for j in categorizer-deploy decabot-deploy brujula-deploy huella-deploy; do check "$j is still disabled" [ "$(buildable_of "$j")" = False ]; done
 check "one reload" [ "$(reloads)" = "$((RELOADS4 + 1))" ]
@@ -572,26 +583,13 @@ publish
 n=$(jc_run "$before") || die "the push that flips the switch back did not start jenkins-config"
 check "flipping it back reloads the configuration" succeeded_with "$n" 'Jenkins reloaded its configuration'
 check "miplata-deploy is disabled again" [ "$(buildable_of miplata-deploy)" = False ]
+check "and the configuration Jenkins runs is the one from before the first flip" [ "$(sha256sum <"$LAB/casc.before" | cut -d' ' -f1)" = "$(live_sha)" ]
 app_before=$(last_build miplata-deploy)
 [ "$(push_webhook_for GonzMenSeb/miplata)" = 200 ] || die "the webhook for miplata was refused"
 sleep 15
 check "and a push to the miplata repository starts no build again" [ "$(last_build miplata-deploy)" = "$app_before" ]
 check "two reloads in all" [ "$(reloads)" = "$((RELOADS4 + 2))" ]
 check "and still no restart" [ "$(started_at)" = "$START0" ]
-before=$(last_build jenkins-config)
-python3 - "$WORK/group_vars/all.yml" <<'PY'
-import re, sys
-p = sys.argv[1]
-s = open(p).read()
-m = re.search(r"^(\s+label: )(\S.*)$", s, re.M)
-assert m
-open(p, "w").write(s[:m.start()] + m.group(1) + m.group(2) + " (lab)" + s[m.end():])
-PY
-commit "lab: a group_vars/all.yml edit that casc.yml.j2 does not read"
-publish
-n=$(jc_run "$before") || die "a group_vars/all.yml edit did not start jenkins-config"
-check "a group_vars/all.yml edit that casc.yml.j2 does not read starts the job, which finds nothing to apply" succeeded_with "$n" 'Jenkins already runs the configuration'
-check "and reloads nothing" [ "$(reloads)" = "$((RELOADS4 + 2))" ]
 
 say ""
 say "jenkins-config lab: $pass checks passed"

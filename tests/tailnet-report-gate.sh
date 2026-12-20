@@ -264,7 +264,7 @@ check_rules() {
     mkdir -p "$GATE_TMP/rules-$variant"
     ANSIBLE_VAULT_PASSWORD_FILE=$GATE_TMP/vault-pass ansible localhost -i localhost, -c local -m template \
       -a "src=$PWD/roles/monitoring/templates/prometheus-rules.yml.j2 dest=$GATE_TMP/rules-$variant/alerts.yml mode=0644" \
-      -e llm_inference_enabled=$variant -e ansible_become=false -e ansible_python_interpreter="$PY" >/dev/null 2>&1 || { echo "rendering the rules failed"; return 1; }
+      -e @app-switches.yml -e llm_inference_enabled=$variant -e ansible_become=false -e ansible_python_interpreter="$PY" >/dev/null 2>&1 || { echo "rendering the rules failed"; return 1; }
     cp tests/fixtures/tailnet/rules-test.yml "$GATE_TMP/rules-$variant/rules-test.yml"
     chmod -R a+rX "$GATE_TMP/rules-$variant"
     docker run --rm -v "$GATE_TMP/rules-$variant:/rules:ro" --entrypoint promtool "$PT_IMAGE" check rules /rules/alerts.yml || return 1
