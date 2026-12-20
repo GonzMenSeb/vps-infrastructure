@@ -67,7 +67,7 @@ export interface UpVM {
   building: number;
 }
 
-export type ExtraSourceKey = "jenkins" | "loki" | "registry" | "dns" | "pdns" | "databases";
+export type ExtraSourceKey = "jenkins" | "loki" | "registry" | "dns" | "pdns" | "databases" | "tailnet";
 
 export interface SourceStatus {
   key: SourceKey | ExtraSourceKey;

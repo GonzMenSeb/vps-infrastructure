@@ -100,6 +100,7 @@ export const hostsSchema = z.object({
 export const projectionSchema = z.object({
   schema_version: z.literal(1),
   source_revision: z.string().regex(/^[0-9a-f]{7,40}$/),
+  access_sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   hosts: hostsSchema,
   access: accessSchema,
 });

@@ -231,10 +231,10 @@ export class TailnetActions {
     if (!reviewed.ok) return reject("rejected", reviewed.errors.join(" "));
     const review = reviewed.review;
     const target = review.edit.kind === "hosts" ? review.edit.host : "access";
+    if (obs === null) return reject("rejected", "The panel cannot read tailnet observations, so it cannot bind this change to the observed device identities. Try again when the observations are back.", target);
     const binding = checkBinding(this.deps.secret, token, actor, review, this.now());
     if (!binding.ok) return reject("stale", binding.message, target);
     if (review.blocked.length) return reject("rejected", `Blocked: ${review.blocked[0]}`, target);
-    if (obs === null) return reject("rejected", "The panel cannot read tailnet observations, so it cannot bind this change to the observed device identities. Try again when the observations are back.", target);
     const hosts = affectedHosts(read.projection, review.edit);
     const busy = this.store.active().find((r) => r.kind === review.kind && (r.kind === "access" || r.hosts.split(",").some((h) => hosts.includes(h))));
     if (busy) return reject("busy", review.kind === "access" ? "Another access proposal is still open. Merge or close it first." : `Another change to ${hosts.join(", ")} is still pending.`, target);

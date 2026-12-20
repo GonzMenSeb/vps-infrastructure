@@ -34,6 +34,11 @@ import { type Config, configWarnings, loadConfig } from "./config";
 import { openDataDb } from "./db";
 import { JobActions } from "./actions/jobs";
 import { SecretActions, isActive as isActiveEdit } from "./actions/secrets";
+import { TailnetActions } from "./actions/tailnet";
+import { registerTailnetRoutes } from "./routes/tailnet";
+import { DesiredSource } from "./tailnet/desired";
+import { GithubCompare } from "./tailnet/github";
+import { TAILNET_SOURCES, registerTailnetSources, type TailnetObserved } from "./tailnet/observed";
 import { TailHub } from "./logs/hub";
 import { serveLogStream } from "./logs/sse";
 import { loadManifest, type Manifest } from "./manifest";
@@ -86,6 +91,7 @@ export interface Deps {
   service?: ServiceDeps;
   secrets?: SecretActions;
   phase4?: Phase4;
+  tailnet?: { desired: DesiredSource; actions: TailnetActions | null };
 }
 
 export interface JenkinsDeps {
@@ -482,6 +488,23 @@ export function createApp(deps: Deps): Hono<AppEnv> {
 
   if (phase4) registerPhase4Routes(app, phase4, { session, demand, live, readFlash, setFlash, baseSources: BASE_SOURCES });
 
+  const tailnet = deps.tailnet ?? { desired: new DesiredSource(undefined), actions: null };
+  registerTailnetRoutes(
+    app,
+    { cfg, db, store, desired: tailnet.desired, actions: tailnet.actions },
+    {
+      session,
+      demand,
+      live,
+      readFlash,
+      setFlash,
+      baseSources: BASE_SOURCES,
+      viewInput: (csrf) => viewInput(csrf, readSources(store)),
+      html: async (c, node, status) => c.html(DOCTYPE + (await html(node as Node)), status ?? 200),
+      notFound,
+    },
+  );
+
   return app;
 }
 
@@ -566,6 +589,31 @@ export async function start(env: Record<string, string | undefined> = process.en
   });
   const secretTimer = setInterval(() => void secretActions.tick(), SECRET_TRACK_INTERVAL_MS);
   secretTimer.unref();
+  const desired = new DesiredSource(cfg.TAILNET_PROJECTION_PATH);
+  if (cfg.TAILNET_PROJECTION_PATH) registerTailnetSources(store, new PromClient(cfg.PROMETHEUS_URL), base);
+  const freshObserved = (): TailnetObserved | null => {
+    if (!store.names().includes(TAILNET_SOURCES.observed)) return null;
+    const snap = store.peek<TailnetObserved>(TAILNET_SOURCES.observed);
+    return snap.data !== undefined && !snap.stale && !snap.lastError ? snap.data : null;
+  };
+  const tailnetActions = new TailnetActions({
+    client: jenkinsClient,
+    writes: cfg.tailnetWrites,
+    blocked: jenkinsDeps && !jenkinsDeps.actions ? "DEV_AUTH_BYPASS=1 with a non-local JENKINS_URL: tailnet changes are disabled so a dev session cannot start a real build." : null,
+    db,
+    desired,
+    observed: freshObserved,
+    secret: cfg.SESSION_SECRET,
+    job: cfg.TAILNET_JOB,
+    applyJob: cfg.SECRETS_APPLY_JOB,
+    github: cfg.TAILNET_REPO ? new GithubCompare(cfg.TAILNET_REPO, cfg.TAILNET_GITHUB_API) : null,
+    reviewTtlMs: cfg.TAILNET_REVIEW_SECONDS * 1000,
+    trackTimeoutMs: cfg.TAILNET_TRACK_TIMEOUT_SECONDS * 1000,
+    proposalTimeoutMs: cfg.TAILNET_PROPOSAL_DAYS * 86_400_000,
+    githubPollMs: cfg.TAILNET_GITHUB_POLL_SECONDS * 1000,
+  });
+  const tailnetTimer = setInterval(() => void tailnetActions.tick(), SECRET_TRACK_INTERVAL_MS);
+  tailnetTimer.unref();
   let lokiDeps: { client: LokiClient; hub: TailHub } | undefined;
   if (cfg.LOKI_URL) {
     const client = new LokiClient(cfg.LOKI_URL, { timeoutMs: cfg.UPSTREAM_TIMEOUT_MS });
@@ -580,7 +628,7 @@ export async function start(env: Record<string, string | undefined> = process.en
   });
   const phase4 = buildPhase4({ cfg, db, store, base, isLoopbackUrl });
   const lag = monitorLoopLag();
-  const app = createApp({ cfg, db, store, gh: githubClient(cfg), lagMs: lag.read, manifest, poller, jenkins: jenkinsDeps, loki: lokiDeps, service, secrets: secretActions, phase4 });
+  const app = createApp({ cfg, db, store, gh: githubClient(cfg), lagMs: lag.read, manifest, poller, jenkins: jenkinsDeps, loki: lokiDeps, service, secrets: secretActions, phase4, tailnet: { desired, actions: tailnetActions } });
   const server = Bun.serve({ port: cfg.PORT, idleTimeout: SERVER_IDLE_TIMEOUT_S, ...(cfg.devAuthBypass ? { hostname: "127.0.0.1" } : {}), fetch: app.fetch });
 
 
@@ -594,6 +642,7 @@ export async function start(env: Record<string, string | undefined> = process.en
       poller.stop();
       lag.stop();
       clearInterval(secretTimer);
+      clearInterval(tailnetTimer);
       lokiDeps?.hub.closeAll();
       await server.stop(true);
       db.close();
