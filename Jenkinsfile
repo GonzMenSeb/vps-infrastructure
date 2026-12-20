@@ -4,6 +4,13 @@ pipeline {
     environment {
         ANSIBLE_FORCE_COLOR    = 'true'
         ANSIBLE_HOST_KEY_CHECKING = 'False'
+        // Per-task and per-role seconds at the end of every ansible run (task names and times only, summary only),
+        // so the console says where a deploy's minutes go. A callback the controller lacks is ignored with a warning.
+        ANSIBLE_CALLBACKS_ENABLED = 'ansible.posix.profile_tasks,ansible.posix.profile_roles'
+        PROFILE_TASKS_SUMMARY_ONLY = 'true'
+        PROFILE_TASKS_TASK_OUTPUT_LIMIT = '40'
+        PROFILE_ROLES_SUMMARY_ONLY = 'true'
+        PROFILE_ROLES_TASK_OUTPUT_LIMIT = '30'
     }
 
     options {
