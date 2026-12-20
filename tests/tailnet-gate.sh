@@ -33,7 +33,7 @@ stage_tree() {
   local t=$GATE_TMP/tree d
   [ ! -d "$t" ] || return 0
   mkdir -p "$t"
-  cp ansible.cfg inventory.yml "${PLAYBOOKS[@]}" "$t/"
+  cp ansible.cfg inventory.yml app-switches.yml "${PLAYBOOKS[@]}" "$t/"
   mkdir -p "$t/tests"
   cp "${W1_TESTS[@]}" "$t/tests/"
   for d in roles group_vars host_vars infra; do ln -s "$PWD/$d" "$t/$d"; done
