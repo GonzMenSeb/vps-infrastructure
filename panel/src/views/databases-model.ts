@@ -216,14 +216,6 @@ export function buildCards(input: ViewInput, services: readonly Service[]): { ca
                 : "Waiting for Prometheus; only the container state is shown meanwhile.";
         }
       }
-      if (!svc.enabled && !c && fallback) {
-        health = null;
-        metrics = [];
-        source = "none";
-        status = null;
-        note = null;
-        version = null;
-      }
       const detail = version ?? tag;
       engine = detail ? `${KIND_LABEL[d.kind]} ${detail}` : KIND_LABEL[d.kind];
       const merged = containerBlocks(fallback, health) ? fallback : (health ?? fallback ?? { label: "Unknown", tone: "" as ChipTone, detail: "Docker has not answered yet." });
