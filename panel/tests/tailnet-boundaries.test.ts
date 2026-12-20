@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/config";
 
@@ -20,7 +20,8 @@ const text = (p: string) => readFileSync(p, "utf8");
 const rel = (p: string) => p.slice(REPO.length + 1);
 const source = files(join(PANEL, "src"), (p) => /\.(ts|tsx)$/.test(p));
 const roleFiles = files(join(REPO, "roles/panel"), () => true);
-const fixtures = [...files(join(PANEL, "tests"), (p) => /tailnet/.test(p) || p.includes("/dev/")), ...files(join(PANEL, "tests/fixtures/tailnet"), () => true)];
+const fixtureDir = join(PANEL, "tests/fixtures/tailnet");
+const fixtures = [...files(join(PANEL, "tests"), (p) => /tailnet/.test(p) || p.includes("/dev/")), ...(existsSync(fixtureDir) ? files(fixtureDir, () => true) : [])];
 
 describe("what the panel runtime never holds", () => {
   test("its configuration has no Tailscale, OAuth-client or key variable", () => {
@@ -65,6 +66,7 @@ describe("what the panel runtime never holds", () => {
 
 describe("fixtures and screenshots are synthetic", () => {
   test("no real tailnet name, address, account or key appears in the tailnet fixtures or tests", () => {
+    expect(fixtures.length).toBeGreaterThan(5);
     const own = ["tailnet-boundaries.test.ts"];
     for (const p of fixtures.filter((f) => !own.some((o) => f.endsWith(o)) && /\.(ts|tsx|json)$/.test(f))) {
       const t = text(p);
