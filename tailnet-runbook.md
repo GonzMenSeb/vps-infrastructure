@@ -68,7 +68,7 @@ No Jenkinsfile, JCasC job, playbook, role or panel path can apply policy; `tests
 
 ## 6. Enrolling a new host (w1, or a replacement)
 
-Enrollment uses a single-use key: not reusable, not ephemeral, tagged with the tag the device must carry, expiring within the hour. With the enrollment tooling (`infra/tailnet/enroll/`, which mints it through a tag-restricted OAuth client; its README lists the exact scopes and where the client secret lives, outside the repo, mode 0600) the playbook mints it for you. Without it, generate one in the admin console (Settings, Keys, "Generate auth key") with those properties and write it to a private file: `(umask 077; cat > ~/.config/tailnet/w1.key)`, paste, Ctrl-D; pass it with `-e tailscale_enroll_key_file=~/.config/tailnet/w1.key` and delete the file afterwards. The playbook refuses a key file that is not mode 0600 and prints nothing of the key.
+Enrollment uses a single-use key: not reusable, not ephemeral, tagged with the tag the device must carry, expiring within the hour. The enrollment tooling (`infra/tailnet/enroll/mint_key.py`) mints it through a tag-restricted OAuth client: one with `auth_keys` (write) and `devices:core` (write) restricted to `tag:candidate`, `tag:production`, `tag:agent`, `tag:ci` and `tag:retired`, never `policy_file`, whose id and the path of a mode 0600 secret file sit in `~/.config/tailnet/enroll.env`, outside the repo and out of the vault, Jenkins and the panel; rotate it every 90 days. The exact steps and the reasoning are in `infra/tailnet/enroll/README.md`. The playbook mints one key (`-e tailscale_enroll_key_tag=tag:agent`, lifetime 600 s, at most 3600) and passes it to the host on stdin; check mode mints nothing. Without the OAuth client, generate one in the admin console (Settings, Keys, "Generate auth key") with those properties and write it to a private file: `(umask 077; cat > ~/.config/tailnet/w1.key)`, paste, Ctrl-D; pass it with `-e tailscale_enroll_key_file=~/.config/tailnet/w1.key` and delete the file afterwards. The playbook refuses a key file that is not mode 0600 and prints nothing of the key.
 
 For w1 the stages are the agent_host stages' siblings. Always from tmux, with `ssh root@<w1 public address>` open in a second terminal, and each stage as `--check --diff` first, repeating every `-e` on the check:
 
@@ -78,9 +78,9 @@ ansible-playbook tests/w1-tailscale-preflight.yml
 ansible-playbook w1-playbook.yml --tags tailscale -e tailscale_enabled=true --check --diff
 # T1 install the package (only if the observation says not_installed)
 ansible-playbook w1-playbook.yml --tags tailscale -e tailscale_enabled=true -e tailscale_mode=adopt -e tailscale_install=true
-# T2 enroll (reads the single-use key from a private file, hands it to the host on stdin)
-ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_file=<private key file> --check
-ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_file=<private key file>
+# T2 enroll (mints a single-use key on the controller, or reads one from a private file with -e tailscale_enroll_key_file=<file>, and hands it to the host on stdin)
+ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_tag=tag:agent --check
+ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_tag=tag:agent
 # T3 pin the printed hashes in vault.yml (section 2), then
 ansible-playbook tests/w1-tailscale-check.yml
 ansible-playbook tests/w1-health-check.yml
@@ -92,7 +92,19 @@ w1's `hosts.yml` entry says `tag:agent` and `ssh.mode: openssh`: Tailscale SSH s
 
 ## 7. Replacing a host (s1)
 
-The workflow is `infra/tailnet/enroll/replace.py` (its README is the procedure): `plan`, `candidate`, `verify-candidate`, `retire`, `promote`, `verify-canonical`, with `abort` before `retire` and `recover` after it, for a reachable source and for a lost one. The identity of the old host is always checked against the pin first; a new device is enrolled under a temporary candidate name with `tag:candidate` (reachable by administrators only), verified from a peer, the old device is moved to `tag:retired` and renamed so the canonical name is free, and only then is the candidate promoted and the canonical name verified to reach the new device ID. Node state is never copied. It is callable from the migration flow (#42): run `plan`, `candidate` and `verify-candidate` while the old host still serves, and `retire`, `promote`, `verify-canonical` as the cutover step; afterwards put the new pin in `vault.yml` and re-point anything that used a fixed tailnet address (the new device gets a new one; the private inventory lists such consumers, the plan prints their count).
+The workflow is `infra/tailnet/enroll/replace.py` (its README is the procedure), a resumable state machine whose state is private (`${XDG_STATE_HOME:-~/.local/state}/tailnet-replace/`):
+
+```
+replace.py plan --host s1 --mode reachable|lost --candidate-host <inventory name> --old-fingerprint <8 hex> \
+  --peer <runner> --old-runner <runner> --candidate-runner <runner> --peer-probe-host <inventory host>
+replace.py candidate          # type: enroll s1-candidate
+replace.py verify-candidate
+replace.py retire             # type: retire s1
+replace.py promote            # type: promote s1
+replace.py verify-canonical
+```
+
+`abort` (type `abort s1`) is available until `retire` starts; `recover` (type `recover s1`) after it, for a reachable source only. A lost source can only go forward. Every command prints the next one; re-run a step that failed or was interrupted. The identity of the old host is always checked against its pin first; the candidate is enrolled under a temporary name with `tag:candidate` (reachable by administrators only), verified from a peer, the old device is moved to `tag:retired` and renamed so the canonical name is free (never deleted, expired or logged out when it is reachable), and only then is the candidate promoted and the canonical name verified to reach the new device ID. Node state is never copied. It is callable from the migration flow (#42): run `plan`, `candidate` and `verify-candidate` while the old host still serves, and `retire`, `promote`, `verify-canonical` as the cutover step; afterwards put the new pin in `vault.yml` and re-point anything that used a fixed tailnet address (the new device gets a new one; the private inventory lists such consumers, the plan prints their count).
 
 ## 8. Key expiry
 
@@ -129,5 +141,5 @@ Before any preference change that can cut the tailnet route (section 4), prove s
 | Package installed by the role | `apt-get remove tailscale`, remove `/etc/apt/sources.list.d/tailscale.list`; not applicable on s1 |
 | A bad enrollment | the new device is the only thing created: remove it in the admin console; the host returns to `new_host` after `tailscale logout` run by you as root, never by a role |
 | Policy | `make rollback`, or the admin console's policy history |
-| Replacement | `replace.py abort` before `retire`, `replace.py recover` after it; a lost source cannot be recovered, only completed |
+| Replacement | `replace.py abort` before `retire` deletes only the candidate; `replace.py recover` after it restores the old device's name and tags from the snapshot and retires the candidate; neither deletes the old device; a lost source cannot be recovered, only completed |
 | Monitoring and peer checks | `tailscale_reporting_enabled: false`, then `systemctl disable --now tailnet-report.timer` on the host |
