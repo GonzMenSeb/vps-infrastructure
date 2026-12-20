@@ -34,7 +34,7 @@
 #      byte-identical to the one on the host) and does not restart Jenkins.
 #   9. the five app jobs (miplata, categorizer, decabot, brujula, huella) are defined but disabled while their
 #      *_enabled switch in group_vars/all.yml is false: they refuse a build, a push webhook for their repository
-#      pokes nothing, the other jobs stay enabled; and a push that only flips one switch in group_vars/all.yml
+#      starts no build (while the same push starts miplata-deploy once it is enabled), the other jobs stay enabled; and a push that only flips one switch in group_vars/all.yml
 #      starts s1-deploy and jenkins-config, which enables that job by reload, without a restart; flipping it
 #      back disables it again, and a group_vars/all.yml edit that changes nothing casc.yml.j2 reads starts the
 #      job, which finds nothing to apply.
@@ -91,6 +91,7 @@ say "jenkins-config lab: $(docker compose version --short 2>/dev/null | sed 's/^
 BASE=$LAB/base
 NEW=$LAB/new
 ORIGIN=$LAB/origin.git
+APPREPO=$LAB/miplata.git
 WORK=$LAB/work
 OPT=$LAB/opt/jenkins
 DATA=$OPT/data
@@ -152,19 +153,30 @@ cat >"$WORK/infra/jenkins/panel-secrets.Jenkinsfile" <<'EOF'
 pipeline { agent any; stages { stage('Long build stand-in') { steps { sh 'echo "start LAB_ENV=${LAB_ENV:-unset} PANEL_SECRET_VARS=${PANEL_SECRET_VARS:-unset}"; s=$(cat /var/jenkins_home/lab/secrets-sleep 2>/dev/null || echo 1); sleep "$s"; echo finished-ok' } } } }
 EOF
 git -C "$WORK" add -A && git -C "$WORK" commit -q -m "lab seed" && git -C "$WORK" remote add origin "$ORIGIN" && git -C "$WORK" push -q origin main
+# "GitHub" for the miplata repository too, so that miplata-deploy has something to build when it is enabled
+git init -q --bare --initial-branch=master "$APPREPO"
+APPSEED=$(mktemp -d)
+git init -q --initial-branch=master "$APPSEED"
+git -C "$APPSEED" config user.name lab && git -C "$APPSEED" config user.email lab@example.test
+mkdir -p "$APPSEED/infra/jenkins"
+cat >"$APPSEED/infra/jenkins/Jenkinsfile" <<'EOF'
+pipeline { agent any; stages { stage('App build stand-in') { steps { sh 'echo miplata-deploy stand-in' } } } }
+EOF
+git -C "$APPSEED" add -A && git -C "$APPSEED" commit -q -m "app seed" && git -C "$APPSEED" remote add origin "$APPREPO" && git -C "$APPSEED" push -q origin master
+rm -rf "$APPSEED"
 
 # ---- running the real role (BASE or NEW) the way an operator runs jenkins-playbook.yml ----
 as_root mkdir -p "$DATA/.ssh" "$DATA/lab"
 as_root chown -R 1000:1000 "$DATA"
 printf 'lab.example.test ssh-ed25519 AAAA\n' | as_root tee "$DATA/.ssh/known_hosts" >/dev/null
-printf '[url "/lab/origin.git"]\n\tinsteadOf = git@github.com:GonzMenSeb/vps-infrastructure.git\n[safe]\n\tdirectory = *\n' | as_root tee "$DATA/.gitconfig" >/dev/null
+printf '[url "/lab/origin.git"]\n\tinsteadOf = git@github.com:GonzMenSeb/vps-infrastructure.git\n[url "/lab/miplata.git"]\n\tinsteadOf = git@github.com:GonzMenSeb/miplata.git\n[safe]\n\tdirectory = *\n' | as_root tee "$DATA/.gitconfig" >/dev/null
 as_root chown 1000:1000 "$DATA/.gitconfig" "$DATA/.ssh/known_hosts"
 as_root mkdir -p "$OPT"
 cat <<EOF | as_root tee "$OPT/docker-compose.override.yml" >/dev/null
 services:
   jenkins:
     ports: ["127.0.0.1:$PORT:8080"]
-    volumes: ["$ORIGIN:/lab/origin.git:ro"]
+    volumes: ["$ORIGIN:/lab/origin.git:ro", "$APPREPO:/lab/miplata.git:ro"]
 EOF
 cat >"$LAB/role.yml" <<'EOF'
 ---
@@ -197,11 +209,10 @@ started_at() { docker inspect -f '{{.State.StartedAt}}' jenkins; }
 executors() { J "$URL/computer/api/json?tree=computer[numExecutors]" | python3 -c 'import json,sys; print(sum(c["numExecutors"] for c in json.load(sys.stdin)["computer"]))'; }
 last_build() { J "$URL/job/$1/api/json?tree=lastBuild[number]" | python3 -c 'import json,sys; d=json.load(sys.stdin)["lastBuild"]; print(d["number"] if d else 0)'; }
 buildable_of() { J "$URL/job/$1/api/json?tree=buildable" | python3 -c 'import json,sys; print(json.load(sys.stdin)["buildable"])'; }
-poked() { docker logs jenkins 2>&1 | grep -c "Poked $1\b" || true; }
 push_webhook_for() { # push_webhook_for <owner/repo> -> HTTP code of a GitHub push webhook for that repository
   local full=$1 name=${1#*/}
   curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$URL/github-webhook/" -H 'Content-Type: application/json' -H 'X-GitHub-Event: push' \
-    -H "X-GitHub-Delivery: $(python3 -c 'import uuid; print(uuid.uuid4())')" -d "{\"ref\":\"refs/heads/main\",\"after\":\"1111111111111111111111111111111111111111\",\"before\":\"0000000000000000000000000000000000000000\",\"repository\":{\"id\":2,\"name\":\"$name\",\"full_name\":\"$full\",\"private\":true,\"owner\":{\"login\":\"GonzMenSeb\",\"name\":\"GonzMenSeb\"},\"html_url\":\"https://github.com/$full\",\"url\":\"https://github.com/$full\",\"clone_url\":\"https://github.com/$full.git\",\"ssh_url\":\"git@github.com:$full.git\",\"git_url\":\"git://github.com/$full.git\"},\"pusher\":{\"name\":\"lab\"},\"sender\":{\"login\":\"lab\"}}"
+    -H "X-GitHub-Delivery: $(python3 -c 'import uuid; print(uuid.uuid4())')" -d "{\"ref\":\"refs/heads/master\",\"after\":\"1111111111111111111111111111111111111111\",\"before\":\"0000000000000000000000000000000000000000\",\"repository\":{\"id\":2,\"name\":\"$name\",\"full_name\":\"$full\",\"private\":true,\"owner\":{\"login\":\"GonzMenSeb\",\"name\":\"GonzMenSeb\"},\"html_url\":\"https://github.com/$full\",\"url\":\"https://github.com/$full\",\"clone_url\":\"https://github.com/$full.git\",\"ssh_url\":\"git@github.com:$full.git\",\"git_url\":\"git://github.com/$full.git\"},\"pusher\":{\"name\":\"lab\"},\"sender\":{\"login\":\"lab\"}}"
 }
 build_result() { J "$URL/job/$1/$2/api/json?tree=result,building" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("BUILDING" if d["building"] else d["result"])'; }
 build_time() { J "$URL/job/$1/$2/api/json?tree=timestamp,duration" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["timestamp"], d["timestamp"]+d["duration"])'; }
@@ -302,21 +313,14 @@ for j in $APP_JOBS; do
   check "$j refuses a build (HTTP 409)" [ "$(jpost "/job/$j/build" -o /dev/null -w '%{http_code}')" = 409 ]
 done
 for j in s1-deploy judicabot-deploy panel-deploy panel-secrets panel-tailnet jenkins-config; do check "$j stays enabled" [ "$(buildable_of "$j")" = True ]; done
-control_poked() { [ "$(push_webhook_for GonzMenSeb/judicabot)" = 200 ] && sleep 8 && [ "$(poked judicabot-deploy)" -ge 1 ]; }
 for r in miplata miplata-categorizer Los-Prompteros-Project corosBot; do
   [ "$(push_webhook_for "GonzMenSeb/$r")" = 200 ] || die "the webhook for $r was refused"
 done
-sleep 8
-if control_poked; then
-  ok "a push webhook for an enabled job's repository pokes it (the control)"
-  for j in $APP_JOBS; do
-    check "a push webhook for its repository pokes nothing in $j" [ "$(poked "$j")" = 0 ]
-    check "and $j has no build" [ "$(last_build "$j")" = 0 ]
-  done
-else
-  say "  note the control job (judicabot-deploy) was not poked either, so the webhook check says nothing here; the disabled jobs' builds:"
-  for j in $APP_JOBS; do check "$j has no build" [ "$(last_build "$j")" = 0 ]; done
-fi
+sleep 15
+for j in $APP_JOBS; do
+  check "a push webhook for its repository starts no build of $j" [ "$(last_build "$j")" = 0 ]
+  check "and queues nothing for it" not_queued "$j"
+done
 stop_after 2
 
 # =============================================================================================
@@ -555,6 +559,12 @@ check "miplata-deploy is enabled now" [ "$(buildable_of miplata-deploy)" = True 
 for j in categorizer-deploy decabot-deploy brujula-deploy huella-deploy; do check "$j is still disabled" [ "$(buildable_of "$j")" = False ]; done
 check "one reload" [ "$(reloads)" = "$((RELOADS4 + 1))" ]
 check "and no restart" [ "$(started_at)" = "$START0" ]
+app_before=$(last_build miplata-deploy)
+[ "$(push_webhook_for GonzMenSeb/miplata)" = 200 ] || die "the webhook for miplata was refused"
+a=$(wait_build_after miplata-deploy "$app_before" 120) || die "a push to the miplata repository did not start miplata-deploy although it is enabled"
+ok "a push to the miplata repository now starts miplata-deploy (build $a): the same push started nothing while it was disabled"
+wait_done miplata-deploy "$a" 120 || die "the miplata-deploy stand-in did not finish"
+check "and that build ran the repository's Jenkinsfile" grep -q 'miplata-deploy stand-in' <(console miplata-deploy "$a")
 before=$(last_build jenkins-config)
 flag miplata false
 commit "lab: miplata_enabled false again"
@@ -562,6 +572,10 @@ publish
 n=$(jc_run "$before") || die "the push that flips the switch back did not start jenkins-config"
 check "flipping it back reloads the configuration" succeeded_with "$n" 'Jenkins reloaded its configuration'
 check "miplata-deploy is disabled again" [ "$(buildable_of miplata-deploy)" = False ]
+app_before=$(last_build miplata-deploy)
+[ "$(push_webhook_for GonzMenSeb/miplata)" = 200 ] || die "the webhook for miplata was refused"
+sleep 15
+check "and a push to the miplata repository starts no build again" [ "$(last_build miplata-deploy)" = "$app_before" ]
 check "two reloads in all" [ "$(reloads)" = "$((RELOADS4 + 2))" ]
 check "and still no restart" [ "$(started_at)" = "$START0" ]
 before=$(last_build jenkins-config)
