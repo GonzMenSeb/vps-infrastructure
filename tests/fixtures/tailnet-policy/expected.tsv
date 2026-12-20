@@ -25,3 +25,9 @@ retired-reachable.yml	both	fail	retired-target
 retired-source.yml	both	fail	retired-source
 integration-no-exception.yml	both	fail	integration-without-exception
 integration-with-exception.yml	both	pass	-
+external-valid.yml	both	pass	-
+external-to-personal.yml	both	fail	external-path
+external-to-ci.yml	both	fail	external-path
+agent-to-external.yml	both	fail	external-target
+integration-to-external.yml	both	fail	external-target
+group-deny-needs-disjoint-groups.yml	2	fail	deny-test-failed

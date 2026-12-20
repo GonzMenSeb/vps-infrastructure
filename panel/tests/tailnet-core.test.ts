@@ -11,8 +11,8 @@ describe("evaluator parity with the repository policy", () => {
   test("the real access.yml passes its own tests at both stages", () => {
     const r = evaluate(p.access, [1, 2], TODAY);
     expect(r.findings).toEqual([]);
-    expect(r.counts[1]).toEqual({ accept: 5, deny: 0, ssh_accept: 4, ssh_deny: 25 });
-    expect(r.counts[2]).toEqual({ accept: 5, deny: 39, ssh_accept: 4, ssh_deny: 25 });
+    expect(r.counts[1]).toEqual({ accept: 15, deny: 0, ssh_accept: 14, ssh_deny: 34 });
+    expect(r.counts[2]).toEqual({ accept: 15, deny: 51, ssh_accept: 14, ssh_deny: 34 });
   });
 
   test("operators reach the agent host over SSH as ubuntu, and not as root", () => {
@@ -25,12 +25,34 @@ describe("evaluator parity with the repository policy", () => {
     expect(explain(p.access, 2, "group:operators", "w1", "tcp", 22, "root", tags).allowed).toBe(false);
   });
 
-  test("the agent host cannot reach production once the legacy allow-all is retired", () => {
+  test("the agent host reaches production only through the dated server-mesh exception once the legacy allow-all is retired", () => {
     const tags = hostTags(p.hosts);
-    expect(explain(p.access, 2, "w1", "s1", "tcp", 22, null, tags).allowed).toBe(false);
-    const stage1 = explain(p.access, 1, "w1", "s1", "tcp", 22, null, tags);
+    const meshed = explain(p.access, 2, "w1", "s1", "tcp", 22, "ubuntu", tags);
+    expect(meshed.allowed).toBe(true);
+    expect(meshed.network).toEqual(["server-mesh-ssh"]);
+    expect(meshed.ssh).toEqual(["server-mesh-ssh-user"]);
+    expect(meshed.exceptions).toEqual(["server-mesh-route", "server-mesh-ssh"]);
+    expect(explain(p.access, 2, "w1", "s1", "tcp", 22, "root", tags).allowed).toBe(false);
+    expect(explain(p.access, 2, "w1", "s1", "tcp", 443, null, tags).allowed).toBe(false);
+    expect(explain(p.access, 2, "tag:ci", "w1", "tcp", 22, null, tags).allowed).toBe(false);
+    const stage1 = explain(p.access, 1, "tag:ci", "w1", "tcp", 22, null, tags);
     expect(stage1.allowed).toBe(true);
     expect(stage1.uncertain.join(" ")).toContain("legacy_rule");
+  });
+
+  test("the server mesh ends with its exceptions: after 2027-03-31 the agent-to-production path is rejected again", () => {
+    const last = evaluate(p.access, [1, 2], "2027-03-31");
+    expect(last.findings).toEqual([]);
+    const after = evaluate(p.access, [1, 2], "2027-04-01");
+    const codes = new Set(after.findings.map((f) => f.code));
+    for (const code of ["exception-expired", "agent-path", "external-path", "external-target"]) expect(codes.has(code)).toBe(true);
+  });
+
+  test("two groups may share a member, so a group deny holds only if no group can reach the target", () => {
+    const access = structuredClone(p.access);
+    access.tests!.deny!.push({ src: "group:operators", dst: "tag:production", proto: "tcp", port: 22, from_stage: 2 });
+    const r = evaluate(access, [2], TODAY);
+    expect(r.findings.map((f) => f.code)).toContain("deny-test-failed");
   });
 });
 
@@ -134,7 +156,7 @@ describe("host edits", () => {
 
 describe("access edits", () => {
   const rev = (ops: unknown[]) => reviewEdit(p, healthyObserved(), { kind: "access", reason: "test", ops }, TODAY);
-  const grant = { op: "add_grant", id: "admins-https-agent", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [443] };
+  const grant = { op: "add_grant", id: "admins-https-agent", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [8443] };
 
   test("adding a scoped grant passes the policy tests and states the new privilege", () => {
     const r = rev([grant]);
@@ -152,7 +174,7 @@ describe("access edits", () => {
     const next = applyAccessEdit(p, edit.value);
     expect(next.access.tests!.accept!.length).toBe(p.access.tests!.accept!.length + 1);
     expect(next.access.grants!.at(-1)!.id).toBe("admins-https-agent");
-    expect(p.access.grants!.length).toBe(5);
+    expect(p.access.grants!.length).toBe(next.access.grants!.length - 1);
   });
 
   test("a check rule gets a check test and a duplicate test is not added twice", () => {

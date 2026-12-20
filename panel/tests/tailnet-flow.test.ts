@@ -325,7 +325,7 @@ describe("the full flow against disposable infrastructure", () => {
 
   test("an access change becomes a proposal, waits for the human merge, is applied by the controller and then verified", async () => {
     const h = await boot({ TAILNET_WRITES: "1" });
-    const r = await reviewAndSubmit(h, { kind: "access", op: "add_grant", src: "group:admins", dst: "tag:agent", proto: "tcp", ports: "443", reason: "admins reach the agent web UI" });
+    const r = await reviewAndSubmit(h, { kind: "access", op: "add_grant", src: "group:admins", dst: "tag:agent", proto: "tcp", ports: "8443", reason: "admins reach the agent web UI" });
     expect((await r.submit()).status).toBe(303);
     expect(await h.until(() => h.rows().at(-1)?.stage === "proposed")).toBe(true);
     expect(up.tailnet.proposals).toHaveLength(1);

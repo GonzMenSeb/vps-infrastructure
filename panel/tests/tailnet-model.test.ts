@@ -139,8 +139,13 @@ describe("the attention list", () => {
   test("stage-2 blockers and the apply record are info, never alarms", () => {
     const quiet = attentionList(p, healthyObserved(), NOW, { observedError: null });
     expect(quiet.filter((i) => i.severity !== "info")).toEqual([]);
-    expect(quiet.map((i) => i.id)).toContain("stage2");
+    expect(quiet.map((i) => i.id)).not.toContain("stage2");
     expect(quiet.map((i) => i.id)).toContain("applied:none");
+    const legacy = structuredClone(p);
+    legacy.hosts.hosts.s1!.tags = ["tag:server"];
+    const blocked = attentionList(legacy, healthyObserved(), NOW, { observedError: null });
+    expect(blocked.filter((i) => i.severity !== "info")).toEqual([]);
+    expect(blocked.map((i) => i.id)).toContain("stage2");
   });
 });
 
@@ -231,7 +236,8 @@ describe("Access", () => {
 
   test("root is blocked, a path nobody permits is blocked, and a legacy-only path says so", () => {
     expect(ask({ src: "group:operators", dst: "w1", service: "ssh", user: "root" }).verdict.title).toBe("Blocked");
-    expect(ask({ src: "w1", dst: "s1", service: "ssh", user: "ubuntu" }).verdict.title).toBe("Blocked");
+    expect(ask({ src: "tag:ci", dst: "w1", service: "ssh", user: "ubuntu" }).verdict.title).toBe("Blocked");
+    expect(ask({ src: "w1", dst: "s1", service: "ssh", user: "root" }).verdict.title).toBe("Blocked");
     const legacy = ask({ src: "w1", dst: "s1", service: "https" });
     expect(legacy.verdict.title).toBe("Allowed today only by a legacy rule");
     expect(legacy.verdict.rules.map((r) => r.id)).toContain("legacy-allow-all");

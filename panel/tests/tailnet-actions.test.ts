@@ -107,7 +107,7 @@ const make = (o: Partial<ConstructorParameters<typeof TailnetActions>[0]> = {}) 
 const audits = () => db.query<{ actor: string; action: string; target: string; outcome: string; detail: string | null }, []>("SELECT actor, action, target, outcome, detail FROM audit ORDER BY id").all();
 
 const hostEdit = { kind: "hosts", host: "w1", set: { "key.warn_days": 21 }, lockout_ack: false };
-const grant = { kind: "access", reason: "admins reach the agent web UI", ops: [{ op: "add_grant", id: "admins-https-agent", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [443] }] };
+const grant = { kind: "access", reason: "admins reach the agent web UI", ops: [{ op: "add_grant", id: "admins-https-agent", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [8443] }] };
 
 async function submit(a: TailnetActions, raw: unknown, actor = "operator-a") {
   const r = await a.review(actor, raw);
@@ -255,7 +255,7 @@ describe("server-side rejection of crafted, stale and unauthorized requests", ()
     expect((await submit(a, { ...hostEdit, set: { "key.warn_days": 22 } })).outcome).toBe("busy");
     expect((await submit(a, { ...hostEdit, host: "s1" })).ok).toBe(true);
     expect((await submit(a, grant)).ok).toBe(true);
-    expect((await submit(a, { ...grant, ops: [{ ...grant.ops[0], id: "second-grant", ports: [8443] }] })).outcome).toBe("busy");
+    expect((await submit(a, { ...grant, ops: [{ ...grant.ops[0], id: "second-grant", ports: [9443] }] })).outcome).toBe("busy");
   });
 
   test("a protected-access lockout is blocked even with a valid review", async () => {
@@ -520,7 +520,7 @@ describe("queued, applied, verified and failed are separate states", () => {
     withChecks.hosts.checks = [{ id: "operator-ssh-w1", type: "ssh", source: "operator", target: "w1", user: "ubuntu", schedule: "manual", max_age: 86400 }];
     writeFileSync(join(dir, "checks.json"), JSON.stringify({ ...withChecks, access_sha256: "ab".repeat(32) }));
     const a = make({ desired: new DesiredSource(join(dir, "checks.json")) });
-    const edit = { kind: "access", reason: "w1 admins", ops: [{ op: "add_grant", id: "admins-https-agent", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [443] }] };
+    const edit = { kind: "access", reason: "w1 admins", ops: [{ op: "add_grant", id: "admins-https-agent", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [8443] }] };
     const res = await submit(a, edit);
     fake.queue = { executable: { number: 6 } };
     await a.tick();

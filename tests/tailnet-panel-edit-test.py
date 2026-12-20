@@ -31,7 +31,8 @@ spec.loader.exec_module(pte)
 sys.path.insert(0, str(TOOLS))
 import tailnet_policy as tp  # noqa: E402
 
-REAL_HOSTS = (ROOT / "infra/tailnet/hosts.yml").read_text()
+ACTUAL_HOSTS = (ROOT / "infra/tailnet/hosts.yml").read_text()
+EDIT_HOSTS = ACTUAL_HOSTS.replace("    name: s1\n    tags: [tag:production]\n", "    name: s1\n    tags: [tag:server]\n", 1)
 REAL_ACCESS = (ROOT / "infra/tailnet/access.yml").read_text()
 TODAY = datetime.datetime.now(datetime.timezone.utc).date()
 SOON = (TODAY + datetime.timedelta(days=30)).isoformat()
@@ -62,7 +63,7 @@ def parse(payload):
     return pte.parse_request(json.dumps(payload).encode())
 
 
-def run_hosts(payload, hosts_text=REAL_HOSTS, access_text=REAL_ACCESS):
+def run_hosts(payload, hosts_text=EDIT_HOSTS, access_text=REAL_ACCESS):
     with tempfile.TemporaryDirectory() as d:
         (pathlib.Path(d) / "infra/tailnet").mkdir(parents=True)
         (pathlib.Path(d) / "infra/tailnet/hosts.yml").write_text(hosts_text)
@@ -107,8 +108,9 @@ SSH = {"op": "add_ssh_rule", "id": "admins-ssh-agent-user", "description": "admi
 class Baseline(unittest.TestCase):
     def test_the_committed_files_are_what_the_cases_assume(self):
         self.assertEqual(finding_codes(REAL_ACCESS), [])
-        self.assertEqual(desired_check(REAL_HOSTS, REAL_ACCESS)[0], 0)
-        self.assertEqual(set(yaml.safe_load(REAL_HOSTS)["hosts"]), {"s1", "w1"})
+        self.assertEqual(desired_check(ACTUAL_HOSTS, REAL_ACCESS)[0], 0)
+        self.assertEqual(desired_check(EDIT_HOSTS, REAL_ACCESS)[0], 0)
+        self.assertEqual(set(yaml.safe_load(ACTUAL_HOSTS)["hosts"]), {"s1", "w1"})
 
 
 class RequestShape(unittest.TestCase):
@@ -169,12 +171,12 @@ class RequestShape(unittest.TestCase):
 
 
 class HostsEdits(unittest.TestCase):
-    def edit(self, set_, host="s1", ack=False, hosts_text=REAL_HOSTS):
+    def edit(self, set_, host="s1", ack=False, hosts_text=EDIT_HOSTS):
         outcome = run_hosts(hosts_request(host, set_, ack), hosts_text)
         self.assertIsNotNone(outcome)
         return outcome
 
-    def refused(self, set_, text, host="s1", ack=True, hosts_text=REAL_HOSTS, access_text=REAL_ACCESS):
+    def refused(self, set_, text, host="s1", ack=True, hosts_text=EDIT_HOSTS, access_text=REAL_ACCESS):
         with self.assertRaises(pte.EditError) as caught:
             run_hosts(hosts_request(host, set_, ack), hosts_text, access_text)
         self.assertIn(text, str(caught.exception))
@@ -186,7 +188,7 @@ class HostsEdits(unittest.TestCase):
         self.assertEqual(subject, "panel: tailnet s1 key.warn_days (a1b2c3d4e5)")
         self.assertEqual(body, "requested-by: operator-a")
         self.assertEqual(summary, "host s1 keys key.warn_days")
-        self.assertEqual(new, REAL_HOSTS.replace("      warn_days: 30\n", "      warn_days: 45\n", 1))
+        self.assertEqual(new, EDIT_HOSTS.replace("      warn_days: 30\n", "      warn_days: 45\n", 1))
         self.assertEqual(yaml.safe_load(new)["hosts"]["s1"]["key"]["warn_days"], 45)
         self.assertEqual(yaml.safe_load(new)["hosts"]["w1"]["key"]["warn_days"], 30)
         self.assertEqual(desired_check(new, REAL_ACCESS)[0], 0)
@@ -207,7 +209,7 @@ class HostsEdits(unittest.TestCase):
                 _, new, _, _, _ = self.edit(set_, host, ack=True)
                 self.assertIn(line, new)
                 doc = yaml.safe_load(new)
-                expected = yaml.safe_load(REAL_HOSTS)
+                expected = yaml.safe_load(EDIT_HOSTS)
                 for key, value in set_.items():
                     cur = expected["hosts"][host]
                     parts = key.split(".")
@@ -215,9 +217,9 @@ class HostsEdits(unittest.TestCase):
                         cur = cur[part]
                     cur[parts[-1]] = value
                 self.assertEqual(doc, expected)
-                kinds = {t[0] for t in opcodes(REAL_HOSTS, new)}
+                kinds = {t[0] for t in opcodes(EDIT_HOSTS, new)}
                 self.assertEqual(kinds, {"replace"})
-                self.assertEqual(sum(t[2] - t[1] for t in opcodes(REAL_HOSTS, new)), len(set_))
+                self.assertEqual(sum(t[2] - t[1] for t in opcodes(EDIT_HOSTS, new)), len(set_))
                 self.assertEqual(desired_check(new, REAL_ACCESS)[0], 0, desired_check(new, REAL_ACCESS)[1])
 
     def test_commit_subject_names_only_the_changed_keys_in_a_fixed_order(self):
@@ -229,7 +231,7 @@ class HostsEdits(unittest.TestCase):
         self.assertEqual(subject, "panel: tailnet s1 prefs.accept_dns,key.warn_days (a1b2c3d4e5)")
 
     def test_comments_quotes_and_untouched_lines_survive(self):
-        text = REAL_HOSTS
+        text = EDIT_HOSTS
         text = text.replace("    name: s1\n", "    name: s1  # the stable service name\n", 1)
         text = text.replace("    tags: [tag:server]\n", "    # tags are verified, never applied\n    tags: [tag:server]   # legacy until retagged\n", 1)
         text = text.replace("      warn_days: 30\n", '      warn_days: 30    # keep long\n', 1)
@@ -301,7 +303,7 @@ class HostsEdits(unittest.TestCase):
         self.refused({"tags": ["tag:production"] * 9}, "1 to 8")
         self.refused({"tags": ["*"]}, "is not in the tag catalog")
         self.refused({"tags": ["autogroup:tagged"]}, "is not in the tag catalog")
-        self.edit({"tags": ["tag:server"]}, ack=False, hosts_text=REAL_HOSTS.replace("[tag:server]", "[tag:production]"))
+        self.edit({"tags": ["tag:server"]}, ack=False, hosts_text=EDIT_HOSTS.replace("[tag:server]", "[tag:production]"))
 
     def test_other_values_are_typed(self):
         self.refused({"prefs.ssh.mode": "ssh"}, "tailscale or openssh")
@@ -322,16 +324,16 @@ class HostsEdits(unittest.TestCase):
         self.edit({"key.warn_days": 8})
 
     def test_a_key_the_host_does_not_set_is_refused(self):
-        stripped = REAL_HOSTS.replace("      shields_up: false\n", "", 1)
+        stripped = EDIT_HOSTS.replace("      shields_up: false\n", "", 1)
         self.refused({"prefs.shields_up": True}, "does not set prefs.shields_up", hosts_text=stripped)
 
     def test_a_layout_the_editor_cannot_patch_aborts(self):
-        block_tags = REAL_HOSTS.replace("    tags: [tag:server]\n", "    tags:\n      - tag:server\n", 1)
+        block_tags = EDIT_HOSTS.replace("    tags: [tag:server]\n", "    tags:\n      - tag:server\n", 1)
         self.refused({"tags": ["tag:production"]}, "unsupported layout", hosts_text=block_tags)
-        duplicated = REAL_HOSTS.replace("    name: s1\n", "    name: s1\n    name: s1\n", 1)
+        duplicated = EDIT_HOSTS.replace("    name: s1\n", "    name: s1\n    name: s1\n", 1)
         self.refused({"name": "s1b"}, "unsupported layout", hosts_text=duplicated)
-        self.refused({"key.warn_days": 31}, "unsupported layout", hosts_text=REAL_HOSTS.replace("\n", "\r\n"))
-        self.refused({"key.warn_days": 31}, "unsupported layout", hosts_text=REAL_HOSTS.rstrip("\n"))
+        self.refused({"key.warn_days": 31}, "unsupported layout", hosts_text=EDIT_HOSTS.replace("\n", "\r\n"))
+        self.refused({"key.warn_days": 31}, "unsupported layout", hosts_text=EDIT_HOSTS.rstrip("\n"))
 
     def test_a_wrong_edit_is_caught_by_the_parse_check(self):
         with self.assertRaises(pte.EditError) as caught:
@@ -417,23 +419,23 @@ class AccessEdits(unittest.TestCase):
         self.assertEqual({t[0] for t in opcodes(old, new)}, kinds)
 
     def test_a_grant_adds_one_block_and_one_accept_test_and_passes_the_real_evaluator(self):
-        ops = [{"op": "add_grant", "id": "admins-ssh-ci", "description": "administrators reach CI over SSH and HTTPS", "src": ["group:admins"], "dst": ["tag:ci"], "proto": "tcp", "ports": [22, 443]}]
+        ops = [{"op": "add_grant", "id": "admins-alt-production", "description": "administrators reach production on alternate ports", "src": ["group:admins"], "dst": ["tag:production"], "proto": "tcp", "ports": [8443, 9443]}]
         file, new, subject, body, summary = self.propose(ops)
         self.assertEqual(file, "infra/tailnet/access.yml")
         self.assertEqual(subject, "panel: tailnet proposal a1b2c3d4e5 (add_grant)")
         self.assertEqual(body, "requested-by: operator-a\nreason: why this is needed")
         self.assertEqual(summary, "ops add_grant")
         block = (
-            "  - id: admins-ssh-ci\n"
-            '    description: "administrators reach CI over SSH and HTTPS"\n'
+            "  - id: admins-alt-production\n"
+            '    description: "administrators reach production on alternate ports"\n'
             "    src: [group:admins]\n"
-            "    dst: [tag:ci]\n"
+            "    dst: [tag:production]\n"
             "    proto: tcp\n"
-            "    ports: [22, 443]\n"
+            "    ports: [8443, 9443]\n"
         )
         self.assertEqual(new.count(block), 1)
-        self.assertEqual(new.count('{src: "group:admins", dst: "tag:ci", proto: tcp, port: 22}\n'), 1)
-        self.assertEqual(new.replace(block, "", 1).replace('    - {src: "group:admins", dst: "tag:ci", proto: tcp, port: 22}\n', "", 1), REAL_ACCESS)
+        self.assertEqual(new.count('{src: "group:admins", dst: "tag:production", proto: tcp, port: 8443}\n'), 1)
+        self.assertEqual(new.replace(block, "", 1).replace('    - {src: "group:admins", dst: "tag:production", proto: tcp, port: 8443}\n', "", 1), REAL_ACCESS)
         self.assertOnly(REAL_ACCESS, new, {"insert"})
         self.assertEqual(finding_codes(new), [])
 
@@ -497,19 +499,19 @@ class AccessEdits(unittest.TestCase):
         old = yaml.safe_load(REAL_ACCESS)
         self.assertNotIn("capy-to-production-ssh", {r["id"] for r in doc["grants"]})
         self.assertNotIn("capy-ssh-production-user", {r["id"] for r in doc["ssh_rules"]})
-        self.assertFalse(doc.get("exceptions"))
-        self.assertIn("exceptions: []\n", new)
+        self.assertEqual([e["id"] for e in doc["exceptions"]], ["server-mesh-route", "server-mesh-ssh"])
+        self.assertNotIn("capy-integration-route", new)
         self.assertNotIn({"src": "tag:capy", "dst": "tag:production", "proto": "tcp", "port": 22}, doc["tests"]["accept"])
         self.assertNotIn({"src": "tag:capy", "dst": "tag:production", "user": "ubuntu"}, doc["tests"]["ssh_accept"])
         self.assertEqual(doc["tests"]["ssh_deny"], old["tests"]["ssh_deny"])
         self.assertEqual(doc["tests"]["deny"], old["tests"]["deny"])
-        self.assertOnly(REAL_ACCESS, new, {"delete", "replace"})
+        self.assertOnly(REAL_ACCESS, new, {"delete"})
         self.assertEqual(finding_codes(new), [])
 
     def test_revoking_only_the_network_half_leaves_the_ssh_rule_without_a_path_and_the_gate_refuses(self):
         _, new, _, _, _ = self.propose([{"op": "revoke", "rule": "capy-to-production-ssh"}])
         doc = yaml.safe_load(new)
-        self.assertEqual([e["id"] for e in doc["exceptions"]], ["capy-integration-ssh"])
+        self.assertEqual([e["id"] for e in doc["exceptions"]], ["capy-integration-ssh", "server-mesh-route", "server-mesh-ssh"])
         self.assertEqual(finding_codes(new), ["ssh-accept-test-failed"])
 
     def test_revoking_an_operator_rule_keeps_its_protected_test_so_the_gate_refuses(self):
@@ -538,7 +540,7 @@ class AccessEdits(unittest.TestCase):
 
     def test_revoking_the_last_rule_of_a_section_writes_an_empty_list(self):
         ops = [{"op": "revoke", "rule": r["id"]} for r in yaml.safe_load(REAL_ACCESS)["ssh_rules"]]
-        self.assertEqual(len(ops), 4)
+        self.assertGreaterEqual(len(ops), 4)
         _, new, _, _, _ = self.propose(ops)
         self.assertIn("\nssh_rules: []\n", new)
         self.assertEqual(yaml.safe_load(new)["ssh_rules"], [])
@@ -717,7 +719,7 @@ class CommandLine(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d)
         (pathlib.Path(d) / "infra/tailnet").mkdir(parents=True)
-        (pathlib.Path(d) / "infra/tailnet/hosts.yml").write_text(REAL_HOSTS)
+        (pathlib.Path(d) / "infra/tailnet/hosts.yml").write_text(EDIT_HOSTS)
         (pathlib.Path(d) / "infra/tailnet/access.yml").write_text(REAL_ACCESS)
         return d
 
@@ -744,7 +746,7 @@ class CommandLine(unittest.TestCase):
         done, files = self.run_cli("apply", hosts_request("w1", {"key.warn_days": 30}), repo)
         self.assertEqual(done.returncode, 0)
         self.assertEqual(files, {"result": "unchanged\n"})
-        self.assertEqual((pathlib.Path(repo) / "infra/tailnet/hosts.yml").read_text(), REAL_HOSTS)
+        self.assertEqual((pathlib.Path(repo) / "infra/tailnet/hosts.yml").read_text(), EDIT_HOSTS)
 
     def test_a_refusal_exits_one_writes_nothing_and_echoes_no_value(self):
         repo = self.repo()
@@ -764,7 +766,7 @@ class CommandLine(unittest.TestCase):
                 self.assertRegex(done.stderr, r"^(invalid request|refused): ")
                 self.assertNotIn("actor-" + secret, done.stdout + done.stderr)
                 self.assertNotIn(json.dumps(payload["kind"] + secret), done.stdout + done.stderr)
-        self.assertEqual((pathlib.Path(repo) / "infra/tailnet/hosts.yml").read_text(), REAL_HOSTS)
+        self.assertEqual((pathlib.Path(repo) / "infra/tailnet/hosts.yml").read_text(), EDIT_HOSTS)
         self.assertEqual((pathlib.Path(repo) / "infra/tailnet/access.yml").read_text(), REAL_ACCESS)
 
     def test_the_log_line_names_only_ids_the_host_and_the_keys(self):
@@ -811,7 +813,7 @@ class ScriptWithTheRealEvaluator(unittest.TestCase):
         self.git(d, "init", "--quiet", "--bare", "--initial-branch=main", str(self.origin))
         (seed / "infra/tailnet").mkdir(parents=True)
         (seed / "tests").mkdir()
-        (seed / "infra/tailnet/hosts.yml").write_text(REAL_HOSTS)
+        (seed / "infra/tailnet/hosts.yml").write_text(EDIT_HOSTS)
         (seed / "infra/tailnet/access.yml").write_text(REAL_ACCESS)
         shutil.copy(ROOT / "inventory.yml", seed)
         shutil.copy(ROOT / "tests/tailnet-desired-check.py", seed / "tests")
@@ -889,7 +891,7 @@ class ScriptWithTheRealEvaluator(unittest.TestCase):
         branch = self.origin_ref("refs/heads/panel/tailnet-d2d2d3d4e5")
         self.assertEqual(result, "branch panel/tailnet-d2d2d3d4e5 %s" % branch)
         self.assertEqual(self.origin_ref("refs/heads/main"), self.base)
-        self.assertEqual(self.origin_file("main", "infra/tailnet/hosts.yml"), REAL_HOSTS)
+        self.assertEqual(self.origin_file("main", "infra/tailnet/hosts.yml"), EDIT_HOSTS)
         new = self.origin_file(branch, "infra/tailnet/hosts.yml")
         self.assertEqual(desired_check(new, REAL_ACCESS)[0], 0)
         self.assertEqual(yaml.safe_load(new)["hosts"]["w1"]["prefs"]["ssh"]["mode"], "tailscale")
