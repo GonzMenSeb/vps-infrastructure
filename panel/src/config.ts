@@ -59,6 +59,7 @@ const schema = z
     TAILNET_TRACK_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(2400),
     TAILNET_PROPOSAL_DAYS: z.coerce.number().int().positive().default(14),
     TAILNET_GITHUB_POLL_SECONDS: z.coerce.number().int().positive().default(300),
+    TAILNET_TICK_MS: z.coerce.number().int().positive().default(4000),
     DEV_AUTH_BYPASS: optional(z.enum(["0", "1"])),
     DRY_RUN_ACTIONS: optional(z.enum(["0", "1"])),
     ZOT_REGISTRY_HOST: optional(z.string().regex(/^[a-z0-9.-]+(:\d+)?$/)),

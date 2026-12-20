@@ -612,7 +612,7 @@ export async function start(env: Record<string, string | undefined> = process.en
     proposalTimeoutMs: cfg.TAILNET_PROPOSAL_DAYS * 86_400_000,
     githubPollMs: cfg.TAILNET_GITHUB_POLL_SECONDS * 1000,
   });
-  const tailnetTimer = setInterval(() => void tailnetActions.tick(), SECRET_TRACK_INTERVAL_MS);
+  const tailnetTimer = setInterval(() => void tailnetActions.tick(), cfg.TAILNET_TICK_MS);
   tailnetTimer.unref();
   let lokiDeps: { client: LokiClient; hub: TailHub } | undefined;
   if (cfg.LOKI_URL) {
