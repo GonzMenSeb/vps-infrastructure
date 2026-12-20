@@ -276,6 +276,15 @@ for p in sys.argv[1:]:
   sh -n "$ROLE/files/tailscale-prefs-rollback.sh"
 }
 
+check_panel_python_tests() {
+  local out skipped
+  command -v bun >/dev/null || { echo "bun is not installed: the panel-deploy image skips these tests, so they run nowhere else"; return 1; }
+  [ -d panel/node_modules ] || { echo "panel/node_modules is missing: run bun install --frozen-lockfile in panel/"; return 1; }
+  out=$(cd panel && bun test tests/tailnet-edit-parity.test.ts tests/panel-tailnet-job.test.ts 2>&1) || { tail -n 25 <<<"$out"; return 1; }
+  skipped=$(grep -c '^(skip)' <<<"$out" || true)
+  [ "$skipped" -eq 0 ] || { echo "$skipped panel test(s) skipped: they need the interpreter of ansible-playbook or python3 with PyYAML, plus git, bash and dash"; return 1; }
+}
+
 run_check "playbooks pass --syntax-check" check_syntax
 run_check "ansible-lint reports 0 failures and 0 warnings" check_lint
 run_check "classifier, desired-state checker and their negative cases pass" check_unit_tests
@@ -289,6 +298,7 @@ run_check "the enrollment controller play reads a private key file and nothing e
 run_check "the dead-man timer is disarmed only after the peer check" check_peer_confirmation_order
 run_check "public-repo hygiene of the added lines" check_hygiene
 run_check "helper scripts parse" check_helpers
+run_check "the panel tests the panel-deploy image skips for want of Python run here, and none is skipped" check_panel_python_tests
 [ ! -f tests/tailnet-enroll-gate.sh ] || run_check "enrollment and replacement tooling gate" bash tests/tailnet-enroll-gate.sh
 [ ! -f tests/tailnet-report-gate.sh ] || run_check "tailnet monitoring: reporter, record wrapper, peer-check, alert rules and templates" bash tests/tailnet-report-gate.sh
 
