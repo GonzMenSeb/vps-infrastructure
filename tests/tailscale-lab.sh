@@ -84,6 +84,13 @@ new_systemd_node() {
 listen_on() {
   docker exec -d "$P-$1" sh -c "while true; do nc -l $2 </dev/null >/dev/null; done"
 }
+warm_path() {
+  local i
+  for i in 1 2 3; do
+    dx "$1" tailscale ping --until-direct --c 20 --timeout 2s "$2" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
 unit_state() { dx "$1" systemctl is-active "$2" 2>/dev/null || true; }
 start_daemon() {
   dx "$1" sh -c 'mkdir -p /run/tailscale /var/lib/tailscale'
@@ -248,7 +255,7 @@ COUNT0=$(node_count)
 check "two nodes enrolled by hand" eq "$COUNT0" 2
 W1_IP=$(status_json w1 | field 'd["TailscaleIPs"][0]')
 dx s1 sh -c 'rm -f /tmp/ff; mkfifo /tmp/ff'
-for _ in $(seq 1 30); do dx s1 tailscale ping --c 1 --timeout 3s "$W1_IP" >/dev/null 2>&1 && break; sleep 1; done
+warm_path s1 "$W1_IP"
 for _ in 1 2 3; do
   dx w1 sh -c 'pkill -x nc; rm -f /tmp/recv.txt; true'
   dx s1 sh -c 'pkill -x nc; true'
@@ -302,6 +309,7 @@ write_hosts "host=s1;tags=tag:production;ssh=tailscale;accept_routes=true;apply=
 S1_PREFS=$(prefs_digest s1)
 S1_IP=$(status_json s1 | field 'd["TailscaleIPs"][0]')
 listen_on s1 9100
+warm_path w1 "$S1_IP"
 S1_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$S1_IP" -e tailscale_peer_probe_port=9100)
 role -l s1 -e tailscale_mode=observe
 check "observe mode names the drift" state_is drift ssh_mode,accept_routes
@@ -344,7 +352,7 @@ manual_up sd1 sd1 tag:production --ssh=false
 SD_IDENT=$(ident sd1)
 SD_IP=$(status_json sd1 | field 'd["TailscaleIPs"][0]')
 listen_on sd1 9100
-for _ in $(seq 1 30); do dx w1 tailscale ping --c 1 --timeout 3s "$SD_IP" >/dev/null 2>&1 && break; sleep 1; done
+warm_path w1 "$SD_IP"
 SD_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_retries=2 -e tailscale_peer_probe_delay=2 -e tailscale_peer_probe_timeout=6)
 SD_UNLOCK=(-e '{"tailscale_unlocked_settings": ["ssh_mode"]}')
 SD_PREFS=$(prefs_digest sd1)

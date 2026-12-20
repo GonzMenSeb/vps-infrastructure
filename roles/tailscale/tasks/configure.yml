@@ -108,7 +108,7 @@
           - "{{ tailscale_peer_probe_target }}"
           - "{{ tailscale_peer_probe_port }}"
           - "{{ tailscale_peer_probe_timeout }}"
-      delegate_to: "{{ tailscale_peer_probe_host }}"
+      delegate_to: "{{ tailscale_peer_probe_host | default(inventory_hostname, true) }}"
       become: false
       register: tailscale_peer_result
       until: tailscale_peer_result.rc == 0
