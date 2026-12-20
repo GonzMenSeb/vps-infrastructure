@@ -127,6 +127,7 @@ export function validateHostEdit(p: Projection, edit: HostEdit): Validated<{ bef
       const entry = Object.hasOwn(p.access.tags, t) ? p.access.tags[t] : undefined;
       if (!entry) errors.push(`${t} is not in the approved tag catalog.`);
       else if (entry.role === "candidate" || entry.role === "retired") errors.push(`${t} belongs to the replacement workflow and cannot be set here.`);
+      else if (entry.role === "external") errors.push(`${t} is for hosts these playbooks do not manage and cannot be set on a managed host.`);
     }
     if (!tags.some((t) => p.access.tags[t]?.role === host.role)) errors.push(`${edit.host} needs at least one tag with the ${host.role} role.`);
   }

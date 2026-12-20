@@ -35,6 +35,10 @@ tags:
     role: integration
     owners: [group:admins]
     legacy: false
+  tag:external:
+    role: external
+    owners: [group:admins]
+    legacy: false
 
 grants:
   - id: operators-ssh-agent
@@ -61,6 +65,18 @@ grants:
     dst: [tag:production]
     proto: tcp
     ports: [22]
+  - id: operators-ssh-external
+    description: "interactive clients reach externally managed hosts over SSH"
+    src: [group:operators]
+    dst: [tag:external]
+    proto: tcp
+    ports: [22]
+  - id: server-mesh-ssh
+    description: "temporary: the production, agent and externally managed hosts reach each other, and themselves, over SSH"
+    src: [tag:production, tag:agent, tag:external]
+    dst: [tag:production, tag:agent, tag:external]
+    proto: tcp
+    ports: [22]
   - id: capy-to-production-ssh
     description: "private route used by the Capy integration"
     src: [tag:capy]
@@ -76,16 +92,27 @@ ssh_rules:
     users: [ubuntu]
     action: accept
   - id: admins-ssh-production-user
-    description: "administrators re-authenticate before a production login"
+    description: "administrators log in to production as the intended account"
     src: [group:admins]
     dst: [tag:production]
     users: [ubuntu]
-    action: check
-    check_period: 12h
+    action: accept
+  - id: operators-ssh-external-user
+    description: "operators log in to externally managed hosts as any account but root"
+    src: [group:operators]
+    dst: [tag:external]
+    users: ["autogroup:nonroot"]
+    action: accept
   - id: admins-ssh-candidate-user
     description: "administrators log in to a replacement candidate"
     src: [group:admins]
     dst: [tag:candidate]
+    users: [ubuntu]
+    action: accept
+  - id: server-mesh-ssh-user
+    description: "temporary: logins between the production, agent and externally managed hosts as the intended account only"
+    src: [tag:production, tag:agent, tag:external]
+    dst: [tag:production, tag:agent, tag:external]
     users: [ubuntu]
     action: accept
   - id: capy-ssh-production-user
@@ -112,6 +139,14 @@ exceptions:
     rule: capy-ssh-production-user
     reason: "Tailscale SSH login used by the Capy integration"
     expires: "2027-06-30"
+  - id: server-mesh-route
+    rule: server-mesh-ssh
+    reason: "the personal servers and the externally managed hosts reach each other over SSH for now"
+    expires: "2027-03-31"
+  - id: server-mesh-ssh
+    rule: server-mesh-ssh-user
+    reason: "SSH logins between the personal servers and the externally managed hosts for now"
+    expires: "2027-03-31"
 
 tests:
   accept:
@@ -120,13 +155,20 @@ tests:
     - {src: "group:admins", dst: "tag:candidate", proto: tcp, port: 22}
     - {src: "tag:ci", dst: "tag:production", proto: tcp, port: 22}
     - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "group:operators", dst: "tag:external", proto: tcp, port: 22}
+    - {src: "tag:production", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "tag:production", dst: "tag:agent", proto: tcp, port: 22}
+    - {src: "tag:production", dst: "tag:external", proto: tcp, port: 22}
+    - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "tag:agent", dst: "tag:agent", proto: tcp, port: 22}
+    - {src: "tag:agent", dst: "tag:external", proto: tcp, port: 22}
+    - {src: "tag:external", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "tag:external", dst: "tag:agent", proto: tcp, port: 22}
+    - {src: "tag:external", dst: "tag:external", proto: tcp, port: 22}
   deny:
-    - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
-    - {src: "tag:agent", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
-    - {src: "tag:production", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:production", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:production", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:ci", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
@@ -136,8 +178,6 @@ tests:
     - {src: "tag:candidate", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:candidate", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:candidate", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
-    - {src: "group:operators", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
-    - {src: "group:operators", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
     - {src: "group:operators", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "group:operators", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
     - {src: "group:admins", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
@@ -160,11 +200,38 @@ tests:
     - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:production", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:external", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:external", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:external", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:external", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:external", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:external", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:ci", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:candidate", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:retired", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:operators", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:production", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:production", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:production", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:external", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
   ssh_accept:
     - {src: "group:operators", dst: "tag:agent", user: ubuntu}
-    - {src: "group:admins", dst: "tag:production", user: ubuntu, action: check}
+    - {src: "group:admins", dst: "tag:production", user: ubuntu}
     - {src: "group:admins", dst: "tag:candidate", user: ubuntu}
     - {src: "tag:capy", dst: "tag:production", user: ubuntu}
+    - {src: "group:operators", dst: "tag:external", user: ubuntu}
+    - {src: "tag:production", dst: "tag:production", user: ubuntu}
+    - {src: "tag:production", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:production", dst: "tag:external", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:production", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:external", user: ubuntu}
+    - {src: "tag:external", dst: "tag:production", user: ubuntu}
+    - {src: "tag:external", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:external", dst: "tag:external", user: ubuntu}
   ssh_deny:
     - {src: "group:operators", dst: "tag:agent", user: root}
     - {src: "group:operators", dst: "tag:production", user: root}
@@ -183,11 +250,20 @@ tests:
     - {src: "group:operators", dst: "tag:retired", user: ubuntu}
     - {src: "tag:retired", dst: "tag:production", user: ubuntu}
     - {src: "tag:retired", dst: "tag:agent", user: ubuntu}
-    - {src: "group:operators", dst: "tag:production", user: ubuntu}
-    - {src: "group:operators", dst: "tag:candidate", user: ubuntu}
-    - {src: "tag:agent", dst: "tag:production", user: ubuntu}
-    - {src: "tag:agent", dst: "tag:agent", user: ubuntu}
     - {src: "tag:ci", dst: "tag:agent", user: ubuntu}
     - {src: "tag:ci", dst: "tag:production", user: ubuntu}
     - {src: "tag:candidate", dst: "tag:production", user: ubuntu}
     - {src: "tag:candidate", dst: "tag:agent", user: ubuntu}
+    - {src: "group:operators", dst: "tag:external", user: root}
+    - {src: "tag:production", dst: "tag:production", user: root}
+    - {src: "tag:production", dst: "tag:agent", user: root}
+    - {src: "tag:production", dst: "tag:external", user: root}
+    - {src: "tag:agent", dst: "tag:production", user: root}
+    - {src: "tag:agent", dst: "tag:agent", user: root}
+    - {src: "tag:agent", dst: "tag:external", user: root}
+    - {src: "tag:external", dst: "tag:production", user: root}
+    - {src: "tag:external", dst: "tag:agent", user: root}
+    - {src: "tag:external", dst: "tag:external", user: root}
+    - {src: "tag:external", dst: "tag:candidate", user: ubuntu}
+    - {src: "tag:external", dst: "tag:capy", user: ubuntu}
+    - {src: "tag:capy", dst: "tag:external", user: ubuntu}

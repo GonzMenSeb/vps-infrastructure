@@ -22,6 +22,18 @@ def real():
     return tp.load_access(ACCESS)
 
 
+def with_admin_check():
+    access = real()
+    for rule in access["ssh_rules"]:
+        if rule["id"] == "admins-ssh-production-user":
+            rule["action"] = "check"
+            rule["check_period"] = "12h"
+    for test in access["tests"]["ssh_accept"]:
+        if test["src"] == "group:admins" and test["dst"] == "tag:production":
+            test["action"] = "check"
+    return access
+
+
 def codes(findings):
     return {f.code for f in findings}
 
@@ -135,7 +147,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(len(one["sshTests"]), len(two["sshTests"]))
 
     def test_check_action_and_period_render(self):
-        two = tp.render_policy(real(), 2)
+        two = tp.render_policy(with_admin_check(), 2)
         check = [r for r in two["ssh"] if r["action"] == "check"]
         self.assertEqual(check[0]["checkPeriod"], "12h")
         self.assertTrue([t for t in two["sshTests"] if "check" in t])
@@ -187,14 +199,20 @@ class EvaluateTests(unittest.TestCase):
         access = real()
         net = tp.network_rules(access, 2)
         for src, dst in (
-            ("tag:agent", "tag:production"),
-            ("tag:agent", "tag:agent"),
             ("tag:ci", "tag:agent"),
             ("tag:candidate", "tag:production"),
-            ("tag:production", "tag:agent"),
-            ("group:operators", "tag:production"),
+            ("tag:external", "tag:ci"),
+            ("tag:external", "tag:candidate"),
+            ("tag:external", "tag:capy"),
+            ("tag:capy", "tag:external"),
+            ("tag:capy", "tag:agent"),
+            ("tag:ci", "tag:external"),
+            ("tag:candidate", "tag:external"),
         ):
             self.assertEqual(tp.match_network(net, src, dst, "tcp", 22, overlap=True), [], (src, dst))
+        for src in ("tag:production", "tag:agent", "tag:external"):
+            for dst in ("tag:production", "tag:agent", "tag:external"):
+                self.assertEqual(tp.match_network(net, src, dst, "tcp", 443, overlap=True), [], (src, dst))
 
     def test_retired_devices_reach_nothing_and_nothing_reaches_them(self):
         access = real()
@@ -220,23 +238,76 @@ class EvaluateTests(unittest.TestCase):
             hits = [r["id"] for r in tp.match_ssh(ssh, "tag:capy", dst, "ubuntu", overlap=True)]
             self.assertEqual(hits, ["capy-ssh-production-user"] if dst == "tag:production" else [], dst)
 
-    def test_only_admins_ci_and_capy_reach_production(self):
+    def test_production_is_reached_by_admins_ci_capy_and_the_licensed_server_mesh(self):
         access = real()
         net = tp.network_rules(access, 2)
         sources = [t for t in access["tags"] if t != "tag:production"] + list(access["groups"])
-        allowed = {
-            src
-            for src in sources
-            if tp.match_network(net, src, "tag:production", "tcp", 22, overlap=True)
-        }
-        self.assertEqual(allowed, {"group:admins", "tag:ci", "tag:capy"})
+        allowed = {src for src in sources if tp.match_network(net, src, "tag:production", "tcp", 22)}
+        self.assertEqual(allowed, {"group:admins", "tag:ci", "tag:capy", "tag:agent", "tag:external"})
+        possible = {src for src in sources if tp.match_network(net, src, "tag:production", "tcp", 22, overlap=True)}
+        self.assertEqual(possible, allowed | {"group:operators"}, "membership is private, so any group may be an administrator")
+        for src in ("tag:candidate", "tag:retired"):
+            self.assertNotIn(src, possible)
+        self.assertEqual(tp.match_network(net, "tag:external", "tag:production", "tcp", 443, overlap=True), [])
+
+    def test_agent_and_external_reach_production_only_through_the_dated_mesh_exception(self):
+        access = real()
+        net = tp.network_rules(access, 2)
+        for src in ("tag:agent", "tag:external"):
+            self.assertEqual([r["id"] for r in tp.match_network(net, src, "tag:production", "tcp", 22, overlap=True)], ["server-mesh-ssh"], src)
+        licensed = {e["rule"]: e["expires"] for e in access["exceptions"]}
+        self.assertEqual(licensed["server-mesh-ssh"], "2027-03-31")
+        self.assertEqual(licensed["server-mesh-ssh-user"], "2027-03-31")
+        findings, _, _ = tp.evaluate(access, (1, 2), datetime.date(2027, 3, 31))
+        self.assertEqual(findings, [], "the last day is still licensed")
+        findings, _, _ = tp.evaluate(access, (1, 2), datetime.date(2027, 4, 1))
+        self.assertEqual({"exception-expired", "agent-path", "external-path", "external-target"}, codes(findings) & {"exception-expired", "agent-path", "external-path", "external-target"})
+
+    def test_the_server_mesh_is_ssh_as_the_intended_user_between_three_roles_only(self):
+        access = real()
+        net = tp.network_rules(access, 2)
+        ssh = tp.ssh_rules(access)
+        mesh = ("tag:production", "tag:agent", "tag:external")
+        for src in mesh:
+            for dst in list(access["tags"]) + list(access["groups"]):
+                hits = [r["id"] for r in tp.match_network(net, src, dst, "tcp", 22, overlap=True)]
+                if dst in mesh:
+                    self.assertEqual(hits, ["server-mesh-ssh"], (src, dst))
+                    self.assertEqual({u for u in ("ubuntu", "root", "deploy") if tp.match_ssh(ssh, src, dst, u, overlap=True)}, {"ubuntu"}, (src, dst))
+                elif src == "tag:production" or src == "tag:agent" or src == "tag:external":
+                    self.assertEqual(hits, [], (src, dst))
+                self.assertEqual(tp.match_network(net, src, dst, "tcp", 443, overlap=True), [], (src, dst))
+
+    def test_nothing_reaches_external_hosts_but_the_operators_group_on_ssh(self):
+        access = real()
+        net = tp.network_rules(access, 2)
+        sources = [t for t in access["tags"] if t != "tag:external"] + list(access["groups"])
+        allowed = {src for src in sources if tp.match_network(net, src, "tag:external", "tcp", 22, overlap=True)}
+        self.assertEqual(allowed, set(access["groups"]) | {"tag:production", "tag:agent"}, "membership is private, so any group may hold the operator; the other two are the server mesh")
+        self.assertEqual(tp.match_network(net, "tag:capy", "tag:external", "tcp", 22, overlap=True), [])
+        self.assertEqual(tp.match_network(net, "group:operators", "tag:external", "tcp", 443, overlap=True), [])
+        self.assertEqual(tp.match_ssh(tp.ssh_rules(access), "tag:capy", "tag:external", "ubuntu", overlap=True), [])
+        self.assertEqual(tp.match_ssh(tp.ssh_rules(access), "group:operators", "tag:external", "root", overlap=True), [])
+
+    def test_groups_may_share_members_so_a_group_deny_must_hold_for_every_group(self):
+        self.assertTrue(tp.overlaps("group:operators", "group:admins"))
+        self.assertFalse(tp.overlaps("tag:agent", "tag:production"))
+        self.assertFalse(tp.overlaps("group:operators", "tag:agent"))
+        access = real()
+        access["tests"]["deny"].append({"src": "group:operators", "dst": "tag:production", "proto": "tcp", "port": 22, "from_stage": 2})
+        findings, _, _ = self.evaluate(access)
+        self.assertIn("deny-test-failed", codes(findings))
+        access = real()
+        access["tests"]["ssh_deny"].append({"src": "group:operators", "dst": "tag:production", "user": "ubuntu"})
+        findings, _, _ = self.evaluate(access)
+        self.assertIn("ssh-deny-test-failed", codes(findings))
 
     def test_candidates_are_reachable_only_by_admins_and_reach_nothing(self):
         access = real()
         net = tp.network_rules(access, 2)
         for src in [t for t in access["tags"] if t != "tag:candidate"] + list(access["groups"]):
             hits = tp.match_network(net, src, "tag:candidate", "tcp", 22, overlap=True)
-            self.assertEqual([r["id"] for r in hits], ["admins-ssh-candidate"] if src == "group:admins" else [], src)
+            self.assertEqual([r["id"] for r in hits], ["admins-ssh-candidate"] if src in access["groups"] else [], src)
         for dst in list(access["tags"]) + list(access["groups"]):
             self.assertEqual(tp.match_network(net, "tag:candidate", dst, "tcp", 22, overlap=True), [], dst)
 
@@ -248,7 +319,7 @@ class EvaluateTests(unittest.TestCase):
 
     def test_legacy_allow_all_masks_every_deny_at_stage_1(self):
         net = tp.network_rules(real(), 1)
-        hits = tp.match_network(net, "tag:agent", "tag:production", "tcp", 22, overlap=True)
+        hits = tp.match_network(net, "tag:ci", "tag:agent", "tcp", 22, overlap=True)
         self.assertEqual([r["id"] for r in hits], ["legacy-allow-all"])
 
     def test_ci_reaches_production_on_ssh_only(self):
@@ -318,11 +389,13 @@ class EvaluateTests(unittest.TestCase):
         self.assertIn("ssh-accept-test-failed", codes(findings))
 
     def test_ssh_check_action_must_match_the_test(self):
-        access = real()
+        access = with_admin_check()
         for t in access["tests"]["ssh_accept"]:
             t.pop("action", None)
         findings, _, _ = self.evaluate(access)
         self.assertIn("ssh-accept-test-failed", codes(findings))
+        findings, _, _ = self.evaluate(with_admin_check())
+        self.assertEqual(findings, [])
 
     def test_shape_errors_stop_evaluation(self):
         access = copy.deepcopy(real())
@@ -355,8 +428,17 @@ class ExplainTests(unittest.TestCase):
         self.assertEqual(out["ssh"], [])
 
     def test_denied_path_is_certain(self):
-        out = self.explain("tag:agent", "tag:production", "tcp", 22)
+        out = self.explain("tag:ci", "tag:agent", "tcp", 22)
         self.assertEqual(out, {"allowed": False, "network": [], "ssh": [], "exceptions": [], "uncertain": []})
+
+    def test_the_dated_server_mesh_is_reported_as_an_exception(self):
+        out = self.explain("tag:agent", "tag:production", "tcp", 22, user="ubuntu")
+        self.assertTrue(out["allowed"])
+        self.assertEqual(out["network"], ["server-mesh-ssh"])
+        self.assertEqual(out["ssh"], ["server-mesh-ssh-user"])
+        self.assertEqual(out["exceptions"], ["server-mesh-route", "server-mesh-ssh"])
+        self.assertFalse(self.explain("tag:agent", "tag:production", "tcp", 22, user="root")["allowed"])
+        self.assertFalse(self.explain("tag:agent", "tag:production", "tcp", 443)["allowed"])
 
     def test_legacy_rule_is_uncertain_at_stage_1(self):
         out = self.explain("tag:capy", "tag:production", "tcp", 22, stage=1)

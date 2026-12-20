@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 SCHEMA_VERSION = 1
-ROLES = ("production", "agent", "ci", "candidate", "integration", "retired")
+ROLES = ("production", "agent", "ci", "candidate", "integration", "external", "retired")
 PROTOS = ("tcp", "udp", "icmp", "any")
 ACTIONS = ("accept", "check")
 BUILTIN_SELECTORS = ("*", "autogroup:member", "autogroup:tagged")
@@ -39,6 +39,15 @@ FORBIDDEN_FLOWS = (
     ("ci", "personal", "ci-path"),
     ("retired", "*", "retired-source"),
     ("*", "retired", "retired-target"),
+    ("external", "ci", "external-path"),
+    ("external", "candidate", "external-path"),
+    ("external", "integration", "external-path"),
+    ("external", "external", "external-path"),
+    ("external", "personal", "external-path"),
+    ("agent", "external", "external-target"),
+    ("production", "external", "external-target"),
+    ("ci", "external", "external-target"),
+    ("integration", "external", "external-target"),
 )
 
 Finding = collections.namedtuple("Finding", "code message")
@@ -83,6 +92,8 @@ def covers(rule_selector, query_selector):
 
 
 def overlaps(a, b):
+    if kind(a) == "group" and kind(b) == "group":
+        return True
     return covers(a, b) or covers(b, a)
 
 

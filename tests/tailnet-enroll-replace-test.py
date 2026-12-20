@@ -13,6 +13,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import stat
 import sys
 import tempfile
@@ -44,7 +45,7 @@ HOSTS_FILE = ROOT / "infra/tailnet/hosts.yml"
 SUFFIX = "tail-synthetic.example"
 FAKE_KEY = TS + "auth-FAKEENROLLKEY0123456789abcdef"
 START = 1_797_746_400
-DESIRED_TAGS = ["tag:server"]
+DESIRED_TAGS = re.search(r"^  s1:\n(?:    .*\n)*?    tags: \[(.*)\]$", HOSTS_FILE.read_text(), re.M).group(1).split(", ")
 
 
 class Crash(BaseException):

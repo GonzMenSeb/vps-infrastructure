@@ -142,6 +142,6 @@ check "operators_and_admins_are_separate" {
       toset(lookup(var.group_members, "group:operators", [])),
       toset(lookup(var.group_members, "group:admins", [])),
     )) == 0)
-    error_message = "group:operators and group:admins share a member. Group-based deny tests can fail at the control plane; give production administration its own identity."
+    error_message = "group:operators and group:admins share a member, so that login holds the access of both. Expected while one login administers everything; access.yml must not hold a group-based deny test that needs the two groups to be different people."
   }
 }

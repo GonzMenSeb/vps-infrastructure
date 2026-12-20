@@ -1,7 +1,7 @@
 import type { Access, Finding, Hosts, NetTest, Port, Proto, Rule, SshRule, SshTest, Stage } from "./types";
 import { STAGES, TEST_KINDS } from "./types";
 
-export const ROLES = ["production", "agent", "ci", "candidate", "integration", "retired"] as const;
+export const ROLES = ["production", "agent", "ci", "candidate", "integration", "external", "retired"] as const;
 const OWNER_BUILTINS = ["autogroup:admin", "autogroup:owner"];
 const NONROOT = "autogroup:nonroot";
 const USER_RE = /^[a-z_][a-z0-9_-]*$/;
@@ -15,6 +15,15 @@ const FORBIDDEN_FLOWS: [string, string, string][] = [
   ["ci", "personal", "ci-path"],
   ["retired", "*", "retired-source"],
   ["*", "retired", "retired-target"],
+  ["external", "ci", "external-path"],
+  ["external", "candidate", "external-path"],
+  ["external", "integration", "external-path"],
+  ["external", "external", "external-path"],
+  ["external", "personal", "external-path"],
+  ["agent", "external", "external-target"],
+  ["production", "external", "external-target"],
+  ["ci", "external", "external-target"],
+  ["integration", "external", "external-target"],
 ];
 
 export interface NetRule {
@@ -53,7 +62,7 @@ export function covers(ruleSelector: string, querySelector: string): boolean {
   return false;
 }
 
-export const overlaps = (a: string, b: string) => covers(a, b) || covers(b, a);
+export const overlaps = (a: string, b: string) => (kind(a) === "group" && kind(b) === "group") || covers(a, b) || covers(b, a);
 const anyPair = (rs: string[], qs: string[], rel: (r: string, q: string) => boolean) => rs.some((r) => qs.some((q) => rel(r, q)));
 
 export function portMatches(spec: Port, port: number): boolean {
