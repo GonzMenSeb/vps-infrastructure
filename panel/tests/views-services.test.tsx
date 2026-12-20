@@ -10,9 +10,10 @@ describe("services view", () => {
     expect(html).toContain("judicabot/judicabot:latest");
     expect(html).not.toContain(">zot.web.example.test/judicabot");
     expect(html).toContain("from the manifest");
-    expect(html).toContain("Failing");
+    expect(html).toContain("Down");
+    expect(html).not.toContain("Failing");
     expect(html).toContain("No container");
-    expect(html).toContain("Reporting");
+    expect(html).toContain("Seen in cAdvisor metrics");
     expect(html).toContain("Traefik basic-auth");
     expect(html).toContain("818 MB");
     expect(styleAttrs(html)).toEqual([]);

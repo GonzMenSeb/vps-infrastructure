@@ -80,7 +80,7 @@ const metric = (label: string, value: string | null, unit = "", sub: string | nu
 function containerHealth(c: DockerContainer | undefined, service: Service, docker: SourceStatus): DbHealthVM | null {
   if (service.host !== DOCKER_HOST) return { label: "Not visible", tone: "", detail: `The panel cannot read Docker on the ${service.host} host.` };
   if (docker.state !== "fresh" && docker.state !== "stale") return null;
-  if (!c) return { label: "Missing", tone: "", detail: "No container with this name exists on the host." };
+  if (!c) return service.enabled ? { label: "Missing", tone: "bad", detail: "No container with this name exists on the host, although the service is switched on." } : { label: "Off", tone: "", detail: `${service.name} is turned off on purpose, so it has no container.` };
   if (c.state === "restarting" || c.state === "dead") return { label: c.state === "dead" ? "Dead" : "Restarting", tone: "bad", detail: c.status };
   if (c.health === "unhealthy") return { label: "Unhealthy", tone: "bad", detail: c.status };
   if (c.state !== "running") return { label: c.state ? c.state[0]!.toUpperCase() + c.state.slice(1) : "Stopped", tone: "", detail: c.status };
@@ -88,7 +88,7 @@ function containerHealth(c: DockerContainer | undefined, service: Service, docke
   return { label: c.health === "healthy" ? "Up · healthy" : "Up", tone: "ok", detail: c.status };
 }
 
-const STOPPED_LABELS: readonly string[] = ["Stopped", "Exited", "Missing", "Created", "Paused"];
+const STOPPED_LABELS: readonly string[] = ["Stopped", "Exited", "Missing", "Created", "Paused", "Off"];
 
 const containerBlocks = (container: DbHealthVM | null, fromMetrics: DbHealthVM | null): container is DbHealthVM =>
   container !== null && (container.tone === "bad" || (STOPPED_LABELS.includes(container.label) && fromMetrics?.tone !== "ok"));

@@ -189,13 +189,13 @@ describe("overview", () => {
     expect(vm.path.map((p) => p.short)).toEqual(["traefik.web", "miplata.web", "judicabot.web", "grafana.web", "huella.web"]);
     const titles = vm.attention.map((a) => `${a.tag}: ${a.title}`);
     expect(titles).toEqual([
+      "Down: Miplata is down",
       "Partial: Monitoring is degraded",
       "Down: LLM inference is failing",
+      "Down: Huella is down",
       "Space: s1 disk is 80% full",
-      "Missing: Miplata has no container",
-      "Off: Huella is switched off",
     ]);
-    expect(vm.up).toEqual({ running: 3, total: 7, building: 0 });
+    expect(vm.up).toEqual({ running: 3, total: 7, building: 0, off: 0, down: 3, degraded: 1, offRunning: 0, unknown: 0, attention: 4 });
   });
 
   test("source failures become attention items", () => {

@@ -63,6 +63,7 @@ const service = z.object({
   images: z.array(z.string().min(1)),
   hostname: z.string().min(1).nullable(),
   jenkins_job: z.string().min(1).nullable(),
+  enabled: z.boolean().default(true),
   db: z.array(z.object({ kind: z.enum(["mariadb", "postgres", "redis"]), container: z.string().min(1) })),
   core: z.boolean(),
   auth: z.object({
