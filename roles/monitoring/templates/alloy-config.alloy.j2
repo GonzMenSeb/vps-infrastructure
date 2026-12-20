@@ -233,6 +233,7 @@ prometheus.scrape "zot" {
   }
 }
 
+{% if miplata_enabled | bool %}
 prometheus.scrape "postgres_exporter" {
   targets         = [{"__address__" = "postgres-exporter:9187", "job" = "postgres_exporter", "host" = "s1", "service" = "miplata"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
@@ -254,6 +255,8 @@ prometheus.scrape "miplata_api" {
   metrics_path    = "/metrics"
 }
 
+{% endif %}
+{% if categorizer_enabled | bool %}
 // Self-hosted cascade categorizer: /metrics exposed by prometheus_client.
 prometheus.scrape "categorizer_api" {
   targets         = [{"__address__" = "categorizer-api:{{ categorizer_app_port }}", "job" = "categorizer-api", "host" = "s1", "service" = "categorizer"}]
@@ -262,6 +265,7 @@ prometheus.scrape "categorizer_api" {
   metrics_path    = "/metrics"
 }
 
+{% endif %}
 {% if llm_inference_enabled | bool %}
 prometheus.scrape "llama_server" {
   targets         = [{"__address__" = "llama-server:{{ llm_inference_port }}", "job" = "llama-server", "host" = "s1", "service" = "categorizer"}]
@@ -291,8 +295,10 @@ prometheus.scrape "tempo" {
 
 prometheus.scrape "blackbox_probes" {
   targets = [
+{% if miplata_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ miplata_host }}",              "instance" = "miplata-web",       "job" = "blackbox"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ miplata_host }}/api/health",   "instance" = "miplata-api",       "job" = "blackbox"},
+{% endif %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ vaultwarden_host }}/alive",    "instance" = "vaultwarden",       "job" = "blackbox"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ pdns_admin_host }}/ping",      "instance" = "dns-admin",         "job" = "blackbox"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ grafana_host }}/api/health",   "instance" = "grafana",           "job" = "blackbox"},
@@ -301,9 +307,15 @@ prometheus.scrape "blackbox_probes" {
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ jenkins_host }}/login",        "instance" = "jenkins",           "job" = "blackbox"},
     // /ping, not /: it is Reflex's own liveness endpoint and sits outside the app's
     // password gate, so a probe stays a probe and never counts as an unlock attempt.
+{% if decabot_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ decabot_host }}/ping",        "instance" = "decabot",           "job" = "blackbox"},
+{% endif %}
+{% if brujula_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ brujula_host }}/ping",        "instance" = "brujula",           "job" = "blackbox"},
+{% endif %}
+{% if huella_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ huella_host }}/ping",         "instance" = "huella",            "job" = "blackbox"},
+{% endif %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ panel_host }}/healthz",       "instance" = "panel",             "job" = "blackbox"},
     // /api/healthz, not /: it pings the SQLite database, while / is a landing page that answers 200
     // anonymously even when the database is broken.
@@ -315,6 +327,7 @@ prometheus.scrape "blackbox_probes" {
   params          = { module = ["http_any_ok"] }
 }
 
+{% if categorizer_enabled | bool %}
 prometheus.scrape "blackbox_categorizer_healthz" {
   targets = [
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "https://{{ categorizer_host }}/healthz", "instance" = "categorizer-healthz", "job" = "blackbox"},
@@ -325,6 +338,7 @@ prometheus.scrape "blackbox_categorizer_healthz" {
   params          = { module = ["http_categorizer_bearer"] }
 }
 
+{% endif %}
 {% if llm_inference_enabled | bool %}
 prometheus.scrape "blackbox_llama_health" {
   targets = [
@@ -340,20 +354,30 @@ prometheus.scrape "blackbox_llama_health" {
 // TLS cert expiry — tls_connect module on each public host.
 prometheus.scrape "blackbox_tls" {
   targets = [
+{% if miplata_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ miplata_host }}:443",           "instance" = "miplata-tls",            "job" = "blackbox_tls"},
+{% endif %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ vaultwarden_host }}:443",       "instance" = "vaultwarden-tls",        "job" = "blackbox_tls"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ pdns_admin_host }}:443",        "instance" = "dns-admin-tls",          "job" = "blackbox_tls"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ grafana_host }}:443",           "instance" = "grafana-tls",            "job" = "blackbox_tls"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ zot_host }}:443",               "instance" = "zot-tls",                "job" = "blackbox_tls"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ traefik_dashboard_host }}:443", "instance" = "traefik-dashboard-tls",  "job" = "blackbox_tls"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ jenkins_host }}:443",           "instance" = "jenkins-tls",            "job" = "blackbox_tls"},
+{% if categorizer_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ categorizer_host }}:443",       "instance" = "categorizer-tls",        "job" = "blackbox_tls"},
+{% endif %}
 {% if metabase_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ metabase_host }}:443",          "instance" = "metabase-tls",           "job" = "blackbox_tls"},
 {% endif %}
+{% if decabot_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ decabot_host }}:443",           "instance" = "decabot-tls",            "job" = "blackbox_tls"},
+{% endif %}
+{% if brujula_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ brujula_host }}:443",           "instance" = "brujula-tls",            "job" = "blackbox_tls"},
+{% endif %}
+{% if huella_enabled | bool %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ huella_host }}:443",            "instance" = "huella-tls",             "job" = "blackbox_tls"},
+{% endif %}
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ panel_host }}:443",             "instance" = "panel-tls",              "job" = "blackbox_tls"},
     {"__address__" = "blackbox-exporter:9115", "__param_target" = "{{ forgejo_host }}:443",           "instance" = "forgejo-tls",            "job" = "blackbox_tls"},
   ]

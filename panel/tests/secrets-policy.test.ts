@@ -80,7 +80,7 @@ function play(tasks: unknown[], extra: Record<string, unknown> = {}, files: stri
       hosts: "localhost",
       connection: "local",
       gather_facts: false,
-      vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/jenkins.yml"), join(ROOT, "roles/jenkins/defaults/main.yml"), ...varsFiles, join(dir, "stubs.json")],
+      vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "app-switches.yml"), join(ROOT, "host_vars/jenkins.yml"), join(ROOT, "roles/jenkins/defaults/main.yml"), ...varsFiles, join(dir, "stubs.json")],
       tasks,
     },
   ];

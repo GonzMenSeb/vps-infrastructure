@@ -43,7 +43,7 @@ stage_tree() {
   local t=$GATE_TMP/tree d
   [ ! -d "$t" ] || return 0
   mkdir -p "$t"
-  cp ansible.cfg inventory.yml "${PLAYBOOKS[@]}" "$t/"
+  cp ansible.cfg inventory.yml app-switches.yml "${PLAYBOOKS[@]}" "$t/"
   for d in roles group_vars host_vars infra; do ln -s "$PWD/$d" "$t/$d"; done
   printf -- '---\nvault_main_vps_ip: gate\nvault_w1_ip: gate\nvault_jenkins_vps_ip: gate\n' >"$t/vault.yml"
 }
@@ -264,7 +264,7 @@ check_rules() {
     mkdir -p "$GATE_TMP/rules-$variant"
     ANSIBLE_VAULT_PASSWORD_FILE=$GATE_TMP/vault-pass ansible localhost -i localhost, -c local -m template \
       -a "src=$PWD/roles/monitoring/templates/prometheus-rules.yml.j2 dest=$GATE_TMP/rules-$variant/alerts.yml mode=0644" \
-      -e llm_inference_enabled=$variant -e ansible_become=false -e ansible_python_interpreter="$PY" >/dev/null 2>&1 || { echo "rendering the rules failed"; return 1; }
+      -e @app-switches.yml -e llm_inference_enabled=$variant -e ansible_become=false -e ansible_python_interpreter="$PY" >/dev/null 2>&1 || { echo "rendering the rules failed"; return 1; }
     cp tests/fixtures/tailnet/rules-test.yml "$GATE_TMP/rules-$variant/rules-test.yml"
     chmod -R a+rX "$GATE_TMP/rules-$variant"
     docker run --rm -v "$GATE_TMP/rules-$variant:/rules:ro" --entrypoint promtool "$PT_IMAGE" check rules /rules/alerts.yml || return 1

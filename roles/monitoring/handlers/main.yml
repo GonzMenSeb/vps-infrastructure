@@ -4,6 +4,14 @@
     project_src: "{{ monitoring_dir }}"
     state: restarted
 
+# Alloy alone: nothing else reads its config, and it is a single-file bind mount, so only a restart of the
+# container makes it see the file the template just replaced (a reload would read the old inode).
+- name: restart alloy
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    services: [alloy]
+    state: restarted
+
 - name: restart node_exporter
   systemd:
     name: node_exporter

@@ -28,12 +28,15 @@ coros_repo_ssh_url: "git@github.com:GonzMenSeb/corosBot.git"
 # template and the role actually read.
 #   roles/jenkins/    the template, its variables above, the Dockerfile, plugins.txt, compose file
 #   jenkins-playbook.yml, vault.yml    the play that applies them and the secrets the template embeds
+#   app-switches.yml    the *_enabled switches of the apps turned off on purpose: casc.yml.j2 defines an app's
+#                       job as disabled while its switch is false, so a push that flips one has to start the job
 # group_vars/all.yml is deliberately absent: it is edited for every other service. The few values
 # casc.yml.j2 takes from it are listed in jenkins_config_shared_inputs.
 jenkins_config_input_regions:
   - 'roles/jenkins/.*'
   - 'jenkins-playbook[.]yml'
   - 'vault[.]yml'
+  - 'app-switches[.]yml'
 
 # Variables casc.yml.j2 reads from group_vars/all.yml because other roles share them. They are
 # host names built from vault_domain and one registry user, so they change only with a migration;

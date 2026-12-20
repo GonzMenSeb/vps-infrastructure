@@ -1,0 +1,20 @@
+---
+# The switches of the apps that are turned off on purpose, one per app, and nothing else. An app whose
+# flag is false is not down, it is off: Ansible runs no deploy for it (its role only stops a Compose
+# project that still exists, keeping the volumes), Alloy has no probe or scrape for it, the Prometheus
+# rules name nothing of it, tests/health-check.yml skips it, and casc.yml.j2 defines its Jenkins job as
+# disabled. Turning one back on is one line here (CLAUDE.md, "Apps turned off on purpose").
+#
+# A file of its own, and not group_vars/all.yml, for one reason: a push that flips a switch has to start
+# both s1-deploy and the jenkins-config job, and nothing else may start the jenkins-config job. Jenkins
+# reads the file through jenkins_config_input_regions (roles/jenkins/defaults/main.yml); s1-deploy's
+# Scope stage runs the full pipeline for it because no `inert` pattern in the Jenkinsfile matches it.
+# It is loaded with vars_files by playbook.yml, jenkins-playbook.yml, jenkins-config-playbook.yml and
+# tests/health-check.yml; anything else that renders these templates has to load it too.
+# metabase_enabled and llm_inference_enabled (group_vars/all.yml) are the same kind of switch; they
+# have no Jenkins job, so they stay with the rest of their variables.
+miplata_enabled: false
+categorizer_enabled: false
+decabot_enabled: false
+brujula_enabled: false
+huella_enabled: false

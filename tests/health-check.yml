@@ -4,6 +4,7 @@
   become: true
   vars_files:
     - ../vault.yml
+    - ../app-switches.yml
 
   tasks:
     # ── CRITICAL: SSH still works ──
@@ -187,37 +188,37 @@
       assert:
         that: "'miplata-postgres' in running_containers.stdout_lines"
         fail_msg: "Miplata Postgres container is not running"
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     - name: Verify Miplata Redis is running
       assert:
         that: "'miplata-redis' in running_containers.stdout_lines"
         fail_msg: "Miplata Redis container is not running"
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     - name: Verify Miplata API is running
       assert:
         that: "'miplata-api' in running_containers.stdout_lines"
         fail_msg: "Miplata API container is not running"
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     - name: Verify Miplata Web is running
       assert:
         that: "'miplata-web' in running_containers.stdout_lines"
         fail_msg: "Miplata Web container is not running"
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     - name: Verify postgres-exporter is running
       assert:
         that: "'postgres-exporter' in running_containers.stdout_lines"
         fail_msg: "postgres-exporter container is not running"
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     - name: Verify redis-exporter is running
       assert:
         that: "'redis-exporter' in running_containers.stdout_lines"
         fail_msg: "redis-exporter container is not running"
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     # ── Metabase ──
     - name: Check whether metabase container exists
@@ -349,7 +350,7 @@
         timeout: 10
       delegate_to: localhost
       become: false
-      when: miplata_image_check.stdout | length > 0
+      when: miplata_enabled | bool and miplata_image_check.stdout | length > 0
 
     - name: Verify Metabase responds over TLS (JVM startup can take ~90s)
       uri:
@@ -391,13 +392,13 @@
       assert:
         that: "'categorizer-postgres' in running_containers.stdout_lines"
         fail_msg: "Categorizer Postgres container is not running"
-      when: categorizer_image_check.stdout | length > 0
+      when: categorizer_enabled | bool and categorizer_image_check.stdout | length > 0
 
     - name: Verify Categorizer API is running
       assert:
         that: "'categorizer-api' in running_containers.stdout_lines"
         fail_msg: "Categorizer API container is not running"
-      when: categorizer_image_check.stdout | length > 0
+      when: categorizer_enabled | bool and categorizer_image_check.stdout | length > 0
 
     - name: Verify Categorizer rejects unauthenticated requests over TLS
       uri:
@@ -408,7 +409,7 @@
         timeout: 10
       delegate_to: localhost
       become: false
-      when: categorizer_image_check.stdout | length > 0
+      when: categorizer_enabled | bool and categorizer_image_check.stdout | length > 0
 
     - name: Verify Categorizer accepts authenticated health probe over TLS
       uri:
@@ -424,7 +425,7 @@
       until: categorizer_health.status == 200
       retries: 6
       delay: 5
-      when: categorizer_image_check.stdout | length > 0
+      when: categorizer_enabled | bool and categorizer_image_check.stdout | length > 0
 
     # ── DecaBot ──
     - name: Check whether the decabot image is present locally
@@ -436,7 +437,7 @@
       assert:
         that: "'decabot' in running_containers.stdout_lines"
         fail_msg: "DecaBot container is not running"
-      when: decabot_image_check.stdout | length > 0
+      when: decabot_enabled | bool and decabot_image_check.stdout | length > 0
 
     - name: Verify DecaBot serves its liveness endpoint over TLS
       uri:
@@ -450,7 +451,7 @@
       until: decabot_health.status == 200
       retries: 6
       delay: 5
-      when: decabot_image_check.stdout | length > 0
+      when: decabot_enabled | bool and decabot_image_check.stdout | length > 0
 
     # The page is a single-port Reflex app: same origin serves the HTML and the
     # /_event websocket. A 200 on / with no upgrade proves only half of that, so
@@ -472,7 +473,7 @@
       register: decabot_ws
       changed_when: false
       failed_when: decabot_ws.stdout is not search('101 Switching Protocols')
-      when: decabot_image_check.stdout | length > 0
+      when: decabot_enabled | bool and decabot_image_check.stdout | length > 0
 
     # ── Brújula ──
     - name: Check whether the brujula image is present locally
@@ -484,7 +485,7 @@
       assert:
         that: "'brujula' in running_containers.stdout_lines"
         fail_msg: "Brújula container is not running"
-      when: brujula_image_check.stdout | length > 0
+      when: brujula_enabled | bool and brujula_image_check.stdout | length > 0
 
     - name: Verify Brújula serves its liveness endpoint over TLS
       uri:
@@ -498,7 +499,7 @@
       until: brujula_health.status == 200
       retries: 6
       delay: 5
-      when: brujula_image_check.stdout | length > 0
+      when: brujula_enabled | bool and brujula_image_check.stdout | length > 0
 
     # Same reasoning as DecaBot's: one origin serves the HTML and the /_event websocket, and
     # a 200 on / proves only half of it. --http1.1 is load-bearing — Traefik negotiates h2
@@ -517,7 +518,7 @@
       register: brujula_ws
       changed_when: false
       failed_when: brujula_ws.stdout is not search('101 Switching Protocols')
-      when: brujula_image_check.stdout | length > 0
+      when: brujula_enabled | bool and brujula_image_check.stdout | length > 0
 
     # ── Huella ──
     - name: Check whether the huella image is present locally
@@ -529,7 +530,7 @@
       assert:
         that: "'huella' in running_containers.stdout_lines"
         fail_msg: "Huella container is not running"
-      when: huella_image_check.stdout | length > 0
+      when: huella_enabled | bool and huella_image_check.stdout | length > 0
 
     - name: Verify Huella serves its liveness endpoint over TLS
       uri:
@@ -543,7 +544,7 @@
       until: huella_health.status == 200
       retries: 6
       delay: 5
-      when: huella_image_check.stdout | length > 0
+      when: huella_enabled | bool and huella_image_check.stdout | length > 0
 
     # See the Brújula note above for why --http1.1 and a tolerated timeout are required.
     - name: Verify Huella upgrades /_event to a websocket on the same origin
@@ -557,7 +558,7 @@
       register: huella_ws
       changed_when: false
       failed_when: huella_ws.stdout is not search('101 Switching Protocols')
-      when: huella_image_check.stdout | length > 0
+      when: huella_enabled | bool and huella_image_check.stdout | length > 0
 
     # ── Observability TLS + auth ──
     - name: Verify Grafana responds over TLS (login page)
@@ -797,6 +798,23 @@
       retries: 12
       delay: 10
       when: tailnet_reporting_on | bool
+
+    # An app that is turned off on purpose is not down: its checks above are skipped by the same
+    # *_enabled flag that drives monitoring, the roles and the Jenkins jobs. Say so in the log.
+    - name: Report the services that are turned off on purpose (not checked)
+      debug:
+        msg: "{{ item.name }} is turned off on purpose ({{ item.flag }}: false in group_vars/all.yml), so it is not checked"
+      loop:
+        - { name: Miplata, flag: miplata_enabled, on: "{{ miplata_enabled }}" }
+        - { name: Categorizer, flag: categorizer_enabled, on: "{{ categorizer_enabled }}" }
+        - { name: DecaBot, flag: decabot_enabled, on: "{{ decabot_enabled }}" }
+        - { name: Brújula, flag: brujula_enabled, on: "{{ brujula_enabled }}" }
+        - { name: Huella, flag: huella_enabled, on: "{{ huella_enabled }}" }
+        - { name: Metabase, flag: metabase_enabled, on: "{{ metabase_enabled }}" }
+        - { name: LLM inference, flag: llm_inference_enabled, on: "{{ llm_inference_enabled }}" }
+      loop_control:
+        label: "{{ item.name }}"
+      when: not (item.on | bool)
 
     - name: Health check summary
       debug:

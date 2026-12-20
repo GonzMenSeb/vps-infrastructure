@@ -21,9 +21,9 @@ encrypted `vault.yml`. Nothing sensitive lives in plaintext in this repo.
 | `dns` | PowerDNS authoritative + admin UI |
 | `vaultwarden` | Self-hosted password manager |
 | `zot` | OCI container registry for CI artifacts |
-| `miplata` | App stack (Postgres + Redis + API + Web) |
+| `miplata` | App stack (Postgres + Redis + API + Web); turned off on purpose, `miplata_enabled` |
 | `metabase` | BI dashboard on a read-only replica (switched off, `metabase_enabled`) |
-| `decabot` | DecaBot expedition concierge (Reflex, single-port, in-app password gate) |
+| `decabot` | DecaBot expedition concierge (Reflex, single-port, in-app password gate); turned off on purpose, `decabot_enabled` |
 | `forgejo` | Lightweight Git forge (SQLite, HTTPS-only git, sign-up closed, sign-in with GitHub only, through the shared OAuth app) |
 | `monitoring` | Prometheus, Loki, Grafana, Alloy, cAdvisor, blackbox-exporter |
 

@@ -4,6 +4,7 @@
   become: true
   vars_files:
     - vault.yml
+    - app-switches.yml
 
   # Order is the contract — there are no role dependencies, so traefik must stay ahead
   # of everything that joins the `proxy` network. Tags let you re-run one service

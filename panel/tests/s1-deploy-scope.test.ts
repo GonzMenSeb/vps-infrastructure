@@ -33,6 +33,7 @@ const alwaysRead = [
   "host_vars/s1.yml",
   "inventory.yml",
   "playbook.yml",
+  "app-switches.yml",
   "vault.yml",
   "ansible.cfg",
   "requirements.yml",

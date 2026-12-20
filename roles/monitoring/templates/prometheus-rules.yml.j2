@@ -1,7 +1,9 @@
 groups:
+{% if categorizer_enabled | bool or llm_inference_enabled | bool %}
   - name: categorizer
     interval: 30s
     rules:
+{% if categorizer_enabled | bool %}
       - alert: CategorizerDown
         expr: up{job="categorizer-api"} == 0
         for: 2m
@@ -11,6 +13,7 @@ groups:
           summary: "categorizer-api scrape is failing"
           description: "Prometheus cannot scrape categorizer-api:8000 (instance={{ '{{' }} $labels.instance {{ '}}' }})."
 
+{% endif %}
 {% if llm_inference_enabled | bool %}
       - alert: LlamaServerDown
         expr: up{job="llama-server"} == 0
@@ -22,6 +25,7 @@ groups:
           description: "Prometheus cannot scrape llama-server:8080 (instance={{ '{{' }} $labels.instance {{ '}}' }})."
 
 {% endif %}
+{% if categorizer_enabled | bool %}
       - alert: CategorizerRejectSpike
         expr: |
           (
@@ -62,6 +66,8 @@ groups:
           summary: "categorizer embedding p95 > 1s"
           description: "MiniLM encoding is slower than expected; check RAM pressure or cache warmth."
 
+{% endif %}
+{% endif %}
   - name: blackbox
     interval: 30s
     rules:
@@ -74,6 +80,7 @@ groups:
           summary: "Blackbox probe failing for {{ '{{' }} $labels.instance {{ '}}' }}"
           description: "HTTP probe has been failing for 5m (job=blackbox)."
 
+{% if categorizer_enabled | bool %}
       - alert: CategorizerHealthzFailing
         expr: probe_success{job="blackbox",instance="categorizer-healthz"} == 0
         for: 5m
@@ -83,6 +90,7 @@ groups:
           summary: "categorizer /healthz probe failing"
           description: "External bearer-authenticated probe to categorizer /healthz has been failing for 5m."
 
+{% endif %}
 {% if llm_inference_enabled | bool %}
       - alert: LlamaServerHealthFailing
         expr: probe_success{job="blackbox",instance="llama-server-health"} == 0

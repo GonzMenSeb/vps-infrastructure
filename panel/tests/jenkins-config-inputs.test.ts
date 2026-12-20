@@ -15,6 +15,7 @@ const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const yaml = (path: string) => Bun.YAML.parse(read(path)) as Record<string, any>;
 
 const defaults = yaml("roles/jenkins/defaults/main.yml");
+const switches = yaml("app-switches.yml");
 const regions: string[] = defaults.jenkins_config_input_regions;
 const shared: string[] = defaults.jenkins_config_shared_inputs;
 // Java's Matcher.matches(), which is what the Git plugin's path restriction applies, is a whole-string match.
@@ -50,6 +51,7 @@ function readsOf(path: string): Set<string> {
 }
 
 const definers: Record<string, Record<string, any>> = {
+  "app-switches.yml": switches,
   "group_vars/all.yml": yaml("group_vars/all.yml"),
   "host_vars/jenkins.yml": yaml("host_vars/jenkins.yml"),
   "roles/jenkins/defaults/main.yml": defaults,
@@ -155,8 +157,25 @@ describe("the jenkins-config path filter covers what Jenkins reads", () => {
     expect(unrelated.filter(covered)).toEqual([]);
   });
 
+  test("a push that only flips an app switch starts jenkins-config and is not skipped by s1-deploy; an unrelated group_vars edit starts neither the one nor skips the other", () => {
+    const inertList = /def inert = \[([\s\S]*?)\n    \]/.exec(read("Jenkinsfile"))?.[1] ?? "";
+    const inert = [...inertList.matchAll(/'([^']*)'/g)].map((m) => m[1]!);
+    const skipped = (path: string) => inert.some((p) => new RegExp(`^(?:${p})$`).test(path));
+    expect(inert.length).toBeGreaterThan(8);
+    expect({ startsJenkinsConfig: covered("app-switches.yml"), skippedByS1Deploy: skipped("app-switches.yml") }).toEqual({ startsJenkinsConfig: true, skippedByS1Deploy: false });
+    expect({ startsJenkinsConfig: covered("group_vars/all.yml"), skippedByS1Deploy: skipped("group_vars/all.yml") }).toEqual({ startsJenkinsConfig: false, skippedByS1Deploy: false });
+    expect(covered("app-switches.yml.bak")).toBe(false);
+  });
+
+  test("the plays that render casc.yml.j2, the monitoring templates, the roles and the health check load app-switches.yml", () => {
+    for (const [file, expected] of [["playbook.yml", "app-switches.yml"], ["jenkins-playbook.yml", "app-switches.yml"], ["jenkins-config-playbook.yml", "app-switches.yml"], ["tests/health-check.yml", "../app-switches.yml"]] as const) {
+      const vars = (Bun.YAML.parse(read(file)) as any[])[0].vars_files as string[];
+      expect({ file, loads: vars.includes(expected) }).toEqual({ file, loads: true });
+    }
+  });
+
   test("a push that touches a Jenkins input matches", () => {
-    for (const f of ["roles/jenkins/templates/casc.yml.j2", "roles/jenkins/files/plugins.txt", "roles/jenkins/files/Dockerfile", "roles/jenkins/defaults/main.yml", "roles/jenkins/handlers/main.yml", "jenkins-playbook.yml", "vault.yml"]) {
+    for (const f of ["roles/jenkins/templates/casc.yml.j2", "roles/jenkins/files/plugins.txt", "roles/jenkins/files/Dockerfile", "roles/jenkins/defaults/main.yml", "roles/jenkins/handlers/main.yml", "jenkins-playbook.yml", "vault.yml", "app-switches.yml"]) {
       expect({ f, covered: covered(f) }).toEqual({ f, covered: true });
     }
   });
@@ -189,7 +208,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 (have("ansible-playbook") ? describe : describe.skip)("what casc.yml.j2 renders", () => {
   function render(extraVars: Record<string, unknown> = {}) {
     const names = new Set<string>();
-    for (const f of ["group_vars/all.yml", "host_vars/jenkins.yml", "roles/jenkins/templates/casc.yml.j2"]) for (const m of read(f).matchAll(/\bvault_[a-z0-9_]+/g)) names.add(m[0]);
+    for (const f of ["group_vars/all.yml", "app-switches.yml", "host_vars/jenkins.yml", "roles/jenkins/templates/casc.yml.j2"]) for (const m of read(f).matchAll(/\bvault_[a-z0-9_]+/g)) names.add(m[0]);
     writeFileSync(join(scratch, "stubs.json"), JSON.stringify(Object.fromEntries([...names].map((n) => [n, `stub-${n}`]))));
     writeFileSync(join(scratch, "extra.json"), JSON.stringify(extraVars));
     writeFileSync(
@@ -199,7 +218,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
           hosts: "localhost",
           connection: "local",
           gather_facts: false,
-          vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/jenkins.yml"), join(ROOT, "roles/jenkins/defaults/main.yml"), join(scratch, "stubs.json")],
+          vars_files: [join(ROOT, "group_vars/all.yml"), join(ROOT, "app-switches.yml"), join(ROOT, "host_vars/jenkins.yml"), join(ROOT, "roles/jenkins/defaults/main.yml"), join(scratch, "stubs.json")],
           tasks: [{ "ansible.builtin.template": { src: join(ROOT, "roles/jenkins/templates/casc.yml.j2"), dest: join(scratch, "out.yml") } }],
         },
       ]),
@@ -249,6 +268,42 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
     expect(env.find((e) => e.key === "PANEL_TAILNET_REPO")?.value).toBe(env.find((e) => e.key === "PANEL_SECRETS_REPO")?.value);
     const key = (Bun.YAML.parse(text) as any).credentials.system.domainCredentials[0].credentials.find((c: any) => c.basicSSHUserPrivateKey?.id === "github-write-ssh-key").basicSSHUserPrivateKey;
     expect(key.description).toContain("panel-tailnet");
+  });
+
+  const APP_JOBS = { miplata: "miplata-deploy", categorizer: "categorizer-deploy", decabot: "decabot-deploy", brujula: "brujula-deploy", huella: "huella-deploy" } as const;
+  const disabledOf = (text: string, job: string) => /^\s*disabled\((true|false)\)/m.exec(jobOf(text, job))?.[1];
+
+  test("an app turned off on purpose keeps its job defined but disabled, and each switch enables only its own job", () => {
+    const off = render();
+    for (const job of Object.values(APP_JOBS)) expect({ job, disabled: disabledOf(off, job) }).toEqual({ job, disabled: "true" });
+    for (const app of Object.keys(APP_JOBS) as (keyof typeof APP_JOBS)[]) {
+      const text = render({ [`${app}_enabled`]: true });
+      for (const [other, job] of Object.entries(APP_JOBS)) expect({ job, disabled: disabledOf(text, job) }).toEqual({ job, disabled: other === app ? "false" : "true" });
+    }
+  });
+
+  test("flipping a switch changes nothing in the rendered configuration but that app's disabled(...) line", () => {
+    const off = render().split("\n");
+    const on = render({ miplata_enabled: true }).split("\n");
+    expect(on.length).toBe(off.length);
+    const changed = off.map((line, i) => [line, on[i]!] as const).filter(([a, b]) => a !== b);
+    expect(changed).toEqual([["        disabled(true)", "        disabled(false)"]]);
+  });
+
+  test("no job but the five app jobs is ever disabled", () => {
+    const text = render();
+    const others = (Bun.YAML.parse(text) as any).jobs.map((j: any) => j.script as string).filter((script: string) => !Object.values(APP_JOBS).some((job) => script.includes(`pipelineJob('${job}')`)));
+    expect(others.length).toBeGreaterThan(5);
+    expect(others.filter((script: string) => script.includes("disabled("))).toEqual([]);
+  });
+
+  test("the five switches are read by casc.yml.j2, defined only in app-switches.yml, off, and the file holds nothing else", () => {
+    for (const app of Object.keys(APP_JOBS)) {
+      expect(consumed.has(`${app}_enabled`)).toBe(true);
+      expect(definedIn(`${app}_enabled`)).toEqual(["app-switches.yml"]);
+      expect(switches[`${app}_enabled`]).toBe(false);
+    }
+    expect(Object.keys(switches).sort()).toEqual(Object.keys(APP_JOBS).map((a) => `${a}_enabled`).sort());
   });
 
   test("the job holds no Tailscale credential: nothing in the rendered configuration names one", () => {

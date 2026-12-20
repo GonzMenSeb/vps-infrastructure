@@ -102,6 +102,10 @@ zot_registry_user: "ci"
 zot_gc_delay: "1h"
 zot_gc_interval: "24h"
 
+# miplata_enabled, categorizer_enabled, decabot_enabled, brujula_enabled and huella_enabled, the switches of
+# the apps that are turned off on purpose, are in app-switches.yml at the repository root (loaded with
+# vars_files). metabase_enabled and llm_inference_enabled below are the same kind of switch.
+
 # Miplata
 miplata_host: "miplata.{{ web_subdomain }}"
 miplata_ro_user: metabase_ro

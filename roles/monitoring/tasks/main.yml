@@ -43,7 +43,7 @@
     src: alloy-config.alloy.j2
     dest: "{{ monitoring_dir }}/alloy-config.alloy"
     mode: "0644"
-  notify: restart monitoring
+  notify: restart alloy
 
 - name: Copy Blackbox config
   template:
