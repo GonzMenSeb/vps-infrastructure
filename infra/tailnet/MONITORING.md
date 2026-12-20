@@ -12,7 +12,7 @@ node_exporter, so they reach Prometheus through the pipeline that already carrie
 | File | Writer | Content |
 | --- | --- | --- |
 | `/var/lib/node_exporter/textfile/tailnet.prom` | `tailnet-report.timer` every 300 s (root, `tailnet_report.py`) | the observation of this host, the key policy thresholds and the timer checks of this host |
-| `/var/lib/node_exporter/textfile/tailnet_recorded.prom` | `/usr/local/sbin/tailnet-check-record` (root, through `sudo -n`, on the panel host only) | the results an authorized client recorded, labelled `source="operator"` |
+| `/var/lib/node_exporter/textfile/tailnet_recorded.prom` | `/usr/local/sbin/tailnet-check-record` (root, through `sudo -n`, on the panel host only) | the results an authorized client recorded, labelled `source="operator"`, and the last apply of the access policy (`tailnet_policy_applied_*`, no `source`) |
 
 `host` is added by the pipeline (node_exporter scrape on `s1`, Alloy on `w1`); it is not in the files. On the recorded
 file, `host` is the host that recorded the result (the panel host `s1`), not the target.
@@ -109,14 +109,35 @@ expression with `promtool test rules`, positive and negative cases.
 {"schema": 1, "kind": "check", "check": "operator-ssh-w1", "type": "ssh", "target": "w1", "ok": true, "reason": "ok", "ran_at": 1766200000}
 ```
 
-It accepts no argument and nothing else on stdin: at most 2048 bytes, UTF-8, exactly these eight keys with no duplicates,
-`schema` the integer 1, `kind` `check`, `ok` a real boolean, `ran_at` an integer. `check`, `type` and `target` must match a
+A second kind records that the protected policy apply ran (`make record-applied` in `infra/tailnet/policy/`):
+
+```json
+{"schema": 1, "kind": "policy_applied", "revision": "41e7e9d", "applied_at": 1766200000, "access_sha256": "<64 lowercase hex>"}
+```
+
+It accepts no argument and nothing else on stdin: at most 2048 bytes, UTF-8, exactly the keys of one kind with no duplicates
+(eight for `check`, five for `policy_applied`), `schema` the integer 1, `kind` `check` or `policy_applied` and nothing else.
+For `check`: `ok` a real boolean, `ran_at` an integer; `check`, `type` and `target` must match a
 line of `/etc/tailnet/check-ids` (rendered from `hosts.yml`: one line `id type target max_age` per check whose source is
 `operator`), the reason must be in the vocabulary and agree with `ok` (`ok` iff `reason == "ok"`), `ran_at` may be at most
-300 s ahead of the host's clock and not older than the result already recorded for that check. It exits 0 and prints
+300 s ahead of the host's clock and not older than the result already recorded for that check. For `policy_applied`:
+`revision` 7 to 40 lowercase hex characters, `access_sha256` exactly 64 lowercase hex characters (the hash of
+`infra/tailnet/access.yml` at that revision), `applied_at` a positive integer at most 300 s ahead of the host's clock; it
+may not be older than the apply already recorded, and the same time with a different revision or hash is refused, while
+the identical record is accepted and changes nothing. It exits 0 and prints
 `recorded`, or exits 2 (rejected, one line on stderr, nothing echoed back) or 3 (cannot write). The only file it replaces
-is `tailnet_recorded.prom` (written through a temp file in the same directory and `mv`, with the mode set on the open descriptor; on the real hosts node_exporter owns that directory, so both writers read the previous file only if it is a regular file, never through a symlink, and at most 1 MiB); results of other checks are kept, ids no longer in the allowlist are dropped on the next write,
-and `last_ok` survives a failing record. The sudoers drop-in (`/etc/sudoers.d/tailnet-check-record`, 0440, validated by
+is `tailnet_recorded.prom` (written through a temp file in the same directory and `mv`, with the mode set on the open descriptor; on the real hosts node_exporter owns that directory, so both writers read the previous file only if it is a regular file, never through a symlink, and at most 1 MiB); each kind keeps what the other recorded.
+Results of other checks are kept, ids no longer in the allowlist are dropped on the next check record,
+and `last_ok` survives a failing record. The policy record needs no allowlist line and adds exactly two series, with no
+`source` label and nothing else:
+
+```
+tailnet_policy_applied_info{revision="41e7e9d",access_sha256="<64 hex>"} 1
+tailnet_policy_applied_timestamp_seconds 1766200000
+```
+
+They exist only after the first recorded apply and are replaced as a pair by the next one (one `_info` series at a time).
+The sudoers drop-in (`/etc/sudoers.d/tailnet-check-record`, 0440, validated by
 `visudo -cf`) is exactly `<login user> ALL=(root) NOPASSWD: /usr/local/sbin/tailnet-check-record ""`: one command, no
 argument.
 

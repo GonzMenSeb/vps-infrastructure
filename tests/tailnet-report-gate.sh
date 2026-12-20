@@ -297,6 +297,8 @@ rec = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rec)
 body = b'{"schema": 1, "kind": "check", "check": "operator-ssh-w1", "type": "ssh", "target": "w1", "ok": true, "reason": "ok", "ran_at": 1800000000}'
 rec.record(body, sys.argv[1], sys.argv[2], now=1800000000)
+policy = b'{"schema": 1, "kind": "policy_applied", "revision": "41e7e9d", "applied_at": 1800000000, "access_sha256": "' + b"0123456789abcdef" * 4 + b'"}'
+rec.record(policy, sys.argv[1], sys.argv[2], now=1800000000)
 EOF
   docker run --rm -i --entrypoint promtool "$PT_IMAGE" check metrics <"$dir/tailnet_recorded.prom" >/dev/null || { echo "promtool rejects the recorded file"; return 1; }
   chmod -R a+rX "$dir"
@@ -313,6 +315,8 @@ EOF
   grep -qx 'node_textfile_scrape_error 0' "$GATE_TMP/ne.txt" || { echo "the textfile collector reports a scrape error"; return 1; }
   grep -qF 'tailnet_check_ok{check="s1-sees-w1",target="w1",type="identity"} 1' "$GATE_TMP/ne.txt" || { echo "timer series not served"; return 1; }
   grep -qF 'tailnet_check_ok{check="operator-ssh-w1",source="operator",target="w1",type="ssh"} 1' "$GATE_TMP/ne.txt" || { echo "recorded series not served beside them"; return 1; }
+  grep -qF 'tailnet_policy_applied_info{access_sha256="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",revision="41e7e9d"} 1' "$GATE_TMP/ne.txt" || { echo "policy_applied info series not served beside them"; return 1; }
+  grep -qx 'tailnet_policy_applied_timestamp_seconds 1.8e+09' "$GATE_TMP/ne.txt" || { echo "policy_applied timestamp series not served"; return 1; }
 }
 
 check_read_only_code() {
@@ -323,7 +327,7 @@ import pathlib
 root = pathlib.Path("roles/tailscale/files")
 bad = []
 ALLOWED_TAILSCALE = {"version", "status", "debug", "ping"}
-ALLOWED_LABELS = {"state", "backend", "version", "ssh_mode", "node_id_fp", "pinned", "setting", "desired", "observed", "kind", "action", "check", "target", "type", "reason", "source"}
+ALLOWED_LABELS = {"state", "backend", "version", "ssh_mode", "node_id_fp", "pinned", "setting", "desired", "observed", "kind", "action", "check", "target", "type", "reason", "source", "revision", "access_sha256"}
 for name in ("tailnet_report.py", "tailnet_prom.py", "tailnet-check-record.py", "tailnet_observe.py"):
     tree = ast.parse((root / name).read_text())
     for node in ast.walk(tree):
