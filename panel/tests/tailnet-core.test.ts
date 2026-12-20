@@ -11,8 +11,8 @@ describe("evaluator parity with the repository policy", () => {
   test("the real access.yml passes its own tests at both stages", () => {
     const r = evaluate(p.access, [1, 2], TODAY);
     expect(r.findings).toEqual([]);
-    expect(r.counts[1]).toEqual({ accept: 15, deny: 0, ssh_accept: 14, ssh_deny: 34 });
-    expect(r.counts[2]).toEqual({ accept: 15, deny: 51, ssh_accept: 14, ssh_deny: 34 });
+    expect(r.counts[1]).toEqual({ accept: 16, deny: 0, ssh_accept: 15, ssh_deny: 37 });
+    expect(r.counts[2]).toEqual({ accept: 16, deny: 52, ssh_accept: 15, ssh_deny: 37 });
   });
 
   test("operators reach the agent host over SSH as ubuntu, and not as root", () => {

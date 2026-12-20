@@ -83,6 +83,12 @@ grants:
     dst: [tag:production]
     proto: tcp
     ports: [22]
+  - id: capy-to-agent-ssh
+    description: "private route used by the Capy integration to the agent host, one way"
+    src: [tag:capy]
+    dst: [tag:agent]
+    proto: tcp
+    ports: [22]
 
 ssh_rules:
   - id: operators-ssh-agent-user
@@ -121,6 +127,12 @@ ssh_rules:
     dst: [tag:production]
     users: [ubuntu]
     action: accept
+  - id: capy-ssh-agent-user
+    description: "the Capy integration logs in to the agent host as the intended account"
+    src: [tag:capy]
+    dst: [tag:agent]
+    users: [ubuntu]
+    action: accept
 
 legacy_rules:
   - id: legacy-allow-all
@@ -139,6 +151,14 @@ exceptions:
     rule: capy-ssh-production-user
     reason: "Tailscale SSH login used by the Capy integration"
     expires: "2027-06-30"
+  - id: capy-integration-agent-route
+    rule: capy-to-agent-ssh
+    reason: "private route used by the Capy integration to the agent host"
+    expires: "2027-06-30"
+  - id: capy-integration-agent-ssh
+    rule: capy-ssh-agent-user
+    reason: "Tailscale SSH login used by the Capy integration on the agent host"
+    expires: "2027-06-30"
   - id: server-mesh-route
     rule: server-mesh-ssh
     reason: "the personal servers and the externally managed hosts reach each other over SSH for now"
@@ -155,6 +175,7 @@ tests:
     - {src: "group:admins", dst: "tag:candidate", proto: tcp, port: 22}
     - {src: "tag:ci", dst: "tag:production", proto: tcp, port: 22}
     - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "tag:capy", dst: "tag:agent", proto: tcp, port: 22}
     - {src: "group:operators", dst: "tag:external", proto: tcp, port: 22}
     - {src: "tag:production", dst: "tag:production", proto: tcp, port: 22}
     - {src: "tag:production", dst: "tag:agent", proto: tcp, port: 22}
@@ -192,12 +213,13 @@ tests:
     - {src: "tag:production", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:ci", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:candidate", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
-    - {src: "tag:capy", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:capy", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:capy", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:capy", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:capy", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:capy", dst: "group:operators", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:production", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:external", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
@@ -222,6 +244,7 @@ tests:
     - {src: "group:admins", dst: "tag:production", user: ubuntu}
     - {src: "group:admins", dst: "tag:candidate", user: ubuntu}
     - {src: "tag:capy", dst: "tag:production", user: ubuntu}
+    - {src: "tag:capy", dst: "tag:agent", user: ubuntu}
     - {src: "group:operators", dst: "tag:external", user: ubuntu}
     - {src: "tag:production", dst: "tag:production", user: ubuntu}
     - {src: "tag:production", dst: "tag:agent", user: ubuntu}
@@ -244,7 +267,10 @@ tests:
     - {src: "group:admins", dst: "tag:candidate", user: root}
     - {src: "group:admins", dst: "tag:retired", user: root}
     - {src: "tag:capy", dst: "tag:production", user: root}
-    - {src: "tag:capy", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:capy", dst: "tag:agent", user: root}
+    - {src: "tag:capy", dst: "group:operators", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:capy", user: ubuntu}
+    - {src: "tag:production", dst: "tag:capy", user: ubuntu}
     - {src: "tag:capy", dst: "tag:candidate", user: ubuntu}
     - {src: "group:admins", dst: "tag:retired", user: ubuntu}
     - {src: "group:operators", dst: "tag:retired", user: ubuntu}

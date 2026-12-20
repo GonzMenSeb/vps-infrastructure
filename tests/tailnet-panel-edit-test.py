@@ -499,7 +499,7 @@ class AccessEdits(unittest.TestCase):
         old = yaml.safe_load(REAL_ACCESS)
         self.assertNotIn("capy-to-production-ssh", {r["id"] for r in doc["grants"]})
         self.assertNotIn("capy-ssh-production-user", {r["id"] for r in doc["ssh_rules"]})
-        self.assertEqual([e["id"] for e in doc["exceptions"]], ["server-mesh-route", "server-mesh-ssh"])
+        self.assertEqual([e["id"] for e in doc["exceptions"]], ["capy-integration-agent-route", "capy-integration-agent-ssh", "server-mesh-route", "server-mesh-ssh"])
         self.assertNotIn("capy-integration-route", new)
         self.assertNotIn({"src": "tag:capy", "dst": "tag:production", "proto": "tcp", "port": 22}, doc["tests"]["accept"])
         self.assertNotIn({"src": "tag:capy", "dst": "tag:production", "user": "ubuntu"}, doc["tests"]["ssh_accept"])
@@ -511,7 +511,7 @@ class AccessEdits(unittest.TestCase):
     def test_revoking_only_the_network_half_leaves_the_ssh_rule_without_a_path_and_the_gate_refuses(self):
         _, new, _, _, _ = self.propose([{"op": "revoke", "rule": "capy-to-production-ssh"}])
         doc = yaml.safe_load(new)
-        self.assertEqual([e["id"] for e in doc["exceptions"]], ["capy-integration-ssh", "server-mesh-route", "server-mesh-ssh"])
+        self.assertEqual([e["id"] for e in doc["exceptions"]], ["capy-integration-ssh", "capy-integration-agent-route", "capy-integration-agent-ssh", "server-mesh-route", "server-mesh-ssh"])
         self.assertEqual(finding_codes(new), ["ssh-accept-test-failed"])
 
     def test_revoking_an_operator_rule_keeps_its_protected_test_so_the_gate_refuses(self):
@@ -541,7 +541,9 @@ class AccessEdits(unittest.TestCase):
     def test_revoking_the_last_rule_of_a_section_writes_an_empty_list(self):
         ops = [{"op": "revoke", "rule": r["id"]} for r in yaml.safe_load(REAL_ACCESS)["ssh_rules"]]
         self.assertGreaterEqual(len(ops), 4)
-        _, new, _, _, _ = self.propose(ops)
+        new = REAL_ACCESS
+        for start in range(0, len(ops), 6):
+            _, new, _, _, _ = self.propose(ops[start:start + 6], new)
         self.assertIn("\nssh_rules: []\n", new)
         self.assertEqual(yaml.safe_load(new)["ssh_rules"], [])
         self.assertEqual(yaml.safe_load(new)["tests"]["ssh_deny"], yaml.safe_load(REAL_ACCESS)["tests"]["ssh_deny"])
