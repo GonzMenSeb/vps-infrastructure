@@ -491,7 +491,7 @@ export function createApp(deps: Deps): Hono<AppEnv> {
   const tailnet = deps.tailnet ?? { desired: new DesiredSource(undefined), actions: null };
   registerTailnetRoutes(
     app,
-    { cfg, db, store, desired: tailnet.desired, actions: tailnet.actions },
+    { cfg, db, store, desired: tailnet.desired, actions: tailnet.actions, observeTtlMs: cfg.TAILNET_OBSERVE_TTL_MS },
     {
       session,
       demand,
@@ -590,7 +590,7 @@ export async function start(env: Record<string, string | undefined> = process.en
   const secretTimer = setInterval(() => void secretActions.tick(), SECRET_TRACK_INTERVAL_MS);
   secretTimer.unref();
   const desired = new DesiredSource(cfg.TAILNET_PROJECTION_PATH);
-  if (cfg.TAILNET_PROJECTION_PATH) registerTailnetSources(store, new PromClient(cfg.PROMETHEUS_URL), base);
+  if (cfg.TAILNET_PROJECTION_PATH) registerTailnetSources(store, new PromClient(cfg.PROMETHEUS_URL), base, cfg.TAILNET_OBSERVE_TTL_MS);
   const freshObserved = (): TailnetObserved | null => {
     if (!store.names().includes(TAILNET_SOURCES.observed)) return null;
     const snap = store.peek<TailnetObserved>(TAILNET_SOURCES.observed);

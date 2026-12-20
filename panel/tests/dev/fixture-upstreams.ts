@@ -164,6 +164,7 @@ if (import.meta.main) {
     TAILNET_GITHUB_API: up.tailnet.githubUrl,
     TAILNET_GITHUB_POLL_SECONDS: "1",
     TAILNET_LABEL: "Rehearsal tailnet",
+    TAILNET_OBSERVE_TTL_MS: "2000",
     TIME_ZONE: process.env.TIME_ZONE ?? "UTC",
   }, { compose: up.compose });
   console.log(`fixture panel on http://localhost:${port}/auth/dev (prometheus ${up.promUrl}, docker ${up.dockerSocket}, jenkins ${up.jenkins.url}, loki ${up.loki.url}, zot ${up.zot.url}, pdns ${up.pdns.url}, tailnet control ${up.tailnet.controlUrl})`);

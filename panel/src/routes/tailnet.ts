@@ -20,6 +20,7 @@ export interface TailnetRoutes {
   store: Store;
   desired: DesiredSource;
   actions: TailnetActions | null;
+  observeTtlMs?: number;
   now?: () => number;
 }
 
@@ -49,7 +50,7 @@ export function registerTailnetRoutes(app: Hono<AppEnv>, t: TailnetRoutes, kit: 
     const s = c.get("session");
     const now = nowMs();
     const snap = snapshot();
-    const status = snapshotStatus("tailnet", "Tailnet observations", TAILNET_TTL_MS, snap);
+    const status = snapshotStatus("tailnet", "Tailnet observations", t.observeTtlMs ?? TAILNET_TTL_MS, snap);
     return {
       now,
       csrf: s.csrf,
@@ -73,7 +74,7 @@ export function registerTailnetRoutes(app: Hono<AppEnv>, t: TailnetRoutes, kit: 
 
   const sig = (desired: DesiredRead, flash: Flash | null, c: Context<AppEnv>): string[] => {
     const snap = snapshot();
-    const st = snapshotStatus("tailnet", "Tailnet observations", TAILNET_TTL_MS, snap);
+    const st = snapshotStatus("tailnet", "Tailnet observations", t.observeTtlMs ?? TAILNET_TTL_MS, snap);
     const rows = t.actions ? t.actions.store.recent(nowMs() - 14 * 86_400_000) : [];
     return [
       desired.ok ? `rev:${desired.projection.source_revision}` : `err:${desired.reason}`,

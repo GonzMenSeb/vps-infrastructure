@@ -182,8 +182,8 @@ export async function fetchObserved(client: PromClient, signal?: AbortSignal): P
 export const TAILNET_SOURCES = { observed: "tailnet:observed" } as const;
 export const TAILNET_TTL = { observedMs: 15_000 } as const;
 
-export function registerTailnetSources(store: Store, client: PromClient, base: Omit<SourceOptions, "ttlMs">): void {
-  store.register(TAILNET_SOURCES.observed, (signal) => fetchObserved(client, signal), { ...base, ttlMs: TAILNET_TTL.observedMs });
+export function registerTailnetSources(store: Store, client: PromClient, base: Omit<SourceOptions, "ttlMs">, ttlMs: number = TAILNET_TTL.observedMs): void {
+  store.register(TAILNET_SOURCES.observed, (signal) => fetchObserved(client, signal), { ...base, ttlMs });
 }
 
 export type Freshness = "fresh" | "stale" | "not_reporting";

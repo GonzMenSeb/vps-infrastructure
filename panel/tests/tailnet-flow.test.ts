@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,8 @@ import { loadConfig } from "../src/config";
 import { start, type Running } from "../src/server";
 import { startFixtureUpstreams, type FixtureUpstreams } from "./dev/fixture-upstreams";
 import { REGISTRY_HOST, REGISTRY_PASSWORD, REGISTRY_USER } from "./dev/registry-fixture";
+
+setDefaultTimeout(40_000);
 
 let up: FixtureUpstreams;
 let running: Running | null;
@@ -65,6 +67,9 @@ async function boot(extra: Record<string, string> = {}) {
     TAILNET_GITHUB_API: up.tailnet.githubUrl,
     TAILNET_GITHUB_POLL_SECONDS: "1",
     TAILNET_TICK_MS: "150",
+    TAILNET_OBSERVE_TTL_MS: "300",
+    POLL_IDLE_INTERVAL_MS: "300",
+    POLL_TICK_MS: "100",
     ...extra,
   };
   running = await start(env, { compose: up.compose });

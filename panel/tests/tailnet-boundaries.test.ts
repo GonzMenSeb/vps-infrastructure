@@ -28,7 +28,7 @@ describe("what the panel runtime never holds", () => {
       loadConfig({ PUBLIC_URL: "https://p.example.test", SERVICES_MANIFEST_PATH: "/x", GITHUB_CLIENT_ID: "a", GITHUB_CLIENT_SECRET: "b", GITHUB_ALLOWED_LOGIN: "o", SESSION_SECRET: "x".repeat(32) }),
     );
     expect(keys.filter((k) => /TAILSCALE|^TS_|AUTH_?KEY|OAUTH_CLIENT|API_KEY.*TAIL|POLICY/i.test(k))).toEqual([]);
-    expect(keys.filter((k) => k.startsWith("TAILNET_")).sort()).toEqual(["TAILNET_GITHUB_API", "TAILNET_GITHUB_POLL_SECONDS", "TAILNET_JOB", "TAILNET_LABEL", "TAILNET_PROJECTION_PATH", "TAILNET_PROPOSAL_DAYS", "TAILNET_REPO", "TAILNET_REVIEW_SECONDS", "TAILNET_TICK_MS", "TAILNET_TRACK_TIMEOUT_SECONDS", "TAILNET_WRITES"].filter((k) => keys.includes(k)));
+    expect(keys.filter((k) => k.startsWith("TAILNET_")).sort()).toEqual(["TAILNET_GITHUB_API", "TAILNET_GITHUB_POLL_SECONDS", "TAILNET_JOB", "TAILNET_LABEL", "TAILNET_OBSERVE_TTL_MS", "TAILNET_PROJECTION_PATH", "TAILNET_PROPOSAL_DAYS", "TAILNET_REPO", "TAILNET_REVIEW_SECONDS", "TAILNET_TICK_MS", "TAILNET_TRACK_TIMEOUT_SECONDS", "TAILNET_WRITES"].filter((k) => keys.includes(k)));
   });
 
   test("the panel's environment template passes no credential for the tailnet", () => {
