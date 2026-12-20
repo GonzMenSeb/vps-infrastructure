@@ -1,0 +1,51 @@
+---
+tailscale_enabled: false
+tailscale_hosts_file: "{{ playbook_dir }}/infra/tailnet/hosts.yml"
+tailscale_desired_override: {}
+tailscale_changed: false
+tailscale_python: python3
+
+tailscale_mode: "{{ tailscale_desired.apply }}"
+tailscale_strict: false
+tailscale_unlocked_settings: []
+tailscale_expose_pin: false
+
+tailscale_pin_node_id_sha256: "{{ lookup('vars', 'vault_tailscale_' ~ inventory_hostname ~ '_node_id_sha256', default='') }}"
+tailscale_pin_tailnet_sha256: "{{ lookup('vars', 'vault_tailscale_tailnet_sha256', default='') }}"
+
+tailscale_observe_retries: 3
+tailscale_observe_retry_delay: 5
+tailscale_command_timeout: 15
+
+tailscale_install: false
+tailscale_keyring: /usr/share/keyrings/tailscale-archive-keyring.gpg
+tailscale_keyring_url: "https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+tailscale_keyring_sha256: 3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39
+tailscale_repo_url: https://pkgs.tailscale.com/stable/ubuntu
+tailscale_apt_lock_timeout: 60
+tailscale_apt_timeout: 600
+tailscale_apt_environment:
+  DEBIAN_FRONTEND: noninteractive
+  NEEDRESTART_MODE: l
+  NEEDRESTART_SUSPEND: "1"
+
+tailscale_enroll: false
+tailscale_enroll_confirm: ""
+tailscale_enroll_auth_key: ""
+tailscale_enroll_name: "{{ tailscale_desired.name }}"
+tailscale_enroll_timeout: 90
+tailscale_control_url: ""
+
+tailscale_state_dir: /var/lib/tailscale-iac
+tailscale_rollback_script: /usr/local/sbin/tailscale-prefs-rollback
+tailscale_rollback_delay_seconds: 300
+
+tailscale_observe_request:
+  desired: "{{ tailscale_desired }}"
+  pins:
+    node_id_sha256: "{{ tailscale_pin_node_id_sha256 }}"
+    tailnet_sha256: "{{ tailscale_pin_tailnet_sha256 }}"
+  retries: "{{ tailscale_observe_retries }}"
+  retry_delay: "{{ tailscale_observe_retry_delay }}"
+  timeout: "{{ tailscale_command_timeout }}"
+  expose_pin: "{{ tailscale_expose_pin | bool }}"

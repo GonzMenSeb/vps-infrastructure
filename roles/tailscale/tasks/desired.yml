@@ -1,0 +1,31 @@
+---
+- name: Read the desired tailnet state
+  include_vars:
+    file: "{{ tailscale_hosts_file }}"
+    name: tailscale_hosts_doc
+
+- name: Assert the desired state is well formed for this host
+  assert:
+    that:
+      - tailscale_hosts_doc.schema_version == 1
+      - inventory_hostname in tailscale_hosts_doc.hosts
+      - tailscale_hosts_doc.hosts[inventory_hostname].kind == 'managed'
+      - tailscale_hosts_doc.hosts[inventory_hostname].apply in ['observe', 'adopt']
+      - tailscale_hosts_doc.hosts[inventory_hostname].name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - tailscale_hosts_doc.hosts[inventory_hostname].tags | select('match', '^tag:[a-z0-9-]+$') | list | length == tailscale_hosts_doc.hosts[inventory_hostname].tags | length
+      - tailscale_hosts_doc.hosts[inventory_hostname].prefs.ssh.mode in ['tailscale', 'openssh']
+      - tailscale_hosts_doc.hosts[inventory_hostname].key.expiry in ['enabled', 'disabled']
+    fail_msg: infra/tailnet/hosts.yml has no valid entry for {{ inventory_hostname }}
+    quiet: true
+
+- name: Take this host's desired state
+  set_fact:
+    tailscale_desired: "{{ tailscale_hosts_doc.hosts[inventory_hostname] | combine(tailscale_desired_override, recursive=true) }}"
+
+- name: Assert the mode and unlock list
+  assert:
+    that:
+      - tailscale_mode in ['observe', 'adopt']
+      - tailscale_unlocked_settings | difference(['hostname', 'ssh_mode', 'accept_dns', 'shields_up', 'exit_node']) | length == 0
+    fail_msg: tailscale_mode must be observe or adopt, and tailscale_unlocked_settings may only list lockout-prone settings
+    quiet: true

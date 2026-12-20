@@ -1,0 +1,35 @@
+---
+- name: Stop here unless Tailscale is enabled for this host
+  meta: end_role
+  when: not tailscale_enabled | bool
+
+- name: Load and check the desired tailnet state
+  import_tasks: desired.yml
+
+- name: Observe the live Tailscale state
+  import_tasks: observe.yml
+
+- name: Report the state and refuse an identity mismatch
+  import_tasks: classify.yml
+
+- name: Install the package
+  import_tasks: install.yml
+  when:
+    - tailscale_mode == 'adopt'
+    - tailscale_install | bool
+    - tailscale_obs.state == 'not_installed'
+
+- name: Enroll a new host
+  import_tasks: enroll.yml
+  when:
+    - tailscale_mode == 'adopt'
+    - tailscale_enroll | bool
+
+- name: Converge the owned preferences
+  import_tasks: configure.yml
+  when:
+    - tailscale_mode == 'adopt'
+    - tailscale_obs.state in ['healthy', 'drift']
+
+- name: Verify the final state
+  import_tasks: verify.yml

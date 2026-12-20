@@ -1,0 +1,60 @@
+---
+- name: Skip enrollment for a host that is already enrolled
+  debug:
+    msg: "Tailscale is already enrolled here ({{ tailscale_obs.state }}); enrollment does nothing."
+  when: tailscale_obs.state in ['healthy', 'drift']
+
+- name: Refuse enrollment in any other state than a new host
+  fail:
+    msg: >-
+      Enrollment only runs on a new host; this one is {{ tailscale_obs.state }} ({{ tailscale_obs.reason }}).
+      The next safe action is {{ tailscale_obs.next_action }}. Nothing was changed.
+  when: tailscale_obs.state not in ['new_host', 'healthy', 'drift']
+
+- name: Check the enrollment request
+  assert:
+    that:
+      - tailscale_enroll_confirm == 'enroll ' ~ inventory_hostname
+      - tailscale_enroll_auth_key | length > 0
+      - tailscale_enroll_name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+    fail_msg: >-
+      Enrollment needs tailscale_enroll_confirm="enroll {{ inventory_hostname }}", a single-use key from the
+      controller and a valid name. Nothing was changed.
+    quiet: true
+  no_log: true
+  when: tailscale_obs.state == 'new_host'
+
+- name: Enroll with a single-use key read from stdin
+  command:
+    argv: "{{ tailscale_enroll_argv }}"
+    stdin: "{{ tailscale_enroll_auth_key }}"
+  vars:
+    tailscale_enroll_argv: >-
+      {{ ['tailscale', 'up', '--auth-key=file:/dev/stdin', '--timeout=' ~ tailscale_enroll_timeout ~ 's',
+          '--hostname=' ~ tailscale_enroll_name,
+          '--ssh=' ~ (tailscale_desired.prefs.ssh.mode == 'tailscale') | string | lower,
+          '--accept-dns=' ~ tailscale_desired.prefs.accept_dns | bool | string | lower,
+          '--accept-routes=' ~ tailscale_desired.prefs.accept_routes | bool | string | lower,
+          '--shields-up=' ~ tailscale_desired.prefs.shields_up | bool | string | lower]
+         + (['--advertise-routes=' ~ tailscale_desired.prefs.advertise_routes | join(',')] if tailscale_desired.prefs.advertise_routes | length > 0 else [])
+         + (['--advertise-exit-node'] if tailscale_desired.prefs.advertise_exit_node | bool else [])
+         + (['--login-server=' ~ tailscale_control_url] if tailscale_control_url | length > 0 else []) }}
+  no_log: true
+  changed_when: true
+  register: tailscale_enroll_run
+  when:
+    - tailscale_obs.state == 'new_host'
+    - not ansible_check_mode
+
+- name: Report the enrollment plan in check mode
+  debug:
+    msg: "Would enroll {{ inventory_hostname }} as {{ tailscale_enroll_name }} with a single-use key (check mode: nothing sent)."
+  changed_when: true
+  when:
+    - tailscale_obs.state == 'new_host'
+    - ansible_check_mode
+
+- name: Remember that the host changed
+  set_fact:
+    tailscale_changed: true
+  when: tailscale_obs.state == 'new_host'

@@ -1,0 +1,124 @@
+---
+- name: Split the plan into what may be applied and what needs an unlock
+  set_fact:
+    tailscale_apply: >-
+      {{ (tailscale_obs.plan | rejectattr('lockout_prone') | list)
+         + (tailscale_obs.plan | selectattr('lockout_prone') | selectattr('setting', 'in', tailscale_unlocked_settings) | list) }}
+    tailscale_blocked: >-
+      {{ tailscale_obs.plan | selectattr('lockout_prone') | rejectattr('setting', 'in', tailscale_unlocked_settings) | list }}
+
+- name: Say which owned differences are held back
+  debug:
+    msg: >-
+      Held back, lockout-prone and not unlocked: {{ tailscale_blocked | map(attribute='setting') | list }}.
+      Unlock with tailscale_unlocked_settings once a second login path is verified.
+  when: tailscale_blocked | length > 0
+
+- name: Converge the owned differences with a recorded rollback
+  when: tailscale_apply | length > 0
+  block:
+    - name: Report the planned changes
+      debug:
+        msg: "tailscale set: {{ tailscale_apply | map(attribute='flag') | list }}"
+      changed_when: ansible_check_mode
+
+    - name: Create the state directory
+      file:
+        path: "{{ tailscale_state_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      when: not ansible_check_mode
+
+    - name: Record how to undo the changes
+      copy:
+        dest: "{{ tailscale_state_dir }}/rollback.flags"
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          {% for item in (tailscale_apply | reverse | list) if item.previous is not none %}
+          {{ item.previous }}
+          {% endfor %}
+      when: not ansible_check_mode
+
+    - name: Install the rollback script
+      copy:
+        src: tailscale-prefs-rollback.sh
+        dest: "{{ tailscale_rollback_script }}"
+        owner: root
+        group: root
+        mode: "0750"
+      when: not ansible_check_mode
+
+    - name: Arm a dead-man rollback in case this run is cut off
+      command:
+        argv:
+          - systemd-run
+          - --unit=tailscale-prefs-rollback
+          - --on-active={{ tailscale_rollback_delay_seconds }}
+          - "{{ tailscale_rollback_script }}"
+      changed_when: true
+      tags: [tailscale_live]
+      when: not ansible_check_mode
+
+    - name: Apply each owned difference
+      command:
+        argv: [tailscale, set, "{{ item.flag }}"]
+      loop: "{{ tailscale_apply }}"
+      loop_control:
+        label: "{{ item.setting }}"
+      changed_when: true
+      when: not ansible_check_mode
+
+    - name: Observe again after the changes
+      import_tasks: observe.yml
+      vars:
+        tailscale_obs_fact: tailscale_obs_after
+      when: not ansible_check_mode
+
+    - name: Assert the owned preferences now match
+      assert:
+        that:
+          - tailscale_obs_after.state in ['healthy', 'drift']
+          - tailscale_obs_after.plan | map(attribute='setting') | select('in', tailscale_apply | map(attribute='setting') | list) | list | length == 0
+        fail_msg: A preference did not converge, so the recorded rollback runs
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: Disarm the dead-man rollback
+      command: systemctl stop tailscale-prefs-rollback.timer
+      changed_when: true
+      failed_when: false
+      tags: [tailscale_live]
+      when: not ansible_check_mode
+
+    - name: Forget the rollback record
+      file:
+        path: "{{ tailscale_state_dir }}/rollback.flags"
+        state: absent
+      when: not ansible_check_mode
+
+    - name: Remember that the host changed
+      set_fact:
+        tailscale_changed: true
+      when: not ansible_check_mode
+  rescue:
+    - name: Undo the changes
+      command: "{{ tailscale_rollback_script }}"
+      changed_when: true
+      when: not ansible_check_mode
+
+    - name: Disarm the dead-man rollback after undoing
+      command: systemctl stop tailscale-prefs-rollback.timer
+      changed_when: false
+      failed_when: false
+      tags: [tailscale_live]
+      when: not ansible_check_mode
+
+    - name: Stop with the reason
+      fail:
+        msg: >-
+          Applying the Tailscale preferences failed on {{ inventory_hostname }} and the recorded preferences
+          were restored. Nothing else was changed.

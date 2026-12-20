@@ -1,0 +1,70 @@
+---
+# Explicit enrollment of one new host. Never part of vps-deploy: it needs the enrollment OAuth client in
+# the controller's private environment (see infra/tailnet/enroll/README.md), mints a single-use key, and
+# hands it to the host on stdin. Run it from a trusted controller, one host at a time:
+#   ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 \
+#     -e "tailscale_enroll_confirm='enroll w1'" --check --diff     # then the real run
+- name: Mint a single-use enrollment key on the controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require exactly one named host
+      assert:
+        that:
+          - tailscale_enroll_hosts is defined
+          - tailscale_enroll_hosts in groups['all']
+          - "',' not in tailscale_enroll_hosts"
+          - tailscale_enroll_confirm | default('') == 'enroll ' ~ tailscale_enroll_hosts
+        fail_msg: Name one inventory host in tailscale_enroll_hosts and confirm it with tailscale_enroll_confirm="enroll <host>"
+        quiet: true
+
+    - name: Mint a single-use key
+      command:
+        argv:
+          - "{{ playbook_dir }}/infra/tailnet/enroll/mint_key.py"
+          - --tag
+          - "{{ tailscale_enroll_key_tag }}"
+          - --expiry-seconds
+          - "{{ tailscale_enroll_key_ttl }}"
+      register: tailscale_minted
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when:
+        - tailscale_enroll_key_file | default('') | length == 0
+        - not ansible_check_mode
+
+    - name: Read a pre-minted key from a private file
+      slurp:
+        src: "{{ tailscale_enroll_key_file }}"
+      register: tailscale_key_file
+      check_mode: false
+      no_log: true
+      when: tailscale_enroll_key_file | default('') | length > 0
+
+    - name: Hold the key in memory for the enrollment play only
+      add_host:
+        name: tailscale_key_holder
+        groups: [tailscale_key_holders]
+        tailscale_minted_key: >-
+          {{ (tailscale_key_file.content | b64decode | trim) if tailscale_enroll_key_file | default('') | length > 0
+             else (tailscale_minted.stdout | trim if tailscale_minted.stdout is defined else '') }}
+      changed_when: false
+      no_log: true
+
+- name: Enroll the host
+  hosts: "{{ tailscale_enroll_hosts }}"
+  become: true
+  vars_files:
+    - vault.yml
+  vars:
+    tailscale_enabled: true
+    tailscale_mode: adopt
+    tailscale_strict: true
+    tailscale_enroll: true
+    tailscale_expose_pin: true
+    tailscale_enroll_auth_key: "{{ hostvars['tailscale_key_holder']['tailscale_minted_key'] | default('') }}"
+  roles:
+    - tailscale
