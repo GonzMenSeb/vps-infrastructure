@@ -187,7 +187,7 @@ run_check() {
   local label=$1 fn=$2 out
   if out=$(bash "$SELF" --check "$fn" 2>&1); then
     echo "PASS $label"
-    [ -z "$out" ] || printf '%s\n' "$out" | tail -n 6 | sed 's/^/     /'
+    [ -z "$out" ] || printf '%s\n' "$out" | tail -n 12 | sed 's/^/     /'
   else
     echo "FAIL $label"
     printf '%s\n' "$out" | tail -n 40 | sed 's/^/     /'

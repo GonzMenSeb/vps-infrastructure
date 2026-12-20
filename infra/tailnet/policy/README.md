@@ -33,7 +33,9 @@ It is a separate root on purpose. Host provisioning and routine deployments must
 - `tag:candidate` (replacement candidates) is reachable only by `group:admins` and reaches nothing.
 - `tag:retired` is where the replacement workflow moves an old device. It has no grants and no SSH rules: it reaches nothing, and nothing, not even `group:admins`, reaches it. The evaluator rejects any rule that gives it a path in either direction.
 - Routine access never implies root: no SSH rule lists `root` or `*`, and every SSH rule needs an `ssh_deny` test for `root`.
-- `tag:server` and `tag:capy` are legacy tags (`legacy: true`) for what exists today. `legacy_rules` holds a synthetic allow-all and the documented Capy route, and the second rollout stage removes them.
+- `tag:capy` is a permanent integration tag (role `integration`) for the Capy integration. It reaches `tag:production` on tcp/22 and logs in with Tailscale SSH as `ubuntu`, and nothing else. Both rules (`capy-to-production-ssh` and `capy-ssh-production-user`) are documented exceptions that expire: any rule that uses an integration tag needs an unexpired one, and `evaluate.py` fails when it lapses.
+- `tag:server` is a legacy tag (`legacy: true`) for what `s1` carries today. `legacy_rules` holds a synthetic allow-all, and the second rollout stage removes it.
+- The enrollment and replacement workflow uses `tag:candidate` (a new device, reachable only by `group:admins`) and `tag:retired` (an old device, reaching and reachable by nothing). Changing the tags of a live host is never done by Ansible: it happens only through that workflow or the admin API, and the roles only verify tags.
 
 Tests are in four lists: `accept`, `deny`, `ssh_accept`, `ssh_deny`. Each case may carry `from_stage: 2`, which means it is asserted and embedded only from rollout stage 2. Every negative network test needs that, because the stage 1 allow-all makes any deny false until the legacy rules are gone. SSH tests are the same at both stages. An `ssh_accept` case may carry `action: check` to match a `check` rule.
 
@@ -49,7 +51,9 @@ Model limits, so nobody over-reads a green run:
 - Stage 1 (default) renders the target matrix and the `legacy_rules`, and keeps any adopted live policy. Positive tests prove the intended access and SSH tests prove root is refused, while nothing the tailnet uses today is removed.
 - Stage 2 (`rollout_stage = 2`) renders only the target matrix and embeds the negative network tests. It refuses to carry an adopted live policy: remove `adopted_live_policy_file` from the private variables first.
 
-`make evaluate` checks both stages. The evaluator also prints what stage 2 retires. The Capy route (`capy-to-production-ssh`) is a legacy rule, so stage 2 removes it together with its exception. To keep it, move the rule from `legacy_rules` to `grants` and keep its exception: an exception is the only licence for a rule that breaks the matrix or uses a legacy tag, and it expires. The deny test `tag:capy -> tag:server` then has to go as well.
+`make evaluate` checks both stages and prints what stage 2 retires. The Capy route is a normal grant, so stage 2 keeps it.
+
+Stage 2 readiness. Stage 2 renders only rules for the catalogued tags, so a host that still carries only `tag:server` would have no rule that reaches it. Apply stage 2 only after every managed host was retagged to its production or agent tag and the peer checks passed. When `infra/tailnet/hosts.yml` exists, `evaluate.py` (and so the gate and `make evaluate`) prints a READINESS note for stage 2 that lists every host still carrying a legacy or uncatalogued tag. It is a note, never an error, because that file has its own owner. The retag itself is done by the replacement workflow or by hand, never by a routine deploy.
 
 ## Credentials
 

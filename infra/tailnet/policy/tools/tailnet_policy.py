@@ -463,6 +463,13 @@ def _flow_findings(access, section, r):
                 findings.append(
                     Finding("legacy-tag-in-use", f"{where}: {side} uses legacy tag {s} without an unexpired exception")
                 )
+            if s in access["tags"] and access["tags"][s]["role"] == "integration":
+                findings.append(
+                    Finding(
+                        "integration-without-exception",
+                        f"{where}: {side} uses integration tag {s} without an unexpired exception",
+                    )
+                )
     return findings
 
 
@@ -635,6 +642,25 @@ def evaluate(access, stages, today):
             seen.add(f)
             unique.append(f)
     return unique, notes, counts
+
+
+def load_hosts(path):
+    if not path or not Path(path).is_file():
+        return None
+    data = yaml.safe_load(Path(path).read_text()) or {}
+    hosts = data.get("hosts") or {}
+    if not isinstance(hosts, dict):
+        raise ValueError("hosts must be a mapping")
+    return {name: list((h or {}).get("tags") or []) for name, h in hosts.items()}
+
+
+def stage2_readiness(access, hosts):
+    not_ready = []
+    for name, tags in sorted(hosts.items()):
+        bad = [t for t in tags if t not in access["tags"] or access["tags"][t]["legacy"]]
+        if bad:
+            not_ready.append((name, bad))
+    return not_ready
 
 
 def group_overlap(members):

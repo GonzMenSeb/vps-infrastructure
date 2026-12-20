@@ -23,3 +23,5 @@ bad-schema-version.yml	both	fail	schema
 unquoted-date.yml	both	fail	schema
 retired-reachable.yml	both	fail	retired-target
 retired-source.yml	both	fail	retired-source
+integration-no-exception.yml	both	fail	integration-without-exception
+integration-with-exception.yml	both	pass	-

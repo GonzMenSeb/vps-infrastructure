@@ -18,6 +18,7 @@ def main(argv=None):
     parser.add_argument("--stage", choices=("1", "2", "both"), default="both")
     parser.add_argument("--today", help="ISO date used to expire exceptions (default: today, UTC)")
     parser.add_argument("--members", help="JSON map of group to members, only used to warn about overlap")
+    parser.add_argument("--hosts", help="hosts.yml for the stage 2 readiness note (default: hosts.yml beside the access file)")
     args = parser.parse_args(argv)
 
     try:
@@ -34,6 +35,24 @@ def main(argv=None):
         print(f"ERROR [{f.code}] {f.message}")
     for note in notes:
         print(f"NOTE {note}")
+    if 2 in stages and not any(f.code == "schema" for f in findings):
+        hosts_path = args.hosts or str(Path(args.access).resolve().parent / "hosts.yml")
+        try:
+            hosts = tp.load_hosts(hosts_path)
+        except (OSError, ValueError, tp.yaml.YAMLError) as exc:
+            print(f"READINESS hosts.yml could not be read ({exc}); check by hand that every managed host was retagged before stage 2")
+            hosts = None
+        if hosts is not None:
+            not_ready = tp.stage2_readiness(access, hosts)
+            if not_ready:
+                listing = "; ".join(f"{name} carries {', '.join(tags)}" for name, tags in not_ready)
+                print(
+                    "READINESS stage 2 is NOT ready: it renders no rule that reaches a host carrying only a legacy or "
+                    f"uncatalogued tag. {listing}. Apply stage 2 only after every managed host was retagged to its "
+                    "production or agent tag and the peer checks passed."
+                )
+            else:
+                print("READINESS every managed host in hosts.yml carries only non-legacy catalogued tags")
     if args.members and not findings:
         try:
             members = json.loads(Path(args.members).read_text())

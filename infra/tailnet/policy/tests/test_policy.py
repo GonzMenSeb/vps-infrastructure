@@ -153,6 +153,29 @@ class EvaluateTests(unittest.TestCase):
     def evaluate(self, access, stages=(1, 2)):
         return tp.evaluate(access, stages, TODAY)
 
+    def test_stage_2_keeps_the_capy_route_and_does_not_retire_its_exceptions(self):
+        findings, notes, _ = self.evaluate(real())
+        self.assertEqual(findings, [])
+        self.assertFalse([n for n in notes if "capy" in n])
+        self.assertIn("stage 2 retires legacy rules: legacy-allow-all", notes)
+
+    def test_an_integration_tag_needs_an_unexpired_exception(self):
+        access = real()
+        access["exceptions"] = [e for e in access["exceptions"] if e["rule"] != "capy-to-production-ssh"]
+        findings, _, _ = self.evaluate(access)
+        self.assertEqual(codes(findings), {"integration-without-exception"})
+        findings, _, _ = tp.evaluate(real(), (1, 2), datetime.date(2030, 1, 1))
+        self.assertIn("integration-without-exception", codes(findings))
+        self.assertIn("exception-expired", codes(findings))
+
+    def test_readiness_lists_hosts_that_still_carry_legacy_or_uncatalogued_tags(self):
+        access = real()
+        hosts = {"s1": ["tag:server"], "w1": ["tag:agent"], "j1": ["tag:ci", "tag:ghost"], "x1": []}
+        self.assertEqual(
+            tp.stage2_readiness(access, hosts), [("j1", ["tag:ghost"]), ("s1", ["tag:server"])]
+        )
+        self.assertEqual(tp.stage2_readiness(access, {"s1": ["tag:production"], "w1": ["tag:agent"]}), [])
+
     def test_real_policy_passes_both_stages(self):
         findings, notes, counts = self.evaluate(real())
         self.assertEqual(findings, [])
@@ -184,6 +207,29 @@ class EvaluateTests(unittest.TestCase):
         for other in others:
             self.assertEqual(tp.match_ssh(tp.ssh_rules(access), other, "tag:retired", "ubuntu", overlap=True), [], other)
             self.assertEqual(tp.match_ssh(tp.ssh_rules(access), "tag:retired", other, "ubuntu", overlap=True), [], other)
+
+    def test_capy_reaches_production_only(self):
+        access = real()
+        net = tp.network_rules(access, 2)
+        for dst in list(access["tags"]) + list(access["groups"]):
+            hits = [r["id"] for r in tp.match_network(net, "tag:capy", dst, "tcp", 22, overlap=True)]
+            self.assertEqual(hits, ["capy-to-production-ssh"] if dst == "tag:production" else [], dst)
+        self.assertEqual(tp.match_network(net, "tag:capy", "tag:production", "tcp", 443, overlap=True), [])
+        ssh = tp.ssh_rules(access)
+        for dst in list(access["tags"]):
+            hits = [r["id"] for r in tp.match_ssh(ssh, "tag:capy", dst, "ubuntu", overlap=True)]
+            self.assertEqual(hits, ["capy-ssh-production-user"] if dst == "tag:production" else [], dst)
+
+    def test_only_admins_ci_and_capy_reach_production(self):
+        access = real()
+        net = tp.network_rules(access, 2)
+        sources = [t for t in access["tags"] if t != "tag:production"] + list(access["groups"])
+        allowed = {
+            src
+            for src in sources
+            if tp.match_network(net, src, "tag:production", "tcp", 22, overlap=True)
+        }
+        self.assertEqual(allowed, {"group:admins", "tag:ci", "tag:capy"})
 
     def test_candidates_are_reachable_only_by_admins_and_reach_nothing(self):
         access = real()
@@ -312,12 +358,25 @@ class ExplainTests(unittest.TestCase):
         out = self.explain("tag:agent", "tag:production", "tcp", 22)
         self.assertEqual(out, {"allowed": False, "network": [], "ssh": [], "exceptions": [], "uncertain": []})
 
-    def test_legacy_rule_is_uncertain_and_exception_is_reported(self):
-        out = self.explain("tag:capy", "tag:server", "tcp", 22, stage=1)
+    def test_legacy_rule_is_uncertain_at_stage_1(self):
+        out = self.explain("tag:capy", "tag:production", "tcp", 22, stage=1)
         self.assertTrue(out["allowed"])
-        self.assertIn("capy-to-production-ssh", out["network"])
-        self.assertEqual(out["exceptions"], ["capy-integration-route"])
+        self.assertEqual(out["network"], ["capy-to-production-ssh", "legacy-allow-all"])
         self.assertTrue(any(r.startswith("legacy_rule") for r in out["uncertain"]))
+
+    def test_capy_route_survives_stage_2_with_its_exceptions(self):
+        out = self.explain("tag:capy", "tag:production", "tcp", 22, "ubuntu")
+        self.assertTrue(out["allowed"])
+        self.assertEqual(out["network"], ["capy-to-production-ssh"])
+        self.assertEqual(out["ssh"], ["capy-ssh-production-user"])
+        self.assertEqual(out["exceptions"], ["capy-integration-route", "capy-integration-ssh"])
+        self.assertEqual(out["uncertain"], [])
+        root = self.explain("tag:capy", "tag:production", "tcp", 22, "root")
+        self.assertFalse(root["allowed"])
+
+    def test_a_host_still_carrying_the_legacy_tag_is_unreachable_at_stage_2(self):
+        out = self.explain("tag:capy", "s1", "tcp", 22, hosts={"s1": ["tag:server"]})
+        self.assertFalse(out["allowed"])
 
     def test_unmanaged_destination_is_uncertain(self):
         out = self.explain("tag:agent", "some-laptop", "tcp", 22)
@@ -388,6 +447,45 @@ class CliTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("WARN 1 member(s)", out)
         self.assertNotIn("member-x", out)
+
+
+class ReadinessCliTests(unittest.TestCase):
+    def run_with_hosts(self, text, *args):
+        path = HERE / "synthetic-hosts.yml"
+        path.write_text(text)
+        try:
+            return run_tool("evaluate.py", "--hosts", str(path), *args)
+        finally:
+            path.unlink()
+
+    def test_unready_hosts_are_a_note_not_an_error(self):
+        rc, out, _ = self.run_with_hosts("hosts:\n  s1: {tags: [tag:server]}\n  w1: {tags: [tag:agent]}\n")
+        self.assertEqual(rc, 0, out)
+        line = [ln for ln in out.splitlines() if ln.startswith("READINESS")][0]
+        self.assertIn("NOT ready", line)
+        self.assertIn("s1 carries tag:server", line)
+        self.assertNotIn("w1", line)
+        self.assertIn("peer checks passed", line)
+
+    def test_ready_hosts_are_reported(self):
+        rc, out, _ = self.run_with_hosts("hosts:\n  s1: {tags: [tag:production]}\n  w1: {tags: [tag:agent]}\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("READINESS every managed host", out)
+
+    def test_stage_1_prints_no_readiness_note(self):
+        rc, out, _ = self.run_with_hosts("hosts:\n  s1: {tags: [tag:server]}\n", "--stage", "1")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("READINESS", out)
+
+    def test_a_missing_hosts_file_is_skipped_silently(self):
+        rc, out, _ = run_tool("evaluate.py", "--hosts", str(HERE / "no-such-hosts.yml"))
+        self.assertEqual(rc, 0)
+        self.assertNotIn("READINESS", out)
+
+    def test_an_unreadable_hosts_file_is_a_note(self):
+        rc, out, _ = self.run_with_hosts("hosts: [1, 2]\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("READINESS hosts.yml could not be read", out)
 
 
 class DiffTests(unittest.TestCase):

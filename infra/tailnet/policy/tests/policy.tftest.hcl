@@ -16,8 +16,8 @@ run "stage_1_keeps_the_legacy_rules" {
   }
 
   assert {
-    condition     = output.summary.legacy_rule_ids == ["legacy-allow-all", "capy-to-production-ssh"]
-    error_message = "Stage 1 must report both legacy rules."
+    condition     = output.summary.legacy_rule_ids == ["legacy-allow-all"]
+    error_message = "Stage 1 must report the legacy allow-all."
   }
 
   assert {

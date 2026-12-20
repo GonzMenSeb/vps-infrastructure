@@ -34,7 +34,7 @@ tags:
   tag:capy:
     role: integration
     owners: [group:admins]
-    legacy: true
+    legacy: false
 
 grants:
   - id: operators-ssh-agent
@@ -61,6 +61,12 @@ grants:
     dst: [tag:production]
     proto: tcp
     ports: [22]
+  - id: capy-to-production-ssh
+    description: "private route used by the Capy integration"
+    src: [tag:capy]
+    dst: [tag:production]
+    proto: tcp
+    ports: [22]
 
 ssh_rules:
   - id: operators-ssh-agent-user
@@ -82,6 +88,12 @@ ssh_rules:
     dst: [tag:candidate]
     users: [ubuntu]
     action: accept
+  - id: capy-ssh-production-user
+    description: "the Capy integration logs in to production as the intended account"
+    src: [tag:capy]
+    dst: [tag:production]
+    users: [ubuntu]
+    action: accept
 
 legacy_rules:
   - id: legacy-allow-all
@@ -90,17 +102,15 @@ legacy_rules:
     dst: ["*"]
     proto: any
     ports: ["*"]
-  - id: capy-to-production-ssh
-    description: "private route used by the Capy integration; retired by stage 2 unless moved to grants"
-    src: [tag:capy]
-    dst: [tag:server]
-    proto: tcp
-    ports: [22]
 
 exceptions:
   - id: capy-integration-route
     rule: capy-to-production-ssh
     reason: "private route used by the Capy integration"
+    expires: "2027-06-30"
+  - id: capy-integration-ssh
+    rule: capy-ssh-production-user
+    reason: "Tailscale SSH login used by the Capy integration"
     expires: "2027-06-30"
 
 tests:
@@ -109,6 +119,7 @@ tests:
     - {src: "group:admins", dst: "tag:production", proto: tcp, port: 22}
     - {src: "group:admins", dst: "tag:candidate", proto: tcp, port: 22}
     - {src: "tag:ci", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 22}
   deny:
     - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
@@ -141,11 +152,19 @@ tests:
     - {src: "tag:production", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:ci", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:candidate", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
-    - {src: "tag:capy", dst: "tag:server", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:production", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:capy", proto: tcp, port: 22, from_stage: 2}
   ssh_accept:
     - {src: "group:operators", dst: "tag:agent", user: ubuntu}
     - {src: "group:admins", dst: "tag:production", user: ubuntu, action: check}
     - {src: "group:admins", dst: "tag:candidate", user: ubuntu}
+    - {src: "tag:capy", dst: "tag:production", user: ubuntu}
   ssh_deny:
     - {src: "group:operators", dst: "tag:agent", user: root}
     - {src: "group:operators", dst: "tag:production", user: root}
@@ -157,6 +176,9 @@ tests:
     - {src: "group:admins", dst: "tag:ci", user: root}
     - {src: "group:admins", dst: "tag:candidate", user: root}
     - {src: "group:admins", dst: "tag:retired", user: root}
+    - {src: "tag:capy", dst: "tag:production", user: root}
+    - {src: "tag:capy", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:capy", dst: "tag:candidate", user: ubuntu}
     - {src: "group:admins", dst: "tag:retired", user: ubuntu}
     - {src: "group:operators", dst: "tag:retired", user: ubuntu}
     - {src: "tag:retired", dst: "tag:production", user: ubuntu}
