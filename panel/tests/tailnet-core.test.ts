@@ -89,6 +89,14 @@ describe("host edits", () => {
     expect(bad(["tag:agent"]).ok).toBe(false);
   });
 
+  test("a key the host does not set cannot be created from the panel", () => {
+    const bare = realProjection();
+    delete bare.hosts.hosts.w1!.prefs.shields_up;
+    const r = reviewEdit(bare, healthyObserved(), { ...base, set: { "prefs.shields_up": true }, lockout_ack: true }, TODAY);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]).toContain("does not set");
+  });
+
   test("warn must exceed critical and a name must be a MagicDNS label", () => {
     expect(reviewEdit(p, healthyObserved(), { ...base, set: { "key.warn_days": 5 } }, TODAY).ok).toBe(false);
     expect(reviewEdit(p, healthyObserved(), { ...base, set: { name: "Bad Name" }, lockout_ack: true }, TODAY).ok).toBe(false);
@@ -116,6 +124,18 @@ describe("access edits", () => {
     expect(next.access.tests!.accept!.length).toBe(p.access.tests!.accept!.length + 1);
     expect(next.access.grants!.at(-1)!.id).toBe("admins-https-agent");
     expect(p.access.grants!.length).toBe(5);
+  });
+
+  test("a check rule gets a check test and a duplicate test is not added twice", () => {
+    const check = { op: "add_ssh_rule", id: "operators-check-agent", src: ["group:operators"], dst: ["tag:agent"], users: ["ubuntu"], action: "check", check_period: "12h" };
+    const edit = parseEdit({ kind: "access", reason: "t", ops: [check] });
+    if (!edit.ok || edit.value.kind !== "access") throw new Error("parse");
+    const next = applyAccessEdit(p, edit.value);
+    expect(next.access.tests!.ssh_accept!.at(-1)).toEqual({ src: "group:operators", dst: "tag:agent", user: "ubuntu", action: "check" });
+    expect(evaluate(next.access, [1, 2], TODAY).findings).toEqual([]);
+    const again = parseEdit({ kind: "access", reason: "t", ops: [{ op: "add_grant", id: "ops-ssh-agent-again", src: ["group:operators"], dst: ["tag:agent"], proto: "tcp", ports: [22] }] });
+    if (!again.ok || again.value.kind !== "access") throw new Error("parse");
+    expect(applyAccessEdit(p, again.value).access.tests!.accept!.length).toBe(p.access.tests!.accept!.length);
   });
 
   test("wildcards, legacy tags, undeclared selectors and root logins are rejected", () => {

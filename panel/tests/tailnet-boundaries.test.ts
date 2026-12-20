@@ -70,7 +70,7 @@ describe("fixtures and screenshots are synthetic", () => {
       const t = text(p);
       expect(t.match(/[A-Za-z0-9-]+\.ts\.net/g)?.filter((n) => !/^(tail-example|example)\.ts\.net$/.test(n)) ?? [], rel(p)).toEqual([]);
       expect(t.match(/\b100\.(?!64\.0\.)\d{1,3}\.\d{1,3}\.\d{1,3}\b/g) ?? [], rel(p)).toEqual([]);
-      expect(t, rel(p)).not.toMatch(/tskey-|@gmail\.|@[a-z0-9-]+\.(com|org|net|io)\b/i);
+      expect(t, rel(p)).not.toMatch(/tskey-|@gmail\.|@(?!example\.)[a-z0-9-]+\.(com|org|net|io)\b/i);
     }
   });
 });

@@ -173,7 +173,7 @@ const PREFLIGHT_TREE = encodeURIComponent("buildable,property[parameterDefinitio
 const APPLY_TREE = encodeURIComponent("builds[number,timestamp,duration,building,result,actions[lastBuiltRevision[SHA1]]]{0,25}");
 const COMMIT_DESCRIPTION = /^commit ([0-9a-f]{40})$/;
 const BRANCH_DESCRIPTION = /^branch (panel\/tailnet-[a-z0-9]{8,40}) ([0-9a-f]{40})$/;
-const REASON_LINE = /^(stale|gate failed|refused|not a managed host|unchanged)\b[^\n]{0,180}/im;
+const REASON_LINE = /^(stale|gate failed|refused|invalid request|validation failed|push failed|not a managed host)\b[^\n]{0,180}/im;
 
 class PreflightError extends Error {}
 const errMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));

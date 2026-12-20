@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { Access, Exception, Host, Projection, Rule, SshRule } from "./types";
+import { covers, portMatches } from "./evaluate";
+import type { Access, Exception, Host, NetTest, Projection, Rule, SshRule, SshTest } from "./types";
 
 export const HOST_KEYS = ["name", "tags", "prefs.ssh.mode", "prefs.accept_dns", "prefs.shields_up", "key.warn_days", "key.critical_days"] as const;
 export type HostKey = (typeof HOST_KEYS)[number];
@@ -102,10 +103,15 @@ export function validateHostEdit(p: Projection, edit: HostEdit): Validated<{ bef
   };
   for (const k of keys) {
     const next = edit.set[k];
+    if (get(k) === undefined) {
+      errors.push(`${edit.host} does not set ${k}; the panel edits only keys that already exist.`);
+      continue;
+    }
     if (JSON.stringify(next) === JSON.stringify(get(k))) continue;
     before[k] = get(k);
     after[k] = next;
   }
+  if (errors.length) return { ok: false, errors };
   if (Object.keys(after).length === 0) return { ok: false, errors: ["Nothing is changed: the values already equal the desired state."] };
   if ("name" in after && !NAME_RE.test(String(after.name))) errors.push("The host name must be a MagicDNS label (lower-case letters, digits and hyphens).");
   if ("tags" in after) {
@@ -166,9 +172,11 @@ export function validateAccessEdit(p: Projection, edit: AccessEdit, ctx: Validat
     }
     if (op.op === "add_grant") {
       checkSelectors(a, at, [...op.src, ...op.dst], errors);
+      if (new Set(op.ports).size !== op.ports.length) errors.push(`${at}: ports must be distinct.`);
       addedRules.add(op.id);
     } else if (op.op === "add_ssh_rule") {
       checkSelectors(a, at, [...op.src, ...op.dst], errors);
+      if (new Set(op.users).size !== op.users.length) errors.push(`${at}: users must be distinct.`);
       for (const u of op.users) {
         if (u === "root" || u === "*" || u === "autogroup:nonroot") errors.push(`${at}: ${u} is never allowed as an SSH account.`);
         else if (!USER_RE.test(u) || !existingSshUsers.has(u)) errors.push(`${at}: ${u} is not an account an existing SSH rule already uses.`);
@@ -177,7 +185,7 @@ export function validateAccessEdit(p: Projection, edit: AccessEdit, ctx: Validat
       if (op.action === "accept" && op.check_period) errors.push(`${at}: only a check rule takes a period.`);
       addedRules.add(op.id);
     } else if (op.op === "add_exception") {
-      const target = [...ruleIds(a), ...addedRules];
+      const target = [...(a.grants ?? []), ...(a.ssh_rules ?? [])].map((r) => r.id).concat([...addedRules]);
       if (!target.includes(op.rule)) errors.push(`${at}: ${op.rule} is not a rule.`);
       if (!DATE_RE.test(op.expires) || Number.isNaN(Date.parse(`${op.expires}T00:00:00Z`))) errors.push(`${at}: the expiry must be a date.`);
       else if (op.expires <= ctx.today) errors.push(`${at}: the expiry must be in the future.`);
@@ -194,6 +202,14 @@ export function validateAccessEdit(p: Projection, edit: AccessEdit, ctx: Validat
   return errors.length ? { ok: false, errors } : { ok: true, value: edit };
 }
 
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+
+const grantSatisfies = (r: Rule, t: NetTest) =>
+  r.src.some((s) => covers(s, t.src)) && r.dst.some((d) => covers(d, t.dst)) && ["any", t.proto ?? "tcp"].includes(r.proto ?? "tcp") && r.ports.some((p) => portMatches(p, t.port));
+
+const sshSatisfies = (r: SshRule, t: SshTest) =>
+  r.src.some((s) => covers(s, t.src)) && r.dst.some((d) => covers(d, t.dst)) && (r.users.includes(t.user) || (r.users.includes("autogroup:nonroot") && t.user !== "root")) && r.action === (t.action ?? "accept");
+
 export function applyAccessEdit(p: Projection, edit: AccessEdit): Projection {
   const next = clone(p);
   const a = next.access;
@@ -205,44 +221,36 @@ export function applyAccessEdit(p: Projection, edit: AccessEdit): Projection {
   t.accept ??= [];
   t.ssh_accept ??= [];
   t.ssh_deny ??= [];
+  const protectedSrc = (s: string) => (PROTECTED_SOURCES as readonly string[]).includes(s);
   for (const op of edit.ops) {
     if (op.op === "add_grant") {
-      const r: Rule = { id: op.id, ...(op.description ? { description: op.description } : {}), src: [...op.src], dst: [...op.dst], proto: op.proto, ports: [...op.ports] };
-      a.grants.push(r);
-      t.accept.push({ src: op.src[0]!, dst: op.dst[0]!, proto: op.proto, port: op.ports[0]! });
+      a.grants.push({ id: op.id, ...(op.description ? { description: op.description } : {}), src: [...op.src], dst: [...op.dst], proto: op.proto, ports: [...op.ports] });
+      const test: NetTest = { src: op.src[0]!, dst: op.dst[0]!, proto: op.proto, port: op.ports[0]! };
+      if (!t.accept.some((x) => same(x, test))) t.accept.push(test);
     } else if (op.op === "add_ssh_rule") {
-      const r: SshRule = { id: op.id, ...(op.description ? { description: op.description } : {}), src: [...op.src], dst: [...op.dst], users: [...op.users], action: op.action, ...(op.check_period ? { check_period: op.check_period } : {}) };
-      a.ssh_rules.push(r);
-      t.ssh_accept.push({ src: op.src[0]!, dst: op.dst[0]!, user: op.users[0]! });
-      for (const s of op.src) for (const d of op.dst) t.ssh_deny.push({ src: s, dst: d, user: "root" });
+      a.ssh_rules.push({ id: op.id, ...(op.description ? { description: op.description } : {}), src: [...op.src], dst: [...op.dst], users: [...op.users], action: op.action, ...(op.action === "check" ? { check_period: op.check_period } : {}) });
+      const accept: SshTest = { src: op.src[0]!, dst: op.dst[0]!, user: op.users[0]!, ...(op.action === "check" ? { action: "check" as const } : {}) };
+      if (!t.ssh_accept.some((x) => same(x, accept))) t.ssh_accept.push(accept);
+      for (const s of op.src) for (const d of op.dst) {
+        const deny: SshTest = { src: s, dst: d, user: "root" };
+        if (!t.ssh_deny.some((x) => same(x, deny))) t.ssh_deny.push(deny);
+      }
     } else if (op.op === "add_exception") {
-      const e: Exception = { id: op.id, rule: op.rule, reason: op.reason, expires: op.expires };
-      a.exceptions.push(e);
+      a.exceptions.push({ id: op.id, rule: op.rule, reason: op.reason, expires: op.expires });
     } else {
-      a.grants = a.grants.filter((r) => r.id !== op.rule);
-      a.ssh_rules = a.ssh_rules.filter((r) => r.id !== op.rule);
+      const grant = a.grants.find((r) => r.id === op.rule);
+      const ssh = grant ? undefined : a.ssh_rules.find((r) => r.id === op.rule);
       a.exceptions = a.exceptions.filter((e) => e.rule !== op.rule);
+      if (grant) {
+        a.grants = a.grants.filter((r) => r.id !== op.rule);
+        t.accept = t.accept.filter((x) => !(grantSatisfies(grant, x) && !a.grants!.some((r) => grantSatisfies(r, x)) && !protectedSrc(x.src)));
+      } else if (ssh) {
+        a.ssh_rules = a.ssh_rules.filter((r) => r.id !== op.rule);
+        t.ssh_accept = t.ssh_accept.filter((x) => !(sshSatisfies(ssh, x) && !a.ssh_rules!.some((r) => sshSatisfies(r, x)) && !protectedSrc(x.src)));
+      }
     }
   }
-  pruneTests(p.access, next.access, edit);
   return next;
-}
-
-function pruneTests(before: Access, after: Access, edit: AccessEdit): void {
-  const revoked = new Set(edit.ops.flatMap((o) => (o.op === "revoke" ? [o.rule] : [])));
-  if (revoked.size === 0) return;
-  const t = after.tests!;
-  const gone = [...(before.grants ?? []), ...(before.ssh_rules ?? [])].filter((r) => revoked.has(r.id));
-  const protectedSrc = (s: string) => (PROTECTED_SOURCES as readonly string[]).includes(s);
-  const portOf = (spec: number | string, port: number) => (typeof spec === "number" ? spec === port : String(spec) === "*" || String(spec) === String(port));
-  const touchesGrant = (s: string, d: string, port: number, proto: string) =>
-    gone.some((r) => "ports" in r && r.src.includes(s) && r.dst.includes(d) && (r.proto ?? "tcp") === proto && r.ports.some((p) => portOf(p, port)));
-  const stillCovered = (s: string, d: string, port: number, proto: string) =>
-    (after.grants ?? []).some((r) => r.src.includes(s) && r.dst.includes(d) && (r.proto ?? "tcp") === proto && r.ports.some((p) => portOf(p, port)));
-  t.accept = (t.accept ?? []).filter((x) => protectedSrc(x.src) || !touchesGrant(x.src, x.dst, x.port, x.proto ?? "tcp") || stillCovered(x.src, x.dst, x.port, x.proto ?? "tcp"));
-  const sshGone = gone.filter((r): r is SshRule => "users" in r);
-  const sshCovered = (s: string, d: string, u: string) => (after.ssh_rules ?? []).some((r) => r.src.includes(s) && r.dst.includes(d) && r.users.includes(u));
-  t.ssh_accept = (t.ssh_accept ?? []).filter((x) => protectedSrc(x.src) || !sshGone.some((r) => r.src.includes(x.src) && r.dst.includes(x.dst) && r.users.includes(x.user)) || sshCovered(x.src, x.dst, x.user));
 }
 
 export function affectedHosts(p: Projection, edit: Edit): string[] {
