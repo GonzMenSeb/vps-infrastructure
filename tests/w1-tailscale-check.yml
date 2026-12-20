@@ -1,0 +1,64 @@
+---
+- name: Check the w1 tailscale stages (read-only; exits non-zero until w1 is enrolled, pinned and healthy)
+  hosts: w1
+  become: true
+  gather_facts: false
+  check_mode: false
+  vars_files:
+    - ../vault.yml
+  vars:
+    tailscale_strict: true
+
+  tasks:
+    - name: Load the role defaults and w1's desired tailnet state
+      include_role:
+        name: tailscale
+        tasks_from: desired
+        public: true
+
+    - name: Observe the live Tailscale state without changing anything
+      import_role:
+        name: tailscale
+        tasks_from: observe
+
+    - name: C1 - assert w1 is healthy
+      assert:
+        that: tailscale_obs.state == 'healthy'
+        fail_msg: "tailscale is {{ tailscale_obs.state }} ({{ tailscale_obs.reason }}); next safe action: {{ tailscale_obs.next_action }}"
+        quiet: true
+
+    - name: C2 - assert the identity is pinned and matches
+      assert:
+        that:
+          - tailscale_obs.identity.pinned
+          - tailscale_obs.identity.match
+          - tailscale_obs.identity.tailnet_pinned
+          - tailscale_obs.identity.tailnet_match
+        fail_msg: pin the device and the tailnet in vault.yml (vault_tailscale_w1_node_id_sha256, vault_tailscale_tailnet_sha256); the enrollment playbook printed the hashes
+        quiet: true
+
+    - name: C3 - assert every owned preference equals the desired state
+      assert:
+        that: tailscale_obs.settings | dict2items | selectattr('value.owned') | selectattr('value.ok', 'equalto', false) | list | length == 0
+        fail_msg: "a setting drifted: {{ tailscale_obs.settings | dict2items | selectattr('value.ok', 'equalto', false) | map(attribute='key') | list }}"
+        quiet: true
+
+    - name: C4 - assert the key is outside its warning window
+      assert:
+        that: tailscale_obs.key.state in ['ok', 'none']
+        fail_msg: "the node key is {{ tailscale_obs.key.state }}; see the key expiry section of tailnet-runbook.md"
+        quiet: true
+
+    - name: C5 - assert OpenSSH still answers on the public address
+      wait_for:
+        port: 22
+        host: "{{ ansible_host }}"
+        timeout: 10
+      delegate_to: localhost
+      become: false
+
+    - name: Report
+      debug:
+        msg: >-
+          w1 tailnet check passed: device={{ tailscale_obs.identity.node_id_fp }} key={{ tailscale_obs.key.state }}
+          peers={{ tailscale_obs.peers.visible }} online={{ tailscale_obs.peers.online }}

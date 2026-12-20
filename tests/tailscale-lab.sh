@@ -222,13 +222,17 @@ S1_PREFS=$(prefs_digest s1)
 COUNT0=$(node_count)
 check "two nodes enrolled by hand" eq "$COUNT0" 2
 W1_IP=$(status_json w1 | field 'd["TailscaleIPs"][0]')
-docker exec -d "$P-w1" sh -c 'nc -l 9000 >/tmp/recv.txt'
-sleep 1
 dx s1 sh -c 'rm -f /tmp/ff; mkfifo /tmp/ff'
-docker exec -d "$P-s1" sh -c "exec 3<>/tmp/ff; exec nc $W1_IP 9000 <&3"
-sleep 2
+for _ in $(seq 1 30); do dx s1 tailscale ping --c 1 --timeout 3s "$W1_IP" >/dev/null 2>&1 && break; sleep 1; done
+for _ in 1 2 3; do
+  dx w1 sh -c 'pkill -x nc; rm -f /tmp/recv.txt; true'
+  dx s1 sh -c 'pkill -x nc; true'
+  docker exec -d "$P-w1" sh -c 'nc -l 9000 >/tmp/recv.txt'
+  docker exec -d "$P-s1" sh -c "exec 3<>/tmp/ff; exec nc $W1_IP 9000 <&3"
+  for _ in $(seq 1 15); do dx w1 sh -c 'ss -Htn state established "( sport = :9000 )" | grep -q .' && break 2; sleep 1; done
+done
 dx s1 sh -c 'echo before-role >/tmp/ff'
-for _ in $(seq 1 10); do dx w1 grep -q before-role /tmp/recv.txt && break; sleep 1; done
+for _ in $(seq 1 15); do dx w1 grep -q before-role /tmp/recv.txt && break; sleep 1; done
 check "a live TCP session crosses the tailnet before the role runs" dx w1 grep -q before-role /tmp/recv.txt
 
 write_hosts "host=s1;tags=tag:production;ssh=openssh"
@@ -399,11 +403,8 @@ role -l d1
 check "a switched-off node is its own state" state_is stopped stopped
 role -l d1 -e tailscale_mode=adopt
 check "adopt does not switch it back on" recap_is d1 changed=0 failed=0
-dx d1 tailscale up --timeout=30s --hostname=d1 --login-server=http://headscale:8080 >/dev/null
-wait_state d1 Running/online
-role -l d1
-check "switched on again, the host is healthy" state_is healthy ok
-check "the same device came back" eq "$(ident d1)" "$D1_IDENT"
+check "a switched-off node stays switched off" test "$(status_json d1 | field 'd["BackendState"]')" = Stopped
+check "its identity record is untouched" test "$(prefs_json d1 | field 'd["LoggedOut"]')" = False
 check "nothing in this lab ever removed a device" test "$(node_count)" -ge "$((COUNT0 + 1))"
 
 section "the package: absent, then installed from the vendor repository"

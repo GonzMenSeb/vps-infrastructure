@@ -1,0 +1,133 @@
+# Tailnet runbook: s1 and w1
+
+How private access to `s1` (production) and `w1` (the agent host) is declared, observed, enrolled, replaced and recovered. Everything here is generic: the repo is public, so real names, addresses, the tailnet name and account identifiers live only in `vault.yml`, in the controller's private files and in the operator's head. The map of the pieces is `infra/tailnet/README.md`; the rules a future change must keep are in `CLAUDE.md` ("Tailscale").
+
+## 1. What a routine deploy does to Tailscale
+
+`playbook.yml` runs `roles/tailscale` right after `base`. For `s1`, `infra/tailnet/hosts.yml` says `apply: observe`, so the role only reads: it runs the observer, prints one line and goes on.
+
+```
+tailscale: state=healthy reason=ok next_action=none mode=observe device=<8 hex> key=ok drift=[] warnings=[...]
+```
+
+| `state` | Meaning | Next safe action | A deploy changes anything? |
+| --- | --- | --- | --- |
+| `healthy` | enrolled, running, name, tags and owned preferences as declared | none | no |
+| `drift` | an owned setting differs (the line lists which) | `fix_drift`: edit `hosts.yml` or adopt (section 4) | only owned preferences, only `apply: adopt` |
+| `not_installed` | no `tailscale` binary | `install_package` | only with `tailscale_install` |
+| `daemon_down` | binary present, daemon not answering | `restore_daemon`: `systemctl status tailscaled` | no |
+| `new_host` | never enrolled (no node key) | `enroll_new_host` (section 6) | no |
+| `key_expired` | enrolled before, node key expired | `reauthenticate_expired_key` (section 8) | no |
+| `pending_approval` | waiting for admin device approval | `approve_device` in the admin console | no |
+| `stopped` | enrolled but switched off | `start_tailscale` | no |
+| `transient_outage` | control plane unreachable after 3 retries of 5 s | `wait_retry`; check the host's internet | no |
+| `name_conflict` | holds `name-1` because another device owns the canonical name | `resolve_name_conflict` in the admin console | no |
+| `identity_mismatch` | the device or the tailnet differs from its pin | `investigate_identity` | **no, and the play fails** |
+
+It never logs out, removes, re-enrolls, retags or restarts anything, and never mints a key. `--skip-tags tailscale` or `-e tailscale_enabled=false` skips it if it ever gets in the way of an emergency deploy.
+
+To look at s1 or w1 yourself, read-only, from the repo root with the vault password: `ansible-playbook playbook.yml --tags tailscale --check --limit s1`. For w1: `ansible-playbook tests/w1-tailscale-check.yml` (exits non-zero until it is enrolled, pinned and healthy).
+
+## 2. Pin the identity (once per host, after the first healthy observation)
+
+An unpinned host reports `identity_unpinned` and is never enforced. To pin it:
+
+```
+ansible-playbook playbook.yml --tags tailscale --limit s1 -e tailscale_expose_pin=true
+ansible-vault edit vault.yml     # vault_tailscale_s1_node_id_sha256, vault_tailscale_tailnet_sha256
+```
+
+The values are hashes of the stable device ID and of the MagicDNS suffix. After they are set, a run on a machine that is not that device (a rebuilt or cloned server answering for the name, a wrong tailnet) fails with `identity_mismatch` before anything else happens. Replacing a host changes its pin: the replacement workflow prints the new value (section 7).
+
+## 3. First merge: why s1 is untouched
+
+The merge deploys s1 automatically. The role in `observe` mode runs only `command` tasks with `changed_when: false`; `tailscale_install`, `tailscale_enroll`, the unlock list and the pins default to nothing; s1's `hosts.yml` entry equals what is live. The proof is repeatable: `bash tests/tailnet-gate.sh` asserts the defaults, and the real playbook against s1 reports `state=healthy` and `changed=0` in check mode and in a real run (the PR records the run).
+
+## 4. Adopting s1 in place (a separate step, brought to the owner)
+
+Adoption means `apply: adopt` for s1 so the role converges owned preferences. It is not part of the first merge.
+
+1. Run `ansible-playbook playbook.yml --tags tailscale --limit s1 --check -e tailscale_mode=adopt`. With the current `hosts.yml` the expected result is `changed=0`; any "tailscale set" line is a difference the file and the host disagree about. Resolve each in the file, not on the host.
+2. Change `apply` to `adopt` in `hosts.yml` in a reviewed commit. A preference you did not list stays unowned.
+3. Hostname, `ssh`, `accept_dns`, `shields_up` and exit node need a second key: name them in `tailscale_unlocked_settings` (a `host_vars/s1.yml` line, committed with the change that needs it) after a second login path is verified (section 9).
+4. Tags are not part of adoption. `tag:server` becomes `tag:production` only through the policy rollout (section 5) and the admin console, or by replacing the host.
+
+What can go wrong and how it is contained: before the first `tailscale set` the role records the previous values, arms a dead-man timer (300 s) that restores them, re-observes after the change and restores them itself if anything differs; the timer is stopped on success. Reverting later is the same file edit plus a deploy, or, on the host as root, `/usr/local/sbin/tailscale-prefs-rollback`.
+
+## 5. Policy: who can reach what
+
+The access model lives in `infra/tailnet/access.yml` and is applied only by the separate Terraform root `infra/tailnet/policy/` (see its README for the commands and the OAuth client it needs). Order of operations for the first rollout, each step reviewed and verified before the next:
+
+1. `make export-current` and `make import` on the controller; review the plan privately. Stage 0 adopts the live policy verbatim.
+2. Stage 1 (additive): the intended rules are added next to the existing broad ones. Verify with the peer checks (section 10) and from a second device.
+3. Retag `s1` and `w1` to `tag:production` and `tag:agent` (admin console or the replacement workflow), then change `tags` in `hosts.yml` in the same sitting; until then `drift: tags` is expected and harmless.
+4. Stage 2 removes the broad legacy rules. `evaluate.py --stage 2` prints a readiness note listing hosts that still carry a legacy tag; do not apply stage 2 while it does.
+5. Roll back any step with `make rollback` (it re-applies the policy saved before the last apply) or, if the controller is not at hand, restore the previous version from the admin console's policy history.
+
+No Jenkinsfile, JCasC job, playbook, role or panel path can apply policy; `tests/tailnet-policy-gate.sh` checks that.
+
+## 6. Enrolling a new host (w1, or a replacement)
+
+One-time setup on the controller: an OAuth client for enrollment with the minimum scopes (`auth_keys` restricted to the tags `tag:candidate`, `tag:agent`, `tag:production`, `tag:ci`; plus `devices:core` only if you also run replacements), its id and secret in a mode 0600 file outside the repo (`~/.config/tailnet/enroll.env`: `TAILNET_ENROLL_CLIENT_ID` and `TAILNET_ENROLL_CLIENT_SECRET_FILE`). The exact steps are in `infra/tailnet/enroll/README.md`.
+
+For w1 the stages are the agent_host stages' siblings. Always from tmux, with `ssh root@<w1 public address>` open in a second terminal, and each stage as `--check --diff` first, repeating every `-e` on the check:
+
+```
+ansible-playbook tests/w1-tailscale-preflight.yml
+# T0 observe (read-only)
+ansible-playbook w1-playbook.yml --tags tailscale -e tailscale_enabled=true --check --diff
+# T1 install the package (only if the observation says not_installed)
+ansible-playbook w1-playbook.yml --tags tailscale -e tailscale_enabled=true -e tailscale_mode=adopt -e tailscale_install=true
+# T2 enroll (mints a single-use key on the controller, hands it over on stdin)
+ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" --check
+ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'"
+# T3 pin the printed hashes in vault.yml (section 2), then
+ansible-playbook tests/w1-tailscale-check.yml
+ansible-playbook tests/w1-health-check.yml
+```
+
+If w1 is already enrolled, T0 reports `healthy` or `drift` and T1 and T2 do nothing (enrolling an enrolled host is refused as a no-op). T4 is adoption of preferences (section 4) and is only needed if T0 shows drift. A stage that fails leaves the host as it found it: the enrollment step either completes (`Running`) or the daemon stays `NeedsLogin`, and nothing is cloned.
+
+w1's `hosts.yml` entry says `tag:agent` and `ssh.mode: openssh`: Tailscale SSH stays off so the `agent_host` OpenSSH policy is the one that applies on the tailnet address too. T0 shows what it really carries; if its tags differ, `drift: tags` is reported and nothing is changed.
+
+## 7. Replacing a host (s1)
+
+The workflow is `infra/tailnet/enroll/replace.py` (its README is the procedure): `plan`, `candidate`, `verify-candidate`, `retire`, `promote`, `verify-canonical`, with `abort` before `retire` and `recover` after it, for a reachable source and for a lost one. The identity of the old host is always checked against the pin first; a new device is enrolled under a temporary candidate name with `tag:candidate` (reachable by administrators only), verified from a peer, the old device is moved to `tag:retired` and renamed so the canonical name is free, and only then is the candidate promoted and the canonical name verified to reach the new device ID. Node state is never copied. It is callable from the migration flow (#42): run `plan`, `candidate` and `verify-candidate` while the old host still serves, and `retire`, `promote`, `verify-canonical` as the cutover step; afterwards put the new pin in `vault.yml` and re-point anything that used a fixed tailnet address (the new device gets a new one; the private inventory lists such consumers, the plan prints their count).
+
+## 8. Key expiry
+
+A node key that expires drops the host from the tailnet: Capy's route, the panel's peer checks and any peer connection stop at once, while public OpenSSH keeps working. s1's key was measured on 2026-12-20 with about 142 days left (the default 180-day lifetime, expiry enabled on a tagged node), so it expires around the middle of May 2027.
+
+* Detect: `state=key_expired`; the key state `warn`/`critical` in the deploy line before that (thresholds `warn_days: 30`, `critical_days: 7` in `hosts.yml`); the `TailnetKeyExpiring` alert once the monitoring pull request is deployed.
+* Prevent (preferred): in the admin console open the machine, choose "Disable key expiry", then set `key.expiry: disabled` for that host in `hosts.yml`. No host action, nothing restarts. The role reports `drift: key_expiry` until the console and the file agree.
+* Renew before expiry if expiry is kept: re-authenticate the same device with a single-use key from the enrollment tooling (`tailscale up --force-reauth --auth-key=file:/dev/stdin`, plus the host's current non-default flags, as root on the host). Expected to keep the device ID; check the 8-hex `device=` fingerprint before and after, and update the pin if it changed. This path was not rehearsed on a real tailnet (the Headscale lab cannot reproduce re-authentication of a tagged node): rehearse it on a disposable node first.
+* Already expired: the host is `key_expired`. Do not enroll again. Use the emergency access below, then renew as above or replace the host.
+
+## 9. Emergency access that does not depend on Tailscale, the panel or the pipeline
+
+Nothing in this chain uses the tailnet, the admin panel or Jenkins:
+
+1. Public OpenSSH as `ubuntu` with your key (password login is off on every host): `ssh ubuntu@<address from vault_main_vps_ip>` for s1, `vault_w1_ip` for w1. `ansible.cfg` and the playbooks reach hosts this way; the tailnet is never the deploy channel.
+2. Run the playbooks by hand from a laptop that holds `.vault_pass`: `ansible-playbook playbook.yml --tags <role>`; the panel and `vps-deploy` are conveniences, not requirements.
+3. The provider console or rescue mode (the OVH manager for s1; the w1 provider VNC and root console password are in `vault.yml`) when SSH itself is unreachable.
+4. To take Tailscale out of the picture on a host, as root on it: `systemctl disable --now tailscaled`. This does not remove the device from the tailnet and is reversible with `systemctl enable --now tailscaled`.
+5. Policy is recovered with `make rollback` on the controller, or from the policy history in the admin console.
+
+Before any preference change that can cut the tailnet route (section 4), prove step 1 from a second terminal first; the w1 preflight does it for you.
+
+## 10. Verifying from another device
+
+* Connectivity, unexpected identity and key expiry run from timers on the hosts once monitoring is enabled; ssh and persistent-session checks run from an authorized client with `infra/tailnet/peer-check.py`, and their result is recorded where the panel reads it. A check older than its `max_age` is reported as stale, not as failed. See `infra/tailnet/MONITORING.md`.
+* By hand, from any authorized peer: `ssh ubuntu@<name>` must work and `ssh root@<name>` must be refused; on w1, start `tmux`, disconnect, reconnect and attach to the same session.
+
+## 11. Rollback by component
+
+| Component | Rollback |
+| --- | --- |
+| The role everywhere | `tailscale_enabled: false` in `host_vars/<host>.yml` (or `--skip-tags tailscale` for one run). Observe mode installed nothing |
+| Preferences changed by adopt | on the host as root `/usr/local/sbin/tailscale-prefs-rollback` (automatic after 300 s if a run was cut off), then fix `hosts.yml` |
+| Package installed by the role | `apt-get remove tailscale`, remove `/etc/apt/sources.list.d/tailscale.list`; not applicable on s1 |
+| A bad enrollment | the new device is the only thing created: remove it in the admin console; the host returns to `new_host` after `tailscale logout` run by you as root, never by a role |
+| Policy | `make rollback`, or the admin console's policy history |
+| Replacement | `replace.py abort` before `retire`, `replace.py recover` after it; a lost source cannot be recovered, only completed |
+| Monitoring and peer checks | `tailscale_reporting_enabled: false`, then `systemctl disable --now tailnet-report.timer` on the host |

@@ -13,6 +13,7 @@ trap 'rm -rf "$GATE_TMP"' EXIT
 export ANSIBLE_NOCOWS=1 NO_COLOR=1 PYTHONWARNINGS=ignore
 ROLE=roles/tailscale
 PLAYBOOKS=(playbook.yml w1-playbook.yml tailscale-enroll-playbook.yml)
+W1_TESTS=(tests/w1-tailscale-preflight.yml tests/w1-tailscale-check.yml)
 FAILS=0
 
 pass() { echo "PASS $1"; }
@@ -33,6 +34,8 @@ stage_tree() {
   [ ! -d "$t" ] || return 0
   mkdir -p "$t"
   cp ansible.cfg inventory.yml "${PLAYBOOKS[@]}" "$t/"
+  mkdir -p "$t/tests"
+  cp "${W1_TESTS[@]}" "$t/tests/"
   for d in roles group_vars host_vars infra; do ln -s "$PWD/$d" "$t/$d"; done
   printf -- '---\nvault_main_vps_ip: gate\nvault_w1_ip: gate\nvault_jenkins_vps_ip: gate\n' >"$t/vault.yml"
 }
@@ -46,12 +49,14 @@ echo unused >"$GATE_TMP/vault-pass"
 check_syntax() {
   tree_ansible -i 's1,' --syntax-check playbook.yml &&
     tree_ansible -i 'w1,' --syntax-check w1-playbook.yml &&
-    tree_ansible -i 'w1,' -e tailscale_enroll_hosts=w1 --syntax-check tailscale-enroll-playbook.yml
+    tree_ansible -i 'w1,' -e tailscale_enroll_hosts=w1 --syntax-check tailscale-enroll-playbook.yml &&
+    tree_ansible -i 'w1,' --syntax-check tests/w1-tailscale-preflight.yml &&
+    tree_ansible -i 'w1,' --syntax-check tests/w1-tailscale-check.yml
 }
 
 check_lint() {
   local out
-  out=$(ansible-lint w1-playbook.yml tailscale-enroll-playbook.yml "$ROLE" 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g') || true
+  out=$(ansible-lint w1-playbook.yml tailscale-enroll-playbook.yml "${W1_TESTS[@]}" "$ROLE" 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g') || true
   grep -qF 'Passed: 0 failure(s), 0 warning(s)' <<<"$out" || { tail -n 25 <<<"$out"; return 1; }
 }
 
@@ -207,7 +212,7 @@ check_routine_cannot_enroll() {
 check_hygiene() {
   local base added hits=0 ipv4 email
   base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)
-  ipv4='(?<![0-9.])(?!(?:127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.64\.0\.0|172\.1[6-9]\.0\.0)(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
+  ipv4='(?<![0-9.])(?!(?:127\.0\.0\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.64\.0\.0|172\.1[6-9]\.0\.0)(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
   email='[A-Za-z0-9._+-]+@(?!(?:openssh\.com|libssh\.org)(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
   added=$(git diff -U0 "$base" -- . ':!tests/tailnet-gate.sh' | grep '^+' | grep -v '^+++' || true)
   grep -nP "$ipv4" <<<"$added" | grep -vE '1\.[0-9]+\.[0-9]+(\.[0-9]+)?-|[0-9]\.[0-9]+\.[0-9]+\.[0-9]+(/|-)[0-9a-f]{7}' && hits=1 || true

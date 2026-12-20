@@ -1,0 +1,95 @@
+---
+- name: Preflight for the w1 tailscale stages (read-only)
+  hosts: w1
+  become: true
+  gather_facts: false
+  check_mode: false
+  vars_files:
+    - ../vault.yml
+  vars:
+    tailscale_preflight_root_path: true
+    tailscale_strict: false
+
+  tasks:
+    - name: Load the role defaults and w1's desired tailnet state
+      include_role:
+        name: tailscale
+        tasks_from: desired
+        public: true
+
+    - name: P1 - assert the controller runs inside tmux or screen
+      assert:
+        that: (lookup('env', 'TMUX') | length > 0) or (lookup('env', 'STY') | length > 0)
+        fail_msg: run the stages from a tmux or screen session so a dropped terminal does not leave a stage half done
+        quiet: true
+
+    - name: P2 - assert the controller reaches w1 over its public address, never over the tailnet
+      assert:
+        that:
+          - not (ansible_host is match('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.'))
+          - not (ansible_host is search('\.ts\.net$'))
+        fail_msg: ansible_host for w1 must be the public address, not a tailnet address, so a tailnet change cannot cut the deploy channel
+        quiet: true
+
+    - name: P3 - open a root login over a separate channel as break-glass
+      command:
+        argv: [ssh, -o, BatchMode=yes, -o, ConnectTimeout=10, -o, StrictHostKeyChecking=yes, "root@{{ ansible_host }}", "true"]
+      delegate_to: localhost
+      become: false
+      register: tailscale_pf_root
+      changed_when: false
+      failed_when: false
+      when: tailscale_preflight_root_path | bool
+
+    - name: P3 - assert the root login worked
+      assert:
+        that: tailscale_pf_root.rc == 0
+        fail_msg: >-
+          the controller cannot open ssh root@host (rc {{ tailscale_pf_root.rc }}); the independent recovery session would
+          not work, or pass -e tailscale_preflight_root_path=false after proving another route
+        quiet: true
+      when: tailscale_preflight_root_path | bool
+
+    - name: P4 - read where sshd listens
+      shell: ss -H -ltn 'sport = :22' | awk '{print $4}'
+      register: tailscale_pf_listen
+      changed_when: false
+
+    - name: P4 - assert OpenSSH also listens on a non-tailnet address
+      assert:
+        that: >-
+          tailscale_pf_listen.stdout_lines
+          | reject('match', '^(100\.|\[?fd7a:)') | list | length > 0
+        fail_msg: sshd listens only on tailnet addresses; the host would be unreachable if the tailnet fails
+        quiet: true
+
+    - name: P5 - read the apt service states
+      command: systemctl is-active apt-daily.service apt-daily-upgrade.service
+      register: tailscale_pf_apt
+      changed_when: false
+      failed_when: false
+
+    - name: P5 - assert apt is idle
+      assert:
+        that: "'active' not in tailscale_pf_apt.stdout_lines"
+        fail_msg: an apt job is running; wait for it to finish and re-run
+        quiet: true
+
+    - name: P6 - observe the live Tailscale state without changing anything
+      import_role:
+        name: tailscale
+        tasks_from: observe
+
+    - name: P6 - report the state and the stage it allows
+      debug:
+        msg: >-
+          tailscale on w1: state={{ tailscale_obs.state }} reason={{ tailscale_obs.reason }}
+          next_action={{ tailscale_obs.next_action }} device={{ tailscale_obs.identity.node_id_fp | default('none', true) }}
+          settings_drift={{ tailscale_obs.settings | dict2items | selectattr('value.ok', 'equalto', false) | map(attribute='key') | list }}
+          allowed_stage={{ {'not_installed': 'install', 'new_host': 'enroll', 'healthy': 'adopt or check', 'drift': 'adopt or check'}.get(tailscale_obs.state, 'none: fix ' ~ tailscale_obs.next_action ~ ' first') }}
+
+    - name: P6 - refuse any stage on a host that is not what it was pinned as
+      assert:
+        that: tailscale_obs.state != 'identity_mismatch'
+        fail_msg: the device identity does not match the pin; do not apply any stage (see tailnet-runbook.md)
+        quiet: true

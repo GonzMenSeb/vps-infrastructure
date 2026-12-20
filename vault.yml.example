@@ -122,6 +122,14 @@ vault_jenkins_vps_ip: "CHANGE_ME"   # e.g. 203.0.113.11
 vault_w1_ip: "CHANGE_ME"            # e.g. 203.0.113.12
 vault_w1_root_password: "CHANGE_ME"   # w1 root console password (not an ssh login: password auth is off)
 vault_w1_vnc_password: "CHANGE_ME"    # w1 provider VNC password
+
+# Tailnet identity pins (roles/tailscale). Hashes only, never the device ID or the tailnet name: the sha256
+# of the stable device ID and of the MagicDNS suffix. An empty value means "not pinned yet" (observed and
+# reported, never enforced). `ansible-playbook playbook.yml --tags tailscale -e tailscale_expose_pin=true`
+# prints them; a mismatch fails the play before anything is touched. Replacing a host changes its pin.
+vault_tailscale_s1_node_id_sha256: ""
+vault_tailscale_w1_node_id_sha256: ""
+vault_tailscale_tailnet_sha256: ""
 vault_domain: "CHANGE_ME"            # e.g. example.com
 vault_acme_email: "CHANGE_ME"       # email used for Let's Encrypt registration
 
