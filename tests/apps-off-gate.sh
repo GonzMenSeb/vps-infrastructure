@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline bar for "an app turned off on purpose is off, not down" (the *_enabled switches in
-# group_vars/all.yml). It renders the Alloy config, the Prometheus rules and the Jenkins casc.yml.j2 for
+# app-switches.yml, plus metabase_enabled and llm_inference_enabled in group_vars/all.yml). It renders the Alloy config, the Prometheus rules and the Jenkins casc.yml.j2 for
 # every combination that matters and checks that an app that is off has no probe, no scrape, no alert and
 # a disabled Jenkins job, that an app that is on has all of them, that each app role routes on its flag
 # and that tests/health-check.yml skips an app that is off. promtool and `alloy fmt` run from the
@@ -147,6 +147,37 @@ for app in APPS:
     bad = [l.strip() for l in hc.splitlines() if reg + ".stdout | length > 0" in l and f"{app}_enabled | bool and" not in l]
     check(f"health-check: every {app} assertion is skipped while {app} is off", not bad, "\n".join(bad))
 check("health-check: it says which services are off", "Report the services that are turned off on purpose" in hc)
+
+# The report task is the one task in tests/health-check.yml that no render, lint or syntax check evaluates (the
+# play needs s1), and it failed every s1-deploy after the deploy (#91, 20 Dec 2026). Run the task itself, as written
+# in the file, under ansible-playbook on localhost for every switch combination, and read what it printed.
+report_task = next((t for play in yaml.safe_load(hc) for t in play.get("tasks", []) if t.get("name", "").startswith("Report the services that are turned off on purpose")), None)
+check("health-check: the report task is found", report_task is not None)
+HC_SWITCHES = {"Miplata": "miplata_enabled", "Categorizer": "categorizer_enabled", "DecaBot": "decabot_enabled", "Brújula": "brujula_enabled",
+               "Huella": "huella_enabled", "Metabase": "metabase_enabled", "LLM inference": "llm_inference_enabled"}
+HC_FILES = {flag: ("app-switches.yml" if flag.split("_")[0] in APPS else "group_vars/all.yml") for flag in HC_SWITCHES.values()}
+if report_task is not None:
+    for variant, extra in {**variants, "everything-on": {**{f"{a}_enabled": True for a in APPS}, "llm_inference_enabled": True, "metabase_enabled": True}}.items():
+        out = tmp / f"report-{variant}"
+        out.mkdir()
+        (out / "extra.json").write_text(json.dumps(extra))
+        (out / "play.json").write_text(json.dumps([{
+            "hosts": "localhost", "connection": "local", "gather_facts": False,
+            "vars": {"ansible_python_interpreter": "{{ ansible_playbook_python }}"},
+            "vars_files": [str(root / "group_vars/all.yml"), str(root / "app-switches.yml")],
+            "tasks": [{**report_task, "register": "report"},
+                      {"ansible.builtin.copy": {"dest": str(out / "said.json"), "content": "{{ report.results | rejectattr('skipped', 'defined') | map(attribute='msg') | list | to_json }}"}}],
+        }]))
+        r = subprocess.run(["ansible-playbook", "-e", f"@{out/'extra.json'}", str(out / "play.json")], cwd=tmp, env=dict(os.environ, ANSIBLE_CONFIG=str(tmp / "ansible.cfg")), capture_output=True, text=True)
+        if r.returncode:
+            check(f"health-check report task runs under ansible-playbook ({variant})", False, (r.stdout + r.stderr)[-900:])
+            continue
+        said = json.loads((out / "said.json").read_text())
+        want = {n: f for n, f in HC_SWITCHES.items() if not extra.get(f)}
+        got = {m.split(" is turned off on purpose")[0] for m in said}
+        check(f"health-check report task ({variant}): says exactly the services that are off", got == set(want) and len(said) == len(want), f"said {sorted(got)}, expected {sorted(want)}")
+        check(f"health-check report task ({variant}): names the file each switch lives in",
+              all(f"({HC_SWITCHES[m.split(' is turned off on purpose')[0]]}: false in {HC_FILES[HC_SWITCHES[m.split(' is turned off on purpose')[0]]]})" in m for m in said), "\n".join(said))
 
 # YAML 1.1, which is what Ansible's loader and PyYAML implement, reads a bare on, off, yes or no as a boolean, so a
 # mapping KEY spelled that way is True or False and `item.on` does not exist. tests/health-check.yml's report loop
