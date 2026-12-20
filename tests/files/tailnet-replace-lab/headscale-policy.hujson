@@ -1,0 +1,14 @@
+{
+  "tagOwners": {
+    "tag:production": ["lab@"],
+    "tag:agent": ["lab@"],
+    "tag:ci": ["lab@"],
+    "tag:candidate": ["lab@"],
+    "tag:retired": ["lab@"]
+  },
+  "acls": [
+    {"action": "accept", "src": ["tag:agent"], "dst": ["tag:production:*", "tag:agent:*", "tag:candidate:*"]},
+    {"action": "accept", "src": ["tag:production"], "dst": ["tag:agent:*"]}
+  ],
+  "ssh": []
+}

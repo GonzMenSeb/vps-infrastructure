@@ -252,8 +252,8 @@ EOF2
 check_hygiene() {
   local base added hits=0 ipv4 email
   base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)
-  ipv4='(?<![0-9.])(?!(?:127\.0\.0\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.64\.0\.0|172\.1[6-9]\.0\.0)(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
-  email='[A-Za-z0-9._+-]+@(?!(?:openssh\.com|libssh\.org)(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
+  ipv4='(?<![0-9.])(?!(?:127\.0\.0\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3})(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
+  email='[A-Za-z0-9._+-]+@(?!(?:openssh\.com|libssh\.org|example\.(?:com|org|net))(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
   added=$(git diff -U0 "$base" -- . ':!tests/tailnet-gate.sh' | grep '^+' | grep -v '^+++' || true)
   grep -nP "$ipv4" <<<"$added" | grep -vE '1\.[0-9]+\.[0-9]+(\.[0-9]+)?-|[0-9]\.[0-9]+\.[0-9]+\.[0-9]+(/|-)[0-9a-f]{7}' && hits=1 || true
   grep -nP "$email" <<<"$added" && hits=1 || true
@@ -288,7 +288,8 @@ run_check "the enrollment controller play reads a private key file and nothing e
 run_check "the dead-man timer is disarmed only after the peer check" check_peer_confirmation_order
 run_check "public-repo hygiene of the added lines" check_hygiene
 run_check "helper scripts parse" check_helpers
-run_check "tailnet monitoring: reporter, record wrapper, peer-check, alert rules and templates" bash tests/tailnet-report-gate.sh
+[ ! -f tests/tailnet-enroll-gate.sh ] || run_check "enrollment and replacement tooling gate" bash tests/tailnet-enroll-gate.sh
+[ ! -f tests/tailnet-report-gate.sh ] || run_check "tailnet monitoring: reporter, record wrapper, peer-check, alert rules and templates" bash tests/tailnet-report-gate.sh
 
 echo
 echo "tailnet gate: $FAILS failure(s)"

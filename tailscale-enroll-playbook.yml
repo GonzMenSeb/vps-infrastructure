@@ -1,32 +1,75 @@
 ---
 # Explicit enrollment of one new host. Never part of vps-deploy: run it from a trusted controller, one host at a
-# time, with a single-use key that something else minted and wrote to a private file (mode 0600, outside the repo).
-# The key is read here, held in memory for the enrollment play and handed to the host on stdin.
+# time. The single-use key is either read from a private file (mode 0600, outside the repo) that something else
+# minted, or minted here by infra/tailnet/enroll/mint_key.py through the tag-restricted OAuth client in the
+# controller's private environment (see infra/tailnet/enroll/README.md). Either way it is held in memory for the
+# enrollment play and handed to the host on stdin.
 #   ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 \
 #     -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_file=<private file> --check   # then the real run
-- name: Read a single-use enrollment key on the controller
+#   ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 \
+#     -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_tag=tag:agent --check          # then the real run
+- name: Read or mint a single-use enrollment key on the controller
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
+  vars:
+    tailscale_enroll_key_file: ""
+    tailscale_enroll_key_ttl: 600
   tasks:
-    - name: Require exactly one named host and a private key file
+    - name: Require exactly one named host
       assert:
         that:
           - tailscale_enroll_hosts is defined
           - tailscale_enroll_hosts in groups['all']
           - "',' not in tailscale_enroll_hosts"
           - tailscale_enroll_confirm | default('') == 'enroll ' ~ tailscale_enroll_hosts
-          - tailscale_enroll_key_file is defined
-        fail_msg: >-
-          Name one inventory host in tailscale_enroll_hosts, confirm it with tailscale_enroll_confirm="enroll <host>"
-          and give the single-use key as a private file in tailscale_enroll_key_file
+        fail_msg: Name one inventory host in tailscale_enroll_hosts and confirm it with tailscale_enroll_confirm="enroll <host>"
         quiet: true
+
+    - name: Require a tag and a short lifetime for a key minted here
+      assert:
+        that:
+          - tailscale_enroll_key_tag is defined
+          - tailscale_enroll_key_ttl | string is match('^[0-9]+$')
+          - tailscale_enroll_key_ttl | int > 0
+          - tailscale_enroll_key_ttl | int <= 3600
+        fail_msg: >-
+          Without tailscale_enroll_key_file the key is minted here: give the tag in tailscale_enroll_key_tag
+          (one of infra/tailnet/enroll/allowed-tags) and keep tailscale_enroll_key_ttl between 1 and 3600 seconds
+        quiet: true
+      when: tailscale_enroll_key_file | length == 0
+
+    - name: Say that check mode mints nothing
+      debug:
+        msg: >-
+          Check mode: no key is minted and no OAuth request is made. The real run mints one single-use,
+          non-ephemeral key for {{ tailscale_enroll_key_tag }} that expires in {{ tailscale_enroll_key_ttl }} seconds.
+      when:
+        - tailscale_enroll_key_file | length == 0
+        - ansible_check_mode
+
+    - name: Mint a single-use key
+      command:
+        argv:
+          - "{{ playbook_dir }}/infra/tailnet/enroll/mint_key.py"
+          - --tag
+          - "{{ tailscale_enroll_key_tag }}"
+          - --expiry-seconds
+          - "{{ tailscale_enroll_key_ttl }}"
+      register: tailscale_minted
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when:
+        - tailscale_enroll_key_file | length == 0
+        - not ansible_check_mode
 
     - name: Look at the key file
       stat:
         path: "{{ tailscale_enroll_key_file }}"
       register: tailscale_key_stat
+      when: tailscale_enroll_key_file | length > 0
 
     - name: Require a private key file
       assert:
@@ -37,6 +80,7 @@
           - tailscale_key_stat.stat.size < 512
         fail_msg: The key file must exist, hold one key and be readable by its owner only (mode 0600)
         quiet: true
+      when: tailscale_enroll_key_file | length > 0
 
     - name: Read the key
       slurp:
@@ -44,12 +88,15 @@
       register: tailscale_key_file
       check_mode: false
       no_log: true
+      when: tailscale_enroll_key_file | length > 0
 
     - name: Hold the key in memory for the enrollment play only
       add_host:
         name: tailscale_key_holder
         groups: [tailscale_key_holders]
-        tailscale_minted_key: "{{ tailscale_key_file.content | b64decode | trim }}"
+        tailscale_minted_key: >-
+          {{ (tailscale_key_file.content | b64decode | trim) if tailscale_enroll_key_file | length > 0
+             else ('unused-in-check-mode' if ansible_check_mode else (tailscale_minted.stdout | trim)) }}
       changed_when: false
       no_log: true
 
