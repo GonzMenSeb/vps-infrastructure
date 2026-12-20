@@ -670,12 +670,6 @@ def record_body(**over):
     return json.dumps(body).encode()
 
 
-def applied_body(**over):
-    body = {"schema": 1, "kind": "policy_applied", "revision": "89c122b", "applied_at": NOW, "access_sha256": "ab" * 32}
-    body.update(over)
-    return json.dumps(body).encode()
-
-
 class Record(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -752,54 +746,6 @@ class Record(unittest.TestCase):
         self.reject(record_body(ran_at=NOW + 301), why="future")
         self.reject(record_body(ran_at=NOW), why="older")
 
-    def test_a_policy_apply_writes_only_its_own_file(self):
-        before = self.snapshot()
-        self.record(applied_body())
-        after = self.snapshot()
-        self.assertEqual({name for name in after if after.get(name) != before.get(name)}, {"tailnet_policy_applied.prom"})
-        text = (self.out / "tailnet_policy_applied.prom").read_text()
-        self.assertIn('tailnet_policy_applied_info{revision="89c122b",access_sha256_fp="%s"} 1' % ("ab" * 6), text)
-        self.assertIn("tailnet_policy_applied_timestamp_seconds %d" % NOW, text)
-        self.assertNotIn("ab" * 32, text)
-        self.assertEqual(stat.S_IMODE(os.stat(self.out / "tailnet_policy_applied.prom").st_mode), 0o644)
-        self.assertEqual(sorted(after), ["other.prom", "tailnet.prom", "tailnet_policy_applied.prom"])
-
-    def test_a_policy_apply_needs_no_allowlist_and_replaces_the_previous_one(self):
-        self.allow.unlink()
-        self.record(applied_body())
-        self.record(applied_body(revision="1234567", applied_at=NOW + 10, access_sha256="cd" * 32), now=NOW + 10)
-        text = (self.out / "tailnet_policy_applied.prom").read_text()
-        self.assertIn('revision="1234567"', text)
-        self.assertNotIn("89c122b", text)
-
-    def test_a_policy_apply_edges(self):
-        self.record(applied_body(applied_at=NOW + 300))
-        self.reject(applied_body(applied_at=NOW + 301), why="future")
-        self.reject(applied_body(applied_at=NOW), why="older")
-        self.record(applied_body(applied_at=NOW + 300))
-
-    def test_every_policy_apply_rejection_leaves_the_directory_alone(self):
-        cases = {
-            "check fields": applied_body(check="operator-ssh-w1"),
-            "missing revision": json.dumps({k: v for k, v in json.loads(applied_body()).items() if k != "revision"}).encode(),
-            "revision not hex": applied_body(revision="main"),
-            "revision too short": applied_body(revision="89c122"),
-            "revision injection": applied_body(revision='89c122b"} 1\nevil{a="b'),
-            "revision not string": applied_body(revision=8991220),
-            "hash short": applied_body(access_sha256="ab" * 31),
-            "hash upper": applied_body(access_sha256="AB" * 32),
-            "hash not string": applied_body(access_sha256=1),
-            "applied_at float": applied_body(applied_at=1.5e9),
-            "applied_at string": applied_body(applied_at="1800000000"),
-            "applied_at zero": applied_body(applied_at=0),
-            "applied_at bool": applied_body(applied_at=True),
-            "schema 2": applied_body(schema=2),
-            "duplicate key": applied_body()[:-1] + b', "revision": "1234567"}',
-        }
-        for label, raw in cases.items():
-            with self.subTest(label):
-                self.reject(raw)
-
     def test_every_rejection(self):
         big = json.dumps({"schema": 1, "pad": "x" * 3000}).encode()
         cases = {
@@ -823,7 +769,6 @@ class Record(unittest.TestCase):
             "schema bool": record_body(schema=True),
             "schema float": record_body(schema=1.0),
             "kind other": record_body(kind="policy_applied"),
-            "kind unknown": record_body(kind="shell"),
             "unknown id": record_body(check="not-allowlisted"),
             "id with newline": record_body(check="operator-ssh-w1\n"),
             "id with injection": record_body(check='operator-ssh-w1"} 1\nevil{a="b'),

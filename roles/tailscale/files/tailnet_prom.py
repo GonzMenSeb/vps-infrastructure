@@ -31,13 +31,6 @@ FAMILIES = (
     ("tailnet_check_info", "The reason of the latest run of the peer check."),
     ("tailnet_check_max_age_seconds", "Seconds after which a result of the peer check is stale."),
 )
-APPLIED_FAMILIES = (
-    ("tailnet_policy_applied_info", "Revision and access-rules hash fingerprint of the last recorded policy apply."),
-    ("tailnet_policy_applied_timestamp_seconds", "Unix time of the last recorded policy apply."),
-)
-REVISION_RE = re.compile(r"^[0-9a-f]{7,40}$")
-SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-APPLIED_FP = 12
 CHECK_LINE = re.compile(r"^(tailnet_check_[a-z_]+)\{([^{}]*)\} ([0-9]+)$")
 LABEL = re.compile(r'([a-z_]+)="([^"\\]*)"')
 
@@ -116,23 +109,6 @@ def parse_checks(text):
             item.setdefault("max_age", 0)
             complete[cid] = item
     return complete
-
-
-def render_applied(revision, applied_at, access_sha256):
-    lines = []
-    lines.extend(["# HELP %s %s" % APPLIED_FAMILIES[0], "# TYPE %s gauge" % APPLIED_FAMILIES[0][0]])
-    lines.append("tailnet_policy_applied_info%s 1" % labels(revision=revision, access_sha256_fp=access_sha256[:APPLIED_FP]))
-    lines.extend(["# HELP %s %s" % APPLIED_FAMILIES[1], "# TYPE %s gauge" % APPLIED_FAMILIES[1][0]])
-    lines.append("tailnet_policy_applied_timestamp_seconds %d" % applied_at)
-    return "\n".join(lines) + "\n"
-
-
-def parse_applied_at(text):
-    for line in (text or "").splitlines():
-        match = re.match(r"^tailnet_policy_applied_timestamp_seconds ([0-9]+)$", line)
-        if match:
-            return int(match.group(1))
-    return None
 
 
 def read_text(path, limit=1 << 20):
