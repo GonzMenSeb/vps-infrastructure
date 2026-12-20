@@ -148,6 +148,34 @@ for app in APPS:
     check(f"health-check: every {app} assertion is skipped while {app} is off", not bad, "\n".join(bad))
 check("health-check: it says which services are off", "Report the services that are turned off on purpose" in hc)
 
+# YAML 1.1, which is what Ansible's loader and PyYAML implement, reads a bare on, off, yes or no as a boolean, so a
+# mapping KEY spelled that way is True or False and `item.on` does not exist. tests/health-check.yml's report loop
+# used `on:` and failed every s1-deploy after the deploy (#91, 20 Dec 2026), which no render or syntax check sees.
+# A key that is not a string is the symptom; the panel's own YAML (YAML 1.2, read by Bun) is not Ansible's.
+def non_string_keys(node, where=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(k, bool):
+                yield f"{where or '/'}: the key {'on/yes' if k else 'off/no'} is read as {k}"
+            yield from non_string_keys(v, f"{where}/{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from non_string_keys(v, f"{where}[{i}]")
+
+bad_keys, unread = [], []
+for path in sorted(root.rglob("*.y*ml")):
+    rel = path.relative_to(root).as_posix()
+    if path.suffix not in (".yml", ".yaml") or rel.startswith(("panel/", ".git/", ".understand-anything/", "infra/terraform/")) or "node_modules" in rel or rel == "vault.yml":
+        continue
+    try:
+        docs = list(yaml.safe_load_all(path.read_text()))
+    except yaml.YAMLError as e:
+        unread.append(f"{rel}: {str(e).splitlines()[0]}")
+        continue
+    bad_keys += [f"{rel} {m}" for d in docs for m in non_string_keys(d)]
+check("no Ansible YAML file has a mapping key that YAML 1.1 reads as a boolean (on:, off:, yes:, no:)", not bad_keys, "\n".join(bad_keys))
+check("every YAML file outside panel/ parses for that check", not unread, "\n".join(unread))
+
 if have_docker:
     for variant, docs in rendered.items():
         if docs is None:

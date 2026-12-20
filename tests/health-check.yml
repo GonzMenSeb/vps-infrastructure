@@ -803,18 +803,18 @@
     # *_enabled flag that drives monitoring, the roles and the Jenkins jobs. Say so in the log.
     - name: Report the services that are turned off on purpose (not checked)
       debug:
-        msg: "{{ item.name }} is turned off on purpose ({{ item.flag }}: false in group_vars/all.yml), so it is not checked"
+        msg: "{{ item.name }} is turned off on purpose ({{ item.flag }}: false in {{ item.file }}), so it is not checked"
       loop:
-        - { name: Miplata, flag: miplata_enabled, on: "{{ miplata_enabled }}" }
-        - { name: Categorizer, flag: categorizer_enabled, on: "{{ categorizer_enabled }}" }
-        - { name: DecaBot, flag: decabot_enabled, on: "{{ decabot_enabled }}" }
-        - { name: Brújula, flag: brujula_enabled, on: "{{ brujula_enabled }}" }
-        - { name: Huella, flag: huella_enabled, on: "{{ huella_enabled }}" }
-        - { name: Metabase, flag: metabase_enabled, on: "{{ metabase_enabled }}" }
-        - { name: LLM inference, flag: llm_inference_enabled, on: "{{ llm_inference_enabled }}" }
+        - { name: Miplata, flag: miplata_enabled, file: app-switches.yml, enabled: "{{ miplata_enabled }}" }
+        - { name: Categorizer, flag: categorizer_enabled, file: app-switches.yml, enabled: "{{ categorizer_enabled }}" }
+        - { name: DecaBot, flag: decabot_enabled, file: app-switches.yml, enabled: "{{ decabot_enabled }}" }
+        - { name: Brújula, flag: brujula_enabled, file: app-switches.yml, enabled: "{{ brujula_enabled }}" }
+        - { name: Huella, flag: huella_enabled, file: app-switches.yml, enabled: "{{ huella_enabled }}" }
+        - { name: Metabase, flag: metabase_enabled, file: group_vars/all.yml, enabled: "{{ metabase_enabled }}" }
+        - { name: LLM inference, flag: llm_inference_enabled, file: group_vars/all.yml, enabled: "{{ llm_inference_enabled }}" }
       loop_control:
         label: "{{ item.name }}"
-      when: not (item.on | bool)
+      when: not (item.enabled | bool)
 
     - name: Health check summary
       debug:
