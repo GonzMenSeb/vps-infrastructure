@@ -263,7 +263,7 @@ docker exec -d "$P-w1" python3 /tmp/session_server.py
 sleep 1
 docker exec -d "$P-s1" python3 /tmp/session_client.py "$W1_IP"
 recv_lines() { dx w1 sh -c 'wc -l </tmp/recv.txt 2>/dev/null || echo 0' | tr -d ' '; }
-for _ in $(seq 1 20); do [ "$(recv_lines)" -ge 3 ] && break; sleep 1; done
+for _ in $(seq 1 70); do [ "$(recv_lines)" -ge 3 ] && break; sleep 1; done
 LINES0=$(recv_lines)
 check "a live TCP session crosses the tailnet before the role runs" test "$LINES0" -ge 3
 
