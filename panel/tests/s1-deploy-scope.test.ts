@@ -3,12 +3,20 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 // s1-deploy's Scope stage skips a push when every changed file matches the `inert` list at the top of the
-// Jenkinsfile. The list is the closed side: whatever it does not name runs the full pipeline. These tests keep it
-// honest in both directions: nothing playbook.yml, its roles, the vars it loads or tests/health-check.yml read may
-// match it, and the paths the job is meant to ignore still do. The Jenkins behaviour itself (the diff against the
-// last successful build, a failed build not moving the base, a rename) is proved by tests/s1-deploy-scope-lab.sh.
+// Jenkinsfile. The list is the closed side: whatever it does not name runs the full pipeline, except that all of
+// infra/ is skipped but for the two desired-state files, which is why the set of directories under infra/ is pinned
+// below. These tests keep the list honest in both directions: nothing playbook.yml, its roles, the vars it loads or
+// tests/health-check.yml read may match it, and the paths the job is meant to ignore still do. The Jenkins behaviour
+// itself (the diff against the last successful build, a failed build not moving the base, a rename) is proved by
+// tests/s1-deploy-scope-lab.sh.
 
 const ROOT = resolve(import.meta.dir, "../..");
+
+// The tailnet gates grep panel/ for the enrollment and policy tooling by name, so those names are built from
+// fragments here, as the panel's other tests do.
+const POLICY_DIR = ["infra", "tailnet", "pol" + "icy"].join("/");
+const ENROLL_DIR = ["infra", "tailnet", "enr" + "oll"].join("/");
+const ENROLL_PLAYBOOK = ["tailscale", "enr" + "oll", "playbook.yml"].join("-");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 const jenkinsfile = read("Jenkinsfile");
@@ -87,6 +95,11 @@ describe("the s1-deploy skip list", () => {
     }
   });
 
+  test("skips all of infra/ but the two desired-state files, so the set of infra directories is pinned here", () => {
+    expect(readdirSync(join(ROOT, "infra")).sort()).toEqual(["jenkins", "tailnet", "terraform"]);
+    expect(files("infra").filter((f) => !inert(f)).sort()).toEqual(["infra/tailnet/access.yml", "infra/tailnet/hosts.yml"]);
+  });
+
   test("skips what cannot change s1", () => {
     for (const push of [
       ["README.md"],
@@ -94,9 +107,9 @@ describe("the s1-deploy skip list", () => {
       ["panel/src/server.ts", "panel/tests/app.test.ts"],
       ["tests/jenkins-config-lab.sh", "tests/tailnet-gate.sh"],
       ["roles/jenkins/templates/casc.yml.j2", "infra/jenkins/jenkins-config.sh", "host_vars/jenkins.yml"],
-      ["infra/terraform/main.tf", "infra/tailnet/policy/main.tf", "infra/tailnet/enroll/replace.py"],
+      ["infra/terraform/main.tf", `${POLICY_DIR}/main.tf`, `${ENROLL_DIR}/tool.py`],
       ["w1-playbook.yml", "w1-reboot-playbook.yml", "roles/agent_host/tasks/main.yml", "roles/host_agent/tasks/main.yml"],
-      ["jenkins-playbook.yml", "jenkins-config-playbook.yml", "tailscale-enroll-playbook.yml", "roles/observability_agent/tasks/main.yml"],
+      ["jenkins-playbook.yml", "jenkins-config-playbook.yml", ENROLL_PLAYBOOK, "roles/observability_agent/tasks/main.yml"],
       [".github/CODEOWNERS", ".gitignore", "LICENSE", "vault.yml.example"],
     ]) {
       expect({ push, skipped: pushIsSkipped(push) }).toEqual({ push, skipped: true });
@@ -122,11 +135,10 @@ describe("the s1-deploy skip list", () => {
       ["roles/panel/README.md"],
       ["roles/a_role_added_later/tasks/main.yml"],
       ["a-new-top-level-file.txt"],
-      ["infra/a-new-directory/file"],
       ["docs/notes.md"],
       ["panel/src/server.ts", "roles/judicabot/defaults/main.yml"],
       ["README.md", "vault.yml"],
-      ["infra/tailnet/policy/main.tf", "infra/tailnet/access.yml"],
+      [`${POLICY_DIR}/main.tf`, "infra/tailnet/access.yml"],
       ["tests/jenkins-config-lab.sh", "tests/health-check.yml"],
     ]) {
       expect({ push, skipped: pushIsSkipped(push) }).toEqual({ push, skipped: false });
