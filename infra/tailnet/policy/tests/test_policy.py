@@ -205,7 +205,9 @@ class EvaluateTests(unittest.TestCase):
             ("tag:external", "tag:candidate"),
             ("tag:external", "tag:capy"),
             ("tag:capy", "tag:external"),
-            ("tag:capy", "tag:agent"),
+            ("tag:agent", "tag:capy"),
+            ("tag:production", "tag:capy"),
+            ("tag:external", "tag:capy"),
             ("tag:ci", "tag:external"),
             ("tag:candidate", "tag:external"),
         ):
@@ -226,17 +228,30 @@ class EvaluateTests(unittest.TestCase):
             self.assertEqual(tp.match_ssh(tp.ssh_rules(access), other, "tag:retired", "ubuntu", overlap=True), [], other)
             self.assertEqual(tp.match_ssh(tp.ssh_rules(access), "tag:retired", other, "ubuntu", overlap=True), [], other)
 
-    def test_capy_reaches_production_only(self):
+    def test_capy_reaches_production_and_the_agent_host_only_one_way_as_ubuntu(self):
         access = real()
         net = tp.network_rules(access, 2)
+        ssh = tp.ssh_rules(access)
+        want = {"tag:production": ["capy-to-production-ssh"], "tag:agent": ["capy-to-agent-ssh"]}
+        want_ssh = {"tag:production": ["capy-ssh-production-user"], "tag:agent": ["capy-ssh-agent-user"]}
         for dst in list(access["tags"]) + list(access["groups"]):
             hits = [r["id"] for r in tp.match_network(net, "tag:capy", dst, "tcp", 22, overlap=True)]
-            self.assertEqual(hits, ["capy-to-production-ssh"] if dst == "tag:production" else [], dst)
-        self.assertEqual(tp.match_network(net, "tag:capy", "tag:production", "tcp", 443, overlap=True), [])
-        ssh = tp.ssh_rules(access)
-        for dst in list(access["tags"]):
+            self.assertEqual(hits, want.get(dst, []), dst)
+            self.assertEqual(tp.match_network(net, "tag:capy", dst, "tcp", 443, overlap=True), [], dst)
+        for dst in list(access["tags"]) + list(access["groups"]):
             hits = [r["id"] for r in tp.match_ssh(ssh, "tag:capy", dst, "ubuntu", overlap=True)]
-            self.assertEqual(hits, ["capy-ssh-production-user"] if dst == "tag:production" else [], dst)
+            self.assertEqual(hits, want_ssh.get(dst, []), dst)
+            self.assertEqual(tp.match_ssh(ssh, "tag:capy", dst, "root", overlap=True), [], dst)
+        for src in list(access["tags"]) + list(access["groups"]):
+            if src == "tag:capy":
+                continue
+            self.assertEqual([r["id"] for r in tp.match_network(net, src, "tag:capy", "tcp", 22, overlap=True)], [], src)
+            self.assertEqual(tp.match_ssh(ssh, src, "tag:capy", "ubuntu", overlap=True), [], src)
+        licensed = {e["rule"]: e["expires"] for e in access["exceptions"]}
+        for rule in ("capy-to-production-ssh", "capy-ssh-production-user", "capy-to-agent-ssh", "capy-ssh-agent-user"):
+            self.assertEqual(licensed[rule], "2027-06-30", rule)
+        findings, _, _ = tp.evaluate(access, (1, 2), datetime.date(2027, 7, 1))
+        self.assertTrue({"integration-without-exception", "exception-expired"} & codes(findings))
 
     def test_production_is_reached_by_admins_ci_capy_and_the_licensed_server_mesh(self):
         access = real()
