@@ -57,3 +57,11 @@ infra/terraform/modules/**/.terraform.lock.hcl
 
 # Benchmarks
 bench-out/
+
+# Tailnet policy root: private state, plans and variables never enter the tree
+infra/tailnet/policy/.terraform-offline/
+infra/tailnet/policy/.state/
+*.tfplan
+private.auto.tfvars
+private.auto.tfvars.json
+*.private.tfvars

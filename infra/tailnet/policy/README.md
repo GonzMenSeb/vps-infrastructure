@@ -1,0 +1,137 @@
+# Tailnet policy root
+
+This directory manages the Tailscale tailnet policy: tag owners, network grants, Tailscale SSH rules, and the policy tests that the control plane runs before it accepts a change. The desired access is one file, `../access.yml`. Terraform renders it into the policy and applies it with the `tailscale_acl` resource.
+
+It is a separate root on purpose. Host provisioning and routine deployments must never be able to change who can reach what, so nothing in CI, Jenkins, the playbooks, the roles or the panel references this directory. `tests/test-isolation.sh` greps for that and fails if one appears. The only things the panel and CI may do are read `access.yml` and push a proposal branch that a person reviews and merges. Merging does not apply anything.
+
+## What is where
+
+| Path | What it is |
+| --- | --- |
+| `../access.yml` | The single desired-access source: groups (no members), tag catalog, grants, SSH rules, legacy rules, exceptions and policy tests |
+| `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf` | The Terraform root. One `tailscale_acl`, generated from `access.yml`. Provider pinned and `.terraform.lock.hcl` committed |
+| `tools/tailnet_policy.py` | The one normalizer behind `evaluate.py`, `explain.py` and `render_policy.py` |
+| `tools/evaluate.py` | Offline evaluator: runs every test case and the structural checks. Exit 1 on any failure |
+| `tools/explain.py` | Which rules permit a connection, as JSON (the panel's semantics) |
+| `tools/render_policy.py` | Prints the policy JSON from `access.yml` and a members file |
+| `scripts/` | Guarded apply, preflight, snapshot, export, rollback and record scripts. Python goes through `scripts/python.sh` (the Ansible interpreter, falling back to `python3`; PyYAML is the only dependency) |
+| `tests/` | `terraform test` files (mocked provider), unit tests, the guard and preflight tests with a fake API |
+| `private.auto.tfvars.example` | Shape of the private variables. The real file is gitignored |
+| `backend_override.tf.example` | Optional remote state backend |
+
+`bash tests/tailnet-policy-gate.sh` at the repository root is the offline pre-merge bar.
+
+## Access model
+
+`access.yml` encodes the target matrix from issue 43:
+
+- `group:operators` (interactive clients of the personal user) reach `tag:agent` on tcp/22 and log in with Tailscale SSH as `ubuntu`.
+- `group:admins` is a separate group for production administration. It reaches `tag:production` and `tag:candidate`.
+- `tag:agent` reaches nothing by default. To give a worker a named dependency, add a grant to a dedicated tag in a reviewed change, for example a grant from `tag:agent` to a tag such as `tag:example-dependency` on tcp/443, with its own accept and deny tests. The evaluator rejects any rule that gives `tag:agent` a path to `tag:production` or to a personal group.
+- `tag:production` makes no outbound connections by default.
+- `tag:ci` reaches `tag:production` on tcp/22 only.
+- `tag:candidate` (replacement candidates) is reachable only by `group:admins` and reaches nothing.
+- `tag:retired` is where the replacement workflow moves an old device. It has no grants and no SSH rules: it reaches nothing, and nothing, not even `group:admins`, reaches it. The evaluator rejects any rule that gives it a path in either direction.
+- Routine access never implies root: no SSH rule lists `root` or `*`, and every SSH rule needs an `ssh_deny` test for `root`.
+- `tag:server` and `tag:capy` are legacy tags (`legacy: true`) for what exists today. `legacy_rules` holds a synthetic allow-all and the documented Capy route, and the second rollout stage removes them.
+
+Tests are in four lists: `accept`, `deny`, `ssh_accept`, `ssh_deny`. Each case may carry `from_stage: 2`, which means it is asserted and embedded only from rollout stage 2. Every negative network test needs that, because the stage 1 allow-all makes any deny false until the legacy rules are gone. SSH tests are the same at both stages. An `ssh_accept` case may carry `action: check` to match a `check` rule.
+
+Model limits, so nobody over-reads a green run:
+
+- Groups and tags are treated as disjoint sets of identities and devices. A person in both groups, or a device carrying two tags, gets the union of both. The `check` block in `main.tf` warns when `group:operators` and `group:admins` share a member, because the control plane may then fail the group-based deny tests. Give production administration its own identity.
+- A Tailscale SSH login is allowed only when an SSH rule lists the user and a grant allows tcp/22 between the pair. Deny tests use the stricter reading (an SSH rule alone), so they hold under either.
+- A grant to tcp/22 also opens OpenSSH on a host whose `ssh.mode` is `openssh`. The Unix user there is decided by `sshd`, not by this policy.
+- `autogroup:nonroot` is allowed in `users` but never counts as root. `autogroup:self`, `autogroup:internet` and other autogroups are not modeled and are rejected.
+
+## Rollout stages
+
+- Stage 1 (default) renders the target matrix and the `legacy_rules`, and keeps any adopted live policy. Positive tests prove the intended access and SSH tests prove root is refused, while nothing the tailnet uses today is removed.
+- Stage 2 (`rollout_stage = 2`) renders only the target matrix and embeds the negative network tests. It refuses to carry an adopted live policy: remove `adopted_live_policy_file` from the private variables first.
+
+`make evaluate` checks both stages. The evaluator also prints what stage 2 retires. The Capy route (`capy-to-production-ssh`) is a legacy rule, so stage 2 removes it together with its exception. To keep it, move the rule from `legacy_rules` to `grants` and keep its exception: an exception is the only licence for a rule that breaks the matrix or uses a legacy tag, and it expires. The deny test `tag:capy -> tag:server` then has to go as well.
+
+## Credentials
+
+The policy credential is an OAuth client that exists only in the controller operator's private environment. It is not in `vault.yml`, not a Jenkins credential, and not available to the panel.
+
+Create it under Settings, Trust credentials, Generate credential, OAuth in the admin console. Per the current trust-credentials documentation (checked 2026-12-20; confirm in the console, because scope names and dependencies have changed before):
+
+| Scope | Why |
+| --- | --- |
+| Policy File: Write (`policy_file`) | Read, validate and modify the policy file. Includes `policy_file:read` |
+| Devices Core: Read (`devices:core:read`) | Required by the policy file scope |
+| Device Posture Attributes: Write (`devices:posture_attributes`) | Required by `policy_file`. The read-only variant needs `devices:posture_attributes:read` |
+
+Nothing else. In particular no auth-keys scope, no tags (tags are only needed for `devices:core` write), and no `all`. A second, read-only client (`policy_file:read` plus `devices:core:read` and `devices:posture_attributes:read`) is enough for `make export-current`, `make diff` and `make preflight`, and is a sensible way to keep the write credential out of daily use. The provider's token carries every scope the client has; `make preflight`, `make export-current` and the snapshot ask for `policy_file:read` only (override with `TAILNET_OAUTH_SCOPE`).
+
+Keep the credentials in `~/.config/tailnet/policy.env`, mode 0600, owned by you (the scripts refuse any other mode):
+
+```
+TAILSCALE_OAUTH_CLIENT_ID=...
+TAILSCALE_OAUTH_CLIENT_SECRET=...
+TAILSCALE_TAILNET=...
+```
+
+The scripts load it themselves and pass secrets to `curl` through `--config -` on stdin, never as arguments, and never print them. The provider reads the same three variables.
+
+## Private inputs and state
+
+Copy `private.auto.tfvars.example` to `private.auto.tfvars` (gitignored). It carries `group_members`, `tailnet`, `rollout_stage` and, during adoption, `adopted_live_policy_file`. The rendered policy contains the members, so Terraform treats it as sensitive: a plan shows `(sensitive value)` for the policy, never a member. `make plan` therefore prints a masked diff against the live policy (members become a count and a short hash). That diff still contains hostnames and other live identifiers from the existing policy. Review it privately and keep the output out of any public place.
+
+State is private and never committed. By default it lives in `${XDG_STATE_HOME:-$HOME/.local/state}/tailnet-policy/` (mode 0700), together with the saved plan, the exported live policy and `history/<timestamp>/` snapshots (mode 0600). The scripts refuse a state directory inside the working tree. To keep state in an encrypted remote bucket instead, copy `backend_override.tf.example` to `backend_override.tf` (gitignored) and put the bucket credentials in `policy.env`.
+
+## First run: import, review, adopt, narrow
+
+Nothing here is automated, and the first apply must never overwrite a live policy that has not been reviewed. `overwrite_existing_content = false` makes the provider refuse a first apply on a root that has not imported the policy.
+
+1. `make init`
+2. `make export-current` saves the live policy privately. Point `adopted_live_policy_file` in `private.auto.tfvars` at that file (stage 0: adopt the live policy verbatim, so stage 1 only adds). Fill `group_members` and `tailnet`.
+3. `make import` runs `terraform import tailscale_acl.this acl`.
+4. `make plan` shows the masked diff between the live policy and the desired one and prints `APPROVE_PLAN_SHA256`. Review it privately: with the adopted policy kept, the diff should only add.
+5. `make preflight` renders the policy and posts it to the control plane's validate endpoint, which runs the embedded `tests` and `sshTests`.
+6. `make apply APPROVE_PLAN_SHA256=<hash>` after the guard passes. Then `make record-applied`.
+7. Prove the intended access from real clients, then switch to stage 2 by removing `adopted_live_policy_file` and setting `rollout_stage = 2`, and repeat steps 4 to 6 as a reviewed change.
+
+## Changing access later
+
+1. Edit `access.yml` (or let the panel push a proposal branch), with the tests. `bash tests/tailnet-policy-gate.sh` must pass.
+2. Review and merge. CODEOWNERS covers `infra/tailnet/`.
+3. On the controller: pull `main`, `make plan`, review the masked diff, `make preflight`, `make apply APPROVE_PLAN_SHA256=<hash>`, `make record-applied`.
+
+## The apply guard
+
+`make apply` runs `scripts/guard-apply.sh` before `terraform apply`. It refuses when:
+
+- `CI`, `JENKINS_URL`, `BUILD_ID`, `BUILD_NUMBER` or `GITHUB_ACTIONS` is set, even empty.
+- stdin or stdout is not a terminal.
+- the git tree is dirty, `git fetch origin main` fails, or `HEAD` is not `origin/main`.
+- the saved plan or its metadata is missing, its sha256 differs from `APPROVE_PLAN_SHA256`, it was made at another revision, or `access.yml` changed since.
+- `tools/evaluate.py` or `terraform test` fails.
+- the plan destroys or replaces `tailscale_acl`.
+
+Then it snapshots the live policy (`GET /acl`) and the state into `history/<timestamp>/`. `make plan` prints the hash to type; the plan is single use and removed after a successful apply. `reset_acl_on_destroy` is false, so a destroy never resets the live policy.
+
+## Rollback
+
+`make rollback` plans the policy that was live before the last apply (`ROLLBACK_TO=<history entry>` picks an older one) through the same plan, guard, hash and snapshot path. A rollback apply is not recorded for the panel, which keeps showing the last recorded revision as not current until the next normal apply. Recovery that does not depend on Tailscale, the panel or the deployment pipeline is in `../../../tailnet-runbook.md`.
+
+## Recording an apply for the panel
+
+`make record-applied` pipes `{"schema":1,"kind":"policy_applied","revision":"<sha7>","applied_at":<epoch>,"access_sha256":"<hex>"}` on stdin to the command in `TAILNET_RECORD_CMD`, for example `ssh ubuntu@<panel host> sudo -n /usr/local/sbin/tailnet-check-record`. Set it in `policy.env`. Nothing is passed in argv.
+
+## Explaining access
+
+```
+scripts/python.sh tools/explain.py --src group:operators --dst tag:agent --proto tcp --port 22 --user ubuntu
+```
+
+prints `{"allowed", "network", "ssh", "exceptions", "uncertain"}`. A selector that is a managed host name in `../hosts.yml` expands to its tags. `uncertain` entries start with `group_membership` (members are private), `legacy_rule`, or `non_managed_destination`.
+
+## What the offline tests prove, and what they do not
+
+They prove that `access.yml` is internally consistent, that Terraform and Python render the same policy, that the guard and preflight behave against fakes, and that no CI path references this root. They do not prove how the live control plane evaluates the embedded tests (group sources in particular), the OAuth scopes, the import and plan against a real tailnet, or a real apply. `make preflight` against the real validate endpoint is the first live proof, and it changes nothing.
+
+## Notes for CLAUDE.md
+
+Tailnet policy root (`infra/tailnet/policy/`): a separate, protected Terraform root that manages the tailnet policy from `infra/tailnet/access.yml`. State, plans, exports and snapshots live outside the working tree under `$XDG_STATE_HOME/tailnet-policy/`; the OAuth client (policy file scope only) lives in the controller's `~/.config/tailnet/policy.env` and nowhere else. No Jenkinsfile, JCasC, playbook, role or panel allowlist may reference it (`tests/test-isolation.sh`). Apply only through `make apply` after `make plan` and `make preflight`: it refuses from CI or without a terminal, on a dirty tree or a `HEAD` that is not `origin/main`, on a plan whose sha256 was not typed, and on any plan that replaces the ACL. `bash tests/tailnet-policy-gate.sh` is the offline pre-merge bar.

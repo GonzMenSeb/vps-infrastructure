@@ -1,0 +1,22 @@
+# Copy to backend_override.tf (gitignored) to keep state in a private, server-side encrypted bucket.
+# The bucket must be readable only by the controller operator; state holds group members.
+# Put the bucket credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) in policy.env, then run make init.
+terraform {
+  backend "s3" {
+    bucket  = "CHANGE_ME_PRIVATE_BUCKET"
+    key     = "tailnet-policy/terraform.tfstate"
+    region  = "auto"
+    encrypt = true
+
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_s3_checksum            = true
+    use_path_style              = true
+
+    endpoints = {
+      s3 = "https://CHANGE_ME_ACCOUNT_ID.r2.cloudflarestorage.com"
+    }
+  }
+}

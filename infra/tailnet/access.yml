@@ -1,0 +1,171 @@
+schema_version: 1
+
+groups:
+  group:admins:
+    description: "production administration"
+  group:operators:
+    description: "interactive clients of the personal user"
+
+tags:
+  tag:production:
+    role: production
+    owners: [group:admins]
+    legacy: false
+  tag:agent:
+    role: agent
+    owners: [group:admins]
+    legacy: false
+  tag:ci:
+    role: ci
+    owners: [group:admins]
+    legacy: false
+  tag:candidate:
+    role: candidate
+    owners: [group:admins]
+    legacy: false
+  tag:retired:
+    role: retired
+    owners: [group:admins]
+    legacy: false
+  tag:server:
+    role: production
+    owners: [group:admins]
+    legacy: true
+  tag:capy:
+    role: integration
+    owners: [group:admins]
+    legacy: true
+
+grants:
+  - id: operators-ssh-agent
+    description: "interactive clients reach the agent host over SSH"
+    src: [group:operators]
+    dst: [tag:agent]
+    proto: tcp
+    ports: [22]
+  - id: admins-ssh-production
+    description: "production administration is a separate group"
+    src: [group:admins]
+    dst: [tag:production]
+    proto: tcp
+    ports: [22]
+  - id: admins-ssh-candidate
+    description: "only administrators reach a replacement candidate"
+    src: [group:admins]
+    dst: [tag:candidate]
+    proto: tcp
+    ports: [22]
+  - id: ci-deploy-production
+    description: "CI reaches deployment targets and their SSH port only"
+    src: [tag:ci]
+    dst: [tag:production]
+    proto: tcp
+    ports: [22]
+
+ssh_rules:
+  - id: operators-ssh-agent-user
+    description: "operators log in to the agent host as the intended account"
+    src: [group:operators]
+    dst: [tag:agent]
+    users: [ubuntu]
+    action: accept
+  - id: admins-ssh-production-user
+    description: "administrators re-authenticate before a production login"
+    src: [group:admins]
+    dst: [tag:production]
+    users: [ubuntu]
+    action: check
+    check_period: 12h
+  - id: admins-ssh-candidate-user
+    description: "administrators log in to a replacement candidate"
+    src: [group:admins]
+    dst: [tag:candidate]
+    users: [ubuntu]
+    action: accept
+
+legacy_rules:
+  - id: legacy-allow-all
+    description: "broad allow-all that predates this policy; removed by rollout stage 2"
+    src: ["*"]
+    dst: ["*"]
+    proto: any
+    ports: ["*"]
+  - id: capy-to-production-ssh
+    description: "private route used by the Capy integration; retired by stage 2 unless moved to grants"
+    src: [tag:capy]
+    dst: [tag:server]
+    proto: tcp
+    ports: [22]
+
+exceptions:
+  - id: capy-integration-route
+    rule: capy-to-production-ssh
+    reason: "private route used by the Capy integration"
+    expires: "2027-06-30"
+
+tests:
+  accept:
+    - {src: "group:operators", dst: "tag:agent", proto: tcp, port: 22}
+    - {src: "group:admins", dst: "tag:production", proto: tcp, port: 22}
+    - {src: "group:admins", dst: "tag:candidate", proto: tcp, port: 22}
+    - {src: "tag:ci", dst: "tag:production", proto: tcp, port: 22}
+  deny:
+    - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:production", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:production", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:production", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:ci", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:ci", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:ci", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:candidate", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:candidate", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:candidate", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:candidate", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:operators", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:operators", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:operators", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:operators", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "group:admins", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:retired", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:retired", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:retired", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:retired", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:retired", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:admins", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "group:operators", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:production", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:ci", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:candidate", dst: "tag:retired", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:capy", dst: "tag:server", proto: tcp, port: 22, from_stage: 2}
+  ssh_accept:
+    - {src: "group:operators", dst: "tag:agent", user: ubuntu}
+    - {src: "group:admins", dst: "tag:production", user: ubuntu, action: check}
+    - {src: "group:admins", dst: "tag:candidate", user: ubuntu}
+  ssh_deny:
+    - {src: "group:operators", dst: "tag:agent", user: root}
+    - {src: "group:operators", dst: "tag:production", user: root}
+    - {src: "group:operators", dst: "tag:ci", user: root}
+    - {src: "group:operators", dst: "tag:candidate", user: root}
+    - {src: "group:operators", dst: "tag:retired", user: root}
+    - {src: "group:admins", dst: "tag:agent", user: root}
+    - {src: "group:admins", dst: "tag:production", user: root}
+    - {src: "group:admins", dst: "tag:ci", user: root}
+    - {src: "group:admins", dst: "tag:candidate", user: root}
+    - {src: "group:admins", dst: "tag:retired", user: root}
+    - {src: "group:admins", dst: "tag:retired", user: ubuntu}
+    - {src: "group:operators", dst: "tag:retired", user: ubuntu}
+    - {src: "tag:retired", dst: "tag:production", user: ubuntu}
+    - {src: "tag:retired", dst: "tag:agent", user: ubuntu}
+    - {src: "group:operators", dst: "tag:production", user: ubuntu}
+    - {src: "group:operators", dst: "tag:candidate", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:production", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:ci", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:ci", dst: "tag:production", user: ubuntu}
+    - {src: "tag:candidate", dst: "tag:production", user: ubuntu}
+    - {src: "tag:candidate", dst: "tag:agent", user: ubuntu}
