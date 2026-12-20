@@ -94,10 +94,10 @@ await shoot("15-settings-jenkins", `${base}/tailnet/hosts/jenkins/settings`);
 const keys = { kind: "hosts", host: "jenkins", name: "jenkins", tags: "tag:ci", ssh_mode: "openssh", accept_dns: "on", critical_days: "7" };
 await shootPost("16-review-host-change", "/tailnet/hosts/jenkins/settings", "/tailnet/review", { ...keys, warn_days: "25" });
 await shootPost("17-review-lockout-acknowledged", "/tailnet/hosts/w1/settings", "/tailnet/review", { kind: "hosts", host: "w1", name: "w1", tags: "tag:agent", ssh_mode: "tailscale", accept_dns: "on", warn_days: "30", critical_days: "7", lockout_ack: "on" });
-await shootPost("18-review-add-rule", "/tailnet/access?panel=add", "/tailnet/review", { kind: "access", op: "add_grant", src: "group:admins", dst: "tag:agent", proto: "tcp", ports: "443", reason: "admins reach the agent web UI" });
+await shootPost("18-review-add-rule", "/tailnet/access?panel=add", "/tailnet/review", { kind: "access", op: "add_grant", src: "tag:ci", dst: "tag:production", proto: "tcp", ports: "8443", reason: "CI reaches the production admin port" });
 await shootPost("19-review-revoke-lockout-blocked", "/tailnet/access?panel=rules", "/tailnet/review", { kind: "access", op: "revoke", rule: "operators-ssh-agent", reason: "tidy" });
 await shootPost("20-review-revoke-ci-grant", "/tailnet/access?panel=rules", "/tailnet/review", { kind: "access", op: "revoke", rule: "ci-deploy-production", reason: "CI no longer deploys over the tailnet" });
-await shootPost("21-review-revoke-half-capy", "/tailnet/access?panel=rules", "/tailnet/review", { kind: "access", op: "revoke", rule: "capy-to-production-ssh", reason: "retire the Capy route" });
+await shootPost("21-review-revoke-half-capy", "/tailnet/access?panel=rules", "/tailnet/review", { kind: "access", op: "revoke", rule: "capy-to-production-ssh,capy-ssh-production-user", reason: "retire the Capy route" });
 
 await ctl("/scenario/mixed");
 await settle(2500);
@@ -115,7 +115,7 @@ async function submitFrom(from: string, fields: Record<string, string | string[]
   await settle(1500);
 }
 
-if (on("^3[0-9]")) {
+if (!only || only.test("30-")) {
   await ctl("/scenario/clear");
   await settle(2500);
   await submitFrom("/tailnet/hosts/jenkins/settings", { ...keys, warn_days: "28" });
@@ -125,7 +125,7 @@ if (on("^3[0-9]")) {
   await submitFrom("/tailnet/hosts/w1/settings", { kind: "hosts", host: "w1", name: "w1", tags: "tag:agent", ssh_mode: "openssh", accept_dns: "on", warn_days: "21", critical_days: "7" });
   await settle(7000);
   await shoot("32-changes-observe-mode-applied", `${base}/tailnet/changes`);
-  await submitFrom("/tailnet/access?panel=add", { kind: "access", op: "add_grant", src: "group:admins", dst: "tag:agent", proto: "tcp", ports: "443", reason: "admins reach the agent web UI" });
+  await submitFrom("/tailnet/access?panel=add", { kind: "access", op: "add_grant", src: "tag:ci", dst: "tag:production", proto: "tcp", ports: "8443", reason: "CI reaches the production admin port" });
   await settle(7000);
   await shoot("33-changes-waiting-for-github", `${base}/tailnet/changes`);
   await ctl("/merge");
@@ -147,7 +147,7 @@ if (on("^3[0-9]")) {
   await ctl("/scenario/mixed");
   await settle(3000);
   await submitFrom("/tailnet/hosts/jenkins/settings", { ...keys, warn_days: "24" });
-  await settle(11000);
+  await settle(16000);
   await shoot("39-changes-applied-not-verified", `${base}/tailnet/changes`);
 }
 

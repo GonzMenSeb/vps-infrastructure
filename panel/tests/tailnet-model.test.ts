@@ -249,6 +249,8 @@ describe("Access", () => {
     expect(byId["legacy-allow-all"]!.revokeReview).toBeNull();
     expect(byId["capy-to-production-ssh"]!.kind.label).toBe("Exception");
     expect(byId["ci-deploy-production"]!.revokeReview).toMatchObject({ action: "/tailnet/review", fields: { kind: "access", op: "revoke", rule: "ci-deploy-production" } });
+    expect(byId["capy-to-production-ssh"]!.revokeReview!.fields.rule).toBe("capy-to-production-ssh,capy-ssh-production-user");
+    expect(byId["capy-ssh-production-user"]!.revokeReview!.fields.rule).toBe("capy-ssh-production-user");
   });
 
   test("what can a source reach lists the allowed paths and the blocked destinations", () => {
@@ -313,7 +315,7 @@ describe("Settings, Review, Changes and the workflow", () => {
   test("queued, applied, verified and failed are separate pills", () => {
     const states = (stage: ChangeRow["stage"], extra: Partial<ChangeRow> = {}) => buildChanges(ctx({ changes: [row({ stage, ...extra })] })).latest!;
     expect(states("editing").pills).toMatchObject({ queued: { label: "Queued", tone: "info" }, applied: { tone: "untested" }, failed: { tone: "off" } });
-    expect(states("applied", { verification: "failed", message: "Applied, not verified: x." }).pills.verified).toMatchObject({ tone: "warn", label: "Not verified" });
+    expect(states("applied", { verification: "failed", message: "Check x failed: timeout." }).pills.verified).toMatchObject({ tone: "warn", label: "Not verified" });
     expect(states("verified").pills).toMatchObject({ applied: { tone: "ok" }, verified: { tone: "ok" } });
     expect(states("failed", { message: "stale: changed on main" }).pills.failed.tone).toBe("bad");
     expect(states("failed", { message: "stale: changed on main" }).banners[0]!.text).toContain("stale");

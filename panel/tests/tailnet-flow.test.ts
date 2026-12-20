@@ -220,6 +220,17 @@ describe("crafted requests never reach the job", () => {
     expect(h.rows()).toEqual([]);
   });
 
+  test("revoking the Capy route takes its grant and its SSH login rule together and passes the policy tests", async () => {
+    const h = await boot({ TAILNET_WRITES: "1" });
+    const page = await (await h.get("/tailnet/access?panel=rules")).text();
+    expect(page).toContain("capy-to-production-ssh,capy-ssh-production-user");
+    const review = await h.post("/tailnet/review", { kind: "access", op: "revoke", rule: "capy-to-production-ssh,capy-ssh-production-user", reason: "retire the Capy route" });
+    expect(review.status).toBe(200);
+    const html = await review.text();
+    expect(html).not.toContain("This change is blocked");
+    expect(hidden(html, "edit")).toContain("capy-ssh-production-user");
+  });
+
   test("a protected-access lockout is blocked and nothing is sent", async () => {
     const h = await boot({ TAILNET_WRITES: "1" });
     const review = await h.post("/tailnet/review", { kind: "access", op: "revoke", rule: "operators-ssh-agent", reason: "tidy" });

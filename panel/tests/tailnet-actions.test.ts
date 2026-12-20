@@ -393,7 +393,7 @@ describe("queued, applied, verified and failed are separate states", () => {
     obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { shields_up: { ok: false, desired: "true", observed: "false" } } }));
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("applied");
-    expect(a.store.get(res.id!)!.message).toContain("Applied, not verified");
+    expect(a.store.get(res.id!)!.message).toContain("still reports shields up as false");
     obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { shields_up: { ok: true, desired: "true", observed: "true" } } }));
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("verified");
@@ -447,7 +447,7 @@ describe("queued, applied, verified and failed are separate states", () => {
     expect(a.store.get(res.id!)!.stage).toBe("applied");
     obs.checks = observed(checkSamples("s1", "operator-ssh-w1", "w1", "ssh", { ok: false, reason: "ssh_refused", run: appliedAt + 120, source: "operator", maxAge: 86400 })).checks;
     await a.tick();
-    expect(a.store.get(res.id!)!.message).toContain("check operator-ssh-w1 failed");
+    expect(a.store.get(res.id!)!.message).toContain("Check operator-ssh-w1 failed");
     expect(a.store.get(res.id!)!.stage).toBe("applied");
     obs.checks = observed(checkSamples("s1", "operator-ssh-w1", "w1", "ssh", { ok: true, run: appliedAt + 240, source: "operator", maxAge: 86400 })).checks;
     await a.tick();

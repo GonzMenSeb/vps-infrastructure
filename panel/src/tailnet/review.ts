@@ -153,9 +153,12 @@ export function inverseOf(p: Projection, edit: Edit): Edit | null {
   }
   const byId = new Map([...(p.access.grants ?? []), ...(p.access.ssh_rules ?? [])].map((r) => [r.id, r]));
   const ops: AccessEdit["ops"] = [];
+  const protectedSource = (src: string[]) => src.some((x) => (PROTECTED_SOURCES as readonly string[]).includes(x));
   for (const op of [...edit.ops].reverse()) {
-    if (op.op === "add_grant" || op.op === "add_ssh_rule") ops.push({ op: "revoke", rule: op.id });
-    else if (op.op === "revoke") {
+    if (op.op === "add_grant" || op.op === "add_ssh_rule") {
+      if (protectedSource(op.src)) return null;
+      ops.push({ op: "revoke", rule: op.id });
+    } else if (op.op === "revoke") {
       const r = byId.get(op.rule);
       if (!r) return null;
       if ("ports" in r) {

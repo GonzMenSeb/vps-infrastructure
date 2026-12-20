@@ -218,6 +218,13 @@ function selectorOptions(p: Projection, kind: "src" | "dst"): VM.Option[] {
 
 const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
 
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+function siblings(p: Projection, rule: { id: string; src: string[]; dst: string[]; users?: string[] }): string[] {
+  if (rule.users) return [];
+  return (p.access.ssh_rules ?? []).filter((r) => sameSet(r.src, rule.src) && sameSet(r.dst, rule.dst) && !r.src.some((s) => (PROTECTED_SOURCES as readonly string[]).includes(s))).map((r) => r.id);
+}
+
 function ruleRow(p: Projection, r: Access["grants"] extends (infer R)[] | undefined ? R : never, section: "grants" | "ssh_rules" | "legacy_rules", c: TailnetCtx): VM.RuleRowVM {
   const a = p.access;
   const rule = r as unknown as { id: string; description?: string; src: string[]; dst: string[]; proto?: string; ports?: (string | number)[]; users?: string[]; action?: string };
@@ -235,7 +242,7 @@ function ruleRow(p: Projection, r: Access["grants"] extends (infer R)[] | undefi
     protected: protectedRule,
     meta: exc.length ? `Expires ${exc.map((e) => e.expires).join(", ")} · ${exc[0]!.reason}` : null,
     locked: protectedRule ? "Removing or narrowing this rule could lock operators out, so the panel does not offer it." : section === "legacy_rules" ? "Legacy rules are removed by the rollout, not from the panel." : null,
-    revokeReview: canRevoke ? { action: "/tailnet/review", fields: { kind: "access", op: "revoke", rule: rule.id, reason: `Revoke ${rule.id}`.slice(0, 120) } } : null,
+    revokeReview: canRevoke ? { action: "/tailnet/review", fields: { kind: "access", op: "revoke", rule: [rule.id, ...siblings(p, rule)].join(","), reason: `Revoke ${[rule.id, ...siblings(p, rule)].join(" and ")}`.slice(0, 120) } } : null,
     explainHref: null,
     pending: pending ? `Change #${pending.id} is open` : null,
   };

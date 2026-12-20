@@ -153,7 +153,7 @@ export function changeVM(r: ChangeRow, c: TailnetCtx): VM.ChangeVM {
   else if (v.stage === "merged") waiting = { title: "Merged, waiting for the controller to apply", text: "A merged access change is only a request until the controller applies it and records the revision." };
   else if (v.stage === "deploying") waiting = { title: "Waiting for the deploy", text: `The change is committed${v.ref ? ` (${v.ref.slice(0, 7)})` : ""}. The deploy applies it to the hosts.` };
   else if (v.stage === "queued" || v.stage === "editing" || v.stage === "starting") waiting = { title: "Running policy tests", text: "The job checks the change against the repository before it commits anything." };
-  if (v.stage === "applied" && v.verification === "failed") banners.push({ tone: "warn", title: "Applied, but not verified.", text: `${v.message ?? ""} Not counted as success.` });
+  if (v.stage === "applied" && v.verification === "failed") banners.push({ tone: "warn", title: "Applied, but not verified.", text: `${v.message ?? ""} The change is not counted as a success until a check after the apply passes.` });
   else if (v.stage === "applied" && v.message) banners.push({ tone: "info", title: v.verification === "observe_only" ? "Observe mode." : "Applied.", text: v.message });
   if (v.stage === "failed" || v.stage === "unverified") banners.push({ tone: "bad", title: v.stage === "failed" ? "The change did not go through." : "The outcome is not known.", text: v.message ?? "Open the job in Jenkins." });
   if (v.stage === "unchanged") banners.push({ tone: "info", title: "Nothing to change.", text: v.message ?? "" });

@@ -197,6 +197,28 @@ describe("access edits", () => {
   });
 });
 
+describe("reviewed revert", () => {
+  const rev = (ops: unknown[]) => {
+    const r = reviewEdit(p, healthyObserved(), { kind: "access", reason: "t", ops }, TODAY);
+    if (!r.ok) throw new Error(r.errors.join(" "));
+    return r.review;
+  };
+
+  test("a scoped grant is reverted by revoking it; a grant for operators or admins is not offered a panel revert", () => {
+    const ci = rev([{ op: "add_grant", id: "ci-8443", src: ["tag:ci"], dst: ["tag:production"], proto: "tcp", ports: [8443] }]);
+    expect(ci.blocked).toEqual([]);
+    expect(ci.revert).toMatchObject({ kind: "access", ops: [{ op: "revoke", rule: "ci-8443" }] });
+    const admins = rev([{ op: "add_grant", id: "admins-443", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [443] }]);
+    expect(admins.revert).toBeNull();
+  });
+
+  test("revoking a grant is reverted by adding it back, and one licensed by an exception has no panel revert", () => {
+    const ci = rev([{ op: "revoke", rule: "ci-deploy-production" }]);
+    expect(ci.revert).toMatchObject({ ops: [{ op: "add_grant", id: "ci-deploy-production", src: ["tag:ci"], dst: ["tag:production"], proto: "tcp", ports: [22] }] });
+    expect(rev([{ op: "revoke", rule: "capy-to-production-ssh" }, { op: "revoke", rule: "capy-ssh-production-user" }]).revert).toBeNull();
+  });
+});
+
 describe("review binding", () => {
   const edit = { kind: "hosts", host: "w1", set: { "key.warn_days": 21 }, lockout_ack: false };
   const make = (proj = p, obs = healthyObserved()) => {

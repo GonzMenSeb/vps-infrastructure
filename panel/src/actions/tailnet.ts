@@ -463,7 +463,7 @@ export function verification(p: Projection, obs: TailnetObserved, row: ChangeRow
     else if (st === "failed") problems.push(`check ${c.id} failed: ${seen.reason ?? "unknown"}`);
     else waiting++;
   }
-  if (problems.length) return { state: "failed", message: `Applied, not verified: ${problems[0]}.` };
+  if (problems.length) return { state: "failed", message: `${problems[0]!.charAt(0).toUpperCase()}${problems[0]!.slice(1)}.` };
   if (waiting) return { state: "pending", message: "Applied. Waiting for observations and peer checks that ran after the apply." };
   if (proved === 0) return { state: "none", message: "Applied. No setting or peer check covers this change, so it cannot be verified." };
   return { state: "verified", message: `${proved} observation${proved === 1 ? "" : "s"} confirm it after the apply.` };

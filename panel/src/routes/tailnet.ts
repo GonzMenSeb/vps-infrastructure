@@ -159,7 +159,7 @@ export function registerTailnetRoutes(app: Hono<AppEnv>, t: TailnetRoutes, kit: 
     return kit.html(c, SettingsPage({ chrome: { login: c.get("session").login, csrf: c.get("session").csrf }, vm }));
   });
 
-  const slugOf = (s: string) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  const slugOf = (s: string) => s.replace(/^(tag|group):/, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase();
 
   const editFromForm = (body: Record<string, unknown>, desired: DesiredRead): { edit: unknown; back: string } | { error: string; back: string } => {
     const kind = str(body.kind);
@@ -194,7 +194,7 @@ export function registerTailnetRoutes(app: Hono<AppEnv>, t: TailnetRoutes, kit: 
       const back = "/tailnet/access?panel=rules";
       const op = str(body.op);
       const reason = (str(body.reason) ?? "").trim();
-      if (op === "revoke") return { edit: { kind: "access", reason: reason || "Revoke a rule", ops: all(body.rule).map((rule) => ({ op: "revoke", rule })) }, back };
+      if (op === "revoke") return { edit: { kind: "access", reason: reason || "Revoke a rule", ops: all(body.rule).flatMap((r) => r.split(",")).map((rule) => ({ op: "revoke", rule })) }, back };
       const src = all(body.src);
       const dst = all(body.dst);
       if (!desired.ok) return { error: desired.reason, back: "/tailnet/access?panel=add" };

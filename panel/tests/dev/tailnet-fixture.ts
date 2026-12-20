@@ -190,7 +190,7 @@ export class FakeTailnet {
       for (const k of ["accept_routes", "advertise_routes", "advertise_exit_node", "exit_node"]) out.push(sample("tailnet_setting_info", { host: id, setting: k, desired: "unowned", observed: "false" }, 1));
       out.push(sample("tailnet_setting_info", { host: id, setting: "key_expiry", desired: "enabled", observed: "enabled" }, 1));
     }
-    out.push(...checkSamples("jenkins", "jenkins-sees-s1", "s1", "identity", mixed ? { ok: false, reason: "identity_mismatch", run: nowSec - 120 } : { ok: true, run: nowSec - 1 }));
+    out.push(...checkSamples("jenkins", "jenkins-sees-s1", "s1", "identity", mixed ? { ok: false, reason: "identity_mismatch", run: nowSec - 1 } : { ok: true, run: nowSec - 1 }));
     out.push(...checkSamples("s1", "s1-sees-w1", "w1", "reachability", mixed ? { ok: true, run: nowSec - 4000, maxAge: 900 } : { ok: true, run: nowSec - 1 }));
     const opAt = this.operatorCheckAt ?? nowSec - 3 * 3600;
     out.push(...checkSamples("s1", "operator-ssh-w1", "w1", "ssh", { ok: true, run: opAt, source: "operator", maxAge: 86400 }));
