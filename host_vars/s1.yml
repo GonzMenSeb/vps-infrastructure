@@ -4,3 +4,4 @@ vps_public_ip: "{{ vault_main_vps_ip }}"
 judicabot_ingress_network: judicabot-ingress
 
 tailscale_enabled: true
+tailscale_reporting_enabled: true

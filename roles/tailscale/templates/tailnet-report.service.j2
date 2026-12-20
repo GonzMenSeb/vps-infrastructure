@@ -1,0 +1,12 @@
+[Unit]
+Description=Write the tailnet observation and peer checks for the node_exporter textfile collector
+
+[Service]
+Type=oneshot
+TimeoutStartSec=120
+ExecStart={{ tailscale_reporting_python }} -I {{ tailscale_reporting_lib_dir }}/tailnet_report.py --desired {{ tailscale_reporting_config_dir }}/desired.json --textfile-dir {{ tailscale_textfile_dir }}
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths={{ tailscale_textfile_dir }}

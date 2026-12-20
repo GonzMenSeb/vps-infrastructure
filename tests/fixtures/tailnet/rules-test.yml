@@ -1,0 +1,371 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    name: key expiry honours the per-host policy and the freshness guard
+    input_series:
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="ka",host="ka"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="ka",host="ka"}'
+        values: '1000000x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="ka",host="ka"}'
+        values: '2592000x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="ka",host="ka"}'
+        values: '604800x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="kb",host="kb"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="kb",host="kb"}'
+        values: '300000x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="kb",host="kb"}'
+        values: '2592000x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="kb",host="kb"}'
+        values: '604800x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="kc",host="kc"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="kc",host="kc"}'
+        values: '-86400x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="kc",host="kc"}'
+        values: '2592000x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="kc",host="kc"}'
+        values: '604800x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="kd",host="kd"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="kd",host="kd"}'
+        values: '5000000x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="kd",host="kd"}'
+        values: '2592000x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="kd",host="kd"}'
+        values: '604800x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="ke",host="ke"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="ke",host="ke"}'
+        values: '864000x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="ke",host="ke"}'
+        values: '2592000x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="ke",host="ke"}'
+        values: '604800x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="kf",host="kf"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="kf",host="kf"}'
+        values: '864000x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="kf",host="kf"}'
+        values: '604800x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="kf",host="kf"}'
+        values: '259200x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="kg",host="kg"}'
+        values: '-3600x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="kg",host="kg"}'
+        values: '1000x200'
+      - series: 'tailnet_key_expiry_warn_seconds{job="node_exporter",instance="kg",host="kg"}'
+        values: '2592000x200'
+      - series: 'tailnet_key_expiry_critical_seconds{job="node_exporter",instance="kg",host="kg"}'
+        values: '604800x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="kh",host="kh"}'
+        values: '0+30x200'
+      - series: 'tailnet_key_expiry_seconds{job="node_exporter",instance="kh",host="kh"}'
+        values: '1000x200'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TailnetKeyExpiring
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TailnetKeyExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: ka
+              instance: ka
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet key of ka is inside its warn window"
+              description: "The node key expires in 11d 13h 46m 40s, inside the warn threshold of the host's key policy. Reauthenticate through the enrollment runbook before it expires."
+          - exp_labels:
+              severity: warning
+              host: kb
+              instance: kb
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet key of kb is inside its warn window"
+              description: "The node key expires in 3d 11h 20m 0s, inside the warn threshold of the host's key policy. Reauthenticate through the enrollment runbook before it expires."
+          - exp_labels:
+              severity: warning
+              host: kc
+              instance: kc
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet key of kc is inside its warn window"
+              description: "The node key expires in -1d 0h 0m 0s, inside the warn threshold of the host's key policy. Reauthenticate through the enrollment runbook before it expires."
+          - exp_labels:
+              severity: warning
+              host: ke
+              instance: ke
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet key of ke is inside its warn window"
+              description: "The node key expires in 10d 0h 0m 0s, inside the warn threshold of the host's key policy. Reauthenticate through the enrollment runbook before it expires."
+      - eval_time: 4m
+        alertname: TailnetKeyExpiryCritical
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: TailnetKeyExpiryCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: kb
+              instance: kb
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet key of kb is inside its critical window or expired"
+              description: "The node key is inside the critical threshold of the host's key policy (a negative value means it has expired). The host drops off the tailnet when it expires."
+          - exp_labels:
+              severity: critical
+              host: kc
+              instance: kc
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet key of kc is inside its critical window or expired"
+              description: "The node key is inside the critical threshold of the host's key policy (a negative value means it has expired). The host drops off the tailnet when it expires."
+  - interval: 30s
+    name: a fresh state other than healthy or drift fires after ten minutes
+    input_series:
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="na",host="na"}'
+        values: '0+30x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="na",host="na",state="healthy"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="na",host="na",state="drift"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="na",host="na",state="transient_outage"}'
+        values: '1x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="na",host="na",state="identity_mismatch"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="na",host="na",state="unknown"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="nb",host="nb"}'
+        values: '0+30x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nb",host="nb",state="healthy"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nb",host="nb",state="drift"}'
+        values: '1x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nb",host="nb",state="transient_outage"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nb",host="nb",state="identity_mismatch"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nb",host="nb",state="unknown"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="nc",host="nc"}'
+        values: '0+30x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nc",host="nc",state="healthy"}'
+        values: '1x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nc",host="nc",state="drift"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nc",host="nc",state="transient_outage"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nc",host="nc",state="identity_mismatch"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nc",host="nc",state="unknown"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="nd",host="nd"}'
+        values: '0+30x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nd",host="nd",state="healthy"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nd",host="nd",state="drift"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nd",host="nd",state="transient_outage"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nd",host="nd",state="identity_mismatch"}'
+        values: '1x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="nd",host="nd",state="unknown"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="ne",host="ne"}'
+        values: '-3600x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="ne",host="ne",state="healthy"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="ne",host="ne",state="drift"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="ne",host="ne",state="transient_outage"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="ne",host="ne",state="identity_mismatch"}'
+        values: '0x200'
+      - series: 'tailnet_observed_state{job="node_exporter",instance="ne",host="ne",state="unknown"}'
+        values: '1x200'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: TailnetNodeNotHealthy
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TailnetNodeNotHealthy
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: na
+            exp_annotations:
+              summary: "Tailnet node na has not been healthy for 10m"
+              description: "The latest fresh observation is neither healthy nor drift. Read tailnet_observed_state and tailnet_next_action_info for the state and the next safe action."
+          - exp_labels:
+              severity: warning
+              host: nd
+            exp_annotations:
+              summary: "Tailnet node nd has not been healthy for 10m"
+              description: "The latest fresh observation is neither healthy nor drift. Read tailnet_observed_state and tailnet_next_action_info for the state and the next safe action."
+  - interval: 30s
+    name: an identity mismatch fires at once and only while observed fresh
+    input_series:
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="ia",host="ia"}'
+        values: '0+30x200'
+      - series: 'tailnet_identity_ok{job="node_exporter",instance="ia",host="ia"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="ib",host="ib"}'
+        values: '0+30x200'
+      - series: 'tailnet_identity_ok{job="node_exporter",instance="ib",host="ib"}'
+        values: '1x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="id",host="id"}'
+        values: '-3600x200'
+      - series: 'tailnet_identity_ok{job="node_exporter",instance="id",host="id"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="ic",host="ic"}'
+        values: '0+30x200'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TailnetIdentityMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              host: ia
+              instance: ia
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet identity of ia does not match its pin"
+              description: "The device or tailnet this host is attached to differs from the pinned identity. Do not enroll or reauthenticate it; follow the identity mismatch procedure in the tailnet runbook."
+  - interval: 30s
+    name: a series that stopped refreshing is reported as stale, a fresh one is not
+    input_series:
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="sa",host="sa"}'
+        values: '0x200'
+      - series: 'tailnet_observed_timestamp_seconds{job="node_exporter",instance="sb",host="sb"}'
+        values: '0+30x200'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TailnetObservationStale
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: TailnetObservationStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: sa
+              instance: sa
+              job: node_exporter
+            exp_annotations:
+              summary: "Tailnet observation of sa is stale"
+              description: "The host has not refreshed tailnet.prom for more than 900 seconds although the series still exists. Check tailnet-report.timer and node_exporter on the host."
+  - interval: 30s
+    name: failed, skipped and stale checks are separate alerts
+    input_series:
+      - series: 'tailnet_check_ok{job="node_exporter",instance="s1",host="s1",check="c1",target="w1",type="reachability"}'
+        values: '0x200'
+      - series: 'tailnet_check_last_run_timestamp_seconds{job="node_exporter",instance="s1",host="s1",check="c1",target="w1",type="reachability"}'
+        values: '0+30x200'
+      - series: 'tailnet_check_info{job="node_exporter",instance="s1",host="s1",reason="unreachable",check="c1",target="w1",type="reachability"}'
+        values: '1x200'
+      - series: 'tailnet_check_max_age_seconds{job="node_exporter",instance="s1",host="s1",check="c1",target="w1",type="reachability"}'
+        values: '900x200'
+      - series: 'tailnet_check_ok{job="node_exporter",instance="s1",host="s1",check="c2",target="w1",type="identity"}'
+        values: '0x200'
+      - series: 'tailnet_check_last_run_timestamp_seconds{job="node_exporter",instance="s1",host="s1",check="c2",target="w1",type="identity"}'
+        values: '0+30x200'
+      - series: 'tailnet_check_info{job="node_exporter",instance="s1",host="s1",reason="skipped",check="c2",target="w1",type="identity"}'
+        values: '1x200'
+      - series: 'tailnet_check_max_age_seconds{job="node_exporter",instance="s1",host="s1",check="c2",target="w1",type="identity"}'
+        values: '900x200'
+      - series: 'tailnet_check_ok{job="node_exporter",instance="s1",host="s1",check="c3",target="w1",type="identity"}'
+        values: '1x200'
+      - series: 'tailnet_check_last_run_timestamp_seconds{job="node_exporter",instance="s1",host="s1",check="c3",target="w1",type="identity"}'
+        values: '0+30x200'
+      - series: 'tailnet_check_info{job="node_exporter",instance="s1",host="s1",reason="ok",check="c3",target="w1",type="identity"}'
+        values: '1x200'
+      - series: 'tailnet_check_max_age_seconds{job="node_exporter",instance="s1",host="s1",check="c3",target="w1",type="identity"}'
+        values: '900x200'
+      - series: 'tailnet_check_ok{job="node_exporter",instance="s1",host="s1",check="c4",target="w1",type="identity"}'
+        values: '0x200'
+      - series: 'tailnet_check_last_run_timestamp_seconds{job="node_exporter",instance="s1",host="s1",check="c4",target="w1",type="identity"}'
+        values: '-3600x200'
+      - series: 'tailnet_check_info{job="node_exporter",instance="s1",host="s1",reason="identity_mismatch",check="c4",target="w1",type="identity"}'
+        values: '1x200'
+      - series: 'tailnet_check_max_age_seconds{job="node_exporter",instance="s1",host="s1",check="c4",target="w1",type="identity"}'
+        values: '900x200'
+      - series: 'tailnet_check_ok{job="node_exporter",instance="s1",host="s1",check="c5",target="w1",type="ssh",source="operator"}'
+        values: '0x200'
+      - series: 'tailnet_check_last_run_timestamp_seconds{job="node_exporter",instance="s1",host="s1",check="c5",target="w1",type="ssh",source="operator"}'
+        values: '-1500x200'
+      - series: 'tailnet_check_info{job="node_exporter",instance="s1",host="s1",reason="root_allowed",check="c5",target="w1",type="ssh",source="operator"}'
+        values: '1x200'
+      - series: 'tailnet_check_max_age_seconds{job="node_exporter",instance="s1",host="s1",check="c5",target="w1",type="ssh",source="operator"}'
+        values: '86400x200'
+      - series: 'tailnet_check_ok{job="node_exporter",instance="s1",host="s1",check="c6",target="w1",type="session",source="operator"}'
+        values: '1x200'
+      - series: 'tailnet_check_last_run_timestamp_seconds{job="node_exporter",instance="s1",host="s1",check="c6",target="w1",type="session",source="operator"}'
+        values: '-3600x200'
+      - series: 'tailnet_check_info{job="node_exporter",instance="s1",host="s1",reason="ok",check="c6",target="w1",type="session",source="operator"}'
+        values: '1x200'
+      - series: 'tailnet_check_max_age_seconds{job="node_exporter",instance="s1",host="s1",check="c6",target="w1",type="session",source="operator"}'
+        values: '900x200'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: TailnetCheckFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TailnetCheckFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              host: s1
+              instance: s1
+              job: node_exporter
+              check: c1
+              target: w1
+              type: reachability
+            exp_annotations:
+              summary: "Tailnet check c1 is failing"
+              description: "A fresh run of the reachability check against w1 failed; tailnet_check_info carries the reason."
+          - exp_labels:
+              severity: warning
+              host: s1
+              instance: s1
+              job: node_exporter
+              check: c5
+              target: w1
+              type: ssh
+              source: operator
+            exp_annotations:
+              summary: "Tailnet check c5 is failing"
+              description: "A fresh run of the ssh check against w1 failed; tailnet_check_info carries the reason."
+      - eval_time: 5m
+        alertname: TailnetCheckStale
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TailnetCheckStale
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              host: s1
+              instance: s1
+              job: node_exporter
+              check: c4
+              target: w1
+              type: identity
+            exp_annotations:
+              summary: "Tailnet check c4 has no fresh result"
+              description: "The latest result of the identity check against w1 is older than its max age. Stale is not failed: rerun it (operator checks with infra/tailnet/peer-check.py) or look at the timer."
+          - exp_labels:
+              severity: info
+              host: s1
+              instance: s1
+              job: node_exporter
+              check: c6
+              target: w1
+              type: session
+              source: operator
+            exp_annotations:
+              summary: "Tailnet check c6 has no fresh result"
+              description: "The latest result of the session check against w1 is older than its max age. Stale is not failed: rerun it (operator checks with infra/tailnet/peer-check.py) or look at the timer."

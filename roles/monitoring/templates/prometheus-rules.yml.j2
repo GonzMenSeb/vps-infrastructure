@@ -290,3 +290,79 @@ groups:
         annotations:
           summary: "Alloy RSS > 600 MB on {{ '{{' }} $labels.host {{ '}}' }}"
           description: "Alloy is above its GOMEMLIMIT soft target (560 MiB) with 40 MB headroom gone. Check remote_write WAL, Docker SD churn, and OTel tail_sampling buffer (num_traces * avg_trace_size)."
+
+  - name: tailnet
+    interval: 30s
+    rules:
+      - alert: TailnetKeyExpiring
+        expr: |
+          (tailnet_key_expiry_seconds < tailnet_key_expiry_warn_seconds)
+          and on(host) (time() - tailnet_observed_timestamp_seconds <= 900)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tailnet key of {{ '{{' }} $labels.host {{ '}}' }} is inside its warn window"
+          description: "The node key expires in {{ '{{' }} $value | humanizeDuration {{ '}}' }}, inside the warn threshold of the host's key policy. Reauthenticate through the enrollment runbook before it expires."
+
+      - alert: TailnetKeyExpiryCritical
+        expr: |
+          (tailnet_key_expiry_seconds < tailnet_key_expiry_critical_seconds)
+          and on(host) (time() - tailnet_observed_timestamp_seconds <= 900)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tailnet key of {{ '{{' }} $labels.host {{ '}}' }} is inside its critical window or expired"
+          description: "The node key is inside the critical threshold of the host's key policy (a negative value means it has expired). The host drops off the tailnet when it expires."
+
+      - alert: TailnetNodeNotHealthy
+        expr: |
+          (sum by (host) (tailnet_observed_state{state!~"healthy|drift"}) > 0)
+          and on(host) (time() - tailnet_observed_timestamp_seconds <= 900)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tailnet node {{ '{{' }} $labels.host {{ '}}' }} has not been healthy for 10m"
+          description: "The latest fresh observation is neither healthy nor drift. Read tailnet_observed_state and tailnet_next_action_info for the state and the next safe action."
+
+      - alert: TailnetIdentityMismatch
+        expr: |
+          (tailnet_identity_ok == 0)
+          and on(host) (time() - tailnet_observed_timestamp_seconds <= 900)
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tailnet identity of {{ '{{' }} $labels.host {{ '}}' }} does not match its pin"
+          description: "The device or tailnet this host is attached to differs from the pinned identity. Do not enroll or reauthenticate it; follow the identity mismatch procedure in the tailnet runbook."
+
+      - alert: TailnetObservationStale
+        expr: time() - tailnet_observed_timestamp_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tailnet observation of {{ '{{' }} $labels.host {{ '}}' }} is stale"
+          description: "The host has not refreshed tailnet.prom for more than 900 seconds although the series still exists. Check tailnet-report.timer and node_exporter on the host."
+
+      - alert: TailnetCheckFailing
+        expr: |
+          (tailnet_check_ok == 0)
+          and on(host, check, target, type) (time() - tailnet_check_last_run_timestamp_seconds <= tailnet_check_max_age_seconds)
+          and on(host, check, target, type) (tailnet_check_info{reason!="skipped"} == 1)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tailnet check {{ '{{' }} $labels.check {{ '}}' }} is failing"
+          description: "A fresh run of the {{ '{{' }} $labels.type {{ '}}' }} check against {{ '{{' }} $labels.target {{ '}}' }} failed; tailnet_check_info carries the reason."
+
+      - alert: TailnetCheckStale
+        expr: time() - tailnet_check_last_run_timestamp_seconds > tailnet_check_max_age_seconds
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "Tailnet check {{ '{{' }} $labels.check {{ '}}' }} has no fresh result"
+          description: "The latest result of the {{ '{{' }} $labels.type {{ '}}' }} check against {{ '{{' }} $labels.target {{ '}}' }} is older than its max age. Stale is not failed: rerun it (operator checks with infra/tailnet/peer-check.py) or look at the timer."
