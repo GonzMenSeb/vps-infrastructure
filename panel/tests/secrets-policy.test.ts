@@ -165,7 +165,7 @@ ansible("what Ansible hands to the Jenkins job", () => {
   test("the casc no longer carries the panel policy: the job reads it from main, so Jenkins cannot hold a stale copy", () => {
     const { env } = renderCasc();
     expect([...env.keys()].filter((k) => /^PANEL_(SECRET_VARS|HASH_VARS|CLEARABLE_VARS|SECRET_MIN)$/.test(k))).toEqual([]);
-    expect([...env.keys()].sort()).toEqual(["PANEL_SECRETS_REPO", "PANEL_URL", "REGISTRY", "VPS_HOST"]);
+    expect([...env.keys()].sort()).toEqual(["PANEL_SECRETS_REPO", "PANEL_TAILNET_REPO", "PANEL_URL", "REGISTRY", "VPS_HOST"]);
     expect(read("roles/jenkins/templates/casc.yml.j2")).not.toMatch(/\{\{[^}]*panel_(secret|hash)/);
   });
 
