@@ -9,6 +9,10 @@ export class DesiredSource {
 
   constructor(private path: string | undefined, private now: () => number = Date.now) {}
 
+  peek(): Projection | null {
+    return this.cache?.projection ?? null;
+  }
+
   get configured(): boolean {
     return this.path !== undefined;
   }

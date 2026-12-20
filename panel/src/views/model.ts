@@ -321,8 +321,15 @@ export interface ChartsVM {
   status: SourceStatus;
 }
 
+export interface HostTailnetStrip {
+  badge: { tone: string; label: string; title?: string };
+  detail: string;
+  href: string;
+}
+
 export interface HostsVM {
   host: ServiceHost;
+  tailnet: HostTailnetStrip | null;
   hosts: readonly ServiceHost[];
   metric: UsageMetric;
   card: HostCardVM;
@@ -373,6 +380,7 @@ export interface ViewInput {
   registry?: RegistryView;
   dns?: DnsView;
   databases?: DatabasesView;
+  tailnetStrip?: (host: string) => HostTailnetStrip | null;
 }
 
 const AUTH_MIDDLEWARE: Record<string, string> = {
@@ -874,6 +882,7 @@ export function buildHosts(input: ViewInput, query: { host?: string; metric?: st
   return {
     host,
     hosts: HOSTS,
+    tailnet: input.tailnetStrip?.(host) ?? null,
     metric,
     card: ctx.hostCard(host),
     charts: {

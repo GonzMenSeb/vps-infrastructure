@@ -153,6 +153,26 @@ describe("the Tailnet pages are behind the session", () => {
   });
 });
 
+describe("the host views link into the Tailnet page", () => {
+  test("a managed host shows its tailnet state and a link; a panel without the projection shows nothing", async () => {
+    const h = await boot();
+    let html = "";
+    for (let i = 0; i < 40; i++) {
+      html = await (await h.get("/hosts/w1")).text();
+      if (html.includes("Healthy")) break;
+      await Bun.sleep(150);
+    }
+    expect(html).toContain('aria-label="Tailnet"');
+    expect(html).toContain("Open in Tailnet");
+    expect(html).toContain('href="/tailnet?open=w1"');
+    expect(html).toContain("Healthy");
+    await running!.stop();
+    running = null;
+    const bare = await boot({ TAILNET_PROJECTION_PATH: "" });
+    expect(await (await bare.get("/hosts/w1")).text()).not.toContain("Open in Tailnet");
+  });
+});
+
 describe("forms that answer with a page are plain browser posts", () => {
   test("every form that posts to a review route opts out of Turbo, which refuses a page in answer to a form", async () => {
     const h = await boot({ TAILNET_WRITES: "1" });

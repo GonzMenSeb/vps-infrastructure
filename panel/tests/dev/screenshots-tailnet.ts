@@ -79,6 +79,21 @@ for (let i = 0; i < 6; i++) {
   await settle(4000);
 }
 
+if (!only || only.test("40-")) {
+  await ctl("/scenario/mixed");
+  for (let i = 0; i < 3; i++) {
+    await page.goto(`${base}/tailnet`, 1440);
+    await settle(3500);
+  }
+  await shoot("40-hosts-strip-w1-drift", `${base}/hosts/w1`);
+  await ctl("/scenario/clear");
+  for (let i = 0; i < 3; i++) {
+    await page.goto(`${base}/tailnet`, 1440);
+    await settle(3500);
+  }
+  await shoot("41-hosts-strip-s1-healthy", `${base}/hosts/s1`);
+}
+
 const Q = "src=group:operators&dst=w1&service=ssh&user=ubuntu";
 await shoot("07-access-allowed", `${base}/tailnet/access?${Q}`);
 await shoot("08-access-why", `${base}/tailnet/access?${Q}&why=1`);

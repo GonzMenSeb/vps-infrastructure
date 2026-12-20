@@ -6,6 +6,8 @@ import { fmtFinePct } from "./agent-model";
 import { HostCard, LiveFrame, SourceEmpty, SourceNote, Treemap } from "./components";
 import { USAGE_METRICS, fmtBytes, fmtRate, hasData, type ChartsVM, type HostsVM } from "./model";
 import type { Chrome } from "./overview";
+import { State } from "./tailnet-kit";
+import type { Tone } from "./tailnet-vm";
 
 const pc = (v: number) => `${Math.round(v)}%`;
 const ld = (v: number) => (v >= 10 ? v.toFixed(0) : String(Number(v.toFixed(2))));
@@ -100,6 +102,17 @@ export function HostsFrame({ vm }: { vm: HostsVM }) {
         </div>
       </div>
       <div class="stack">
+        {vm.tailnet ? (
+          <div class="vp-sum" aria-label="Tailnet">
+            <State badge={{ tone: vm.tailnet.badge.tone as Tone, label: vm.tailnet.badge.label, title: vm.tailnet.badge.title }} />
+            <span class="t">Tailnet</span>
+            <span class="m">{vm.tailnet.detail}</span>
+            <span class="sp"></span>
+            <a class="btn sm" href={vm.tailnet.href}>
+              Open in Tailnet
+            </a>
+          </div>
+        ) : null}
         <HostCard vm={vm.card} compact={false} />
         <Charts vm={vm.charts} host={vm.host} />
         {vm.agent ? <AgentSection vm={vm.agent} charts={<AgentCharts vm={vm.charts} host={vm.host} />} /> : null}

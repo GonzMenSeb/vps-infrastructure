@@ -36,6 +36,7 @@ import { JobActions } from "./actions/jobs";
 import { SecretActions, isActive as isActiveEdit } from "./actions/secrets";
 import { TailnetActions } from "./actions/tailnet";
 import { registerTailnetRoutes } from "./routes/tailnet";
+import { hostStrip } from "./views/tailnet-model";
 import { DesiredSource } from "./tailnet/desired";
 import { GithubCompare } from "./tailnet/github";
 import { TAILNET_SOURCES, registerTailnetSources, type TailnetObserved } from "./tailnet/observed";
@@ -277,7 +278,16 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     return ["service", service?.locks.has(id) ? "locked" : "", z?.hash ?? "", z?.lastError ?? "", z?.breaker ?? ""].join("\u0001");
   };
 
+  const tailnetDesired = deps.tailnet?.desired ?? null;
+  const tailnetStrip = (host: string) => {
+    if (!tailnetDesired) return null;
+    const snap = store.names().includes(TAILNET_SOURCES.observed) ? store.peek<TailnetObserved>(TAILNET_SOURCES.observed) : null;
+    const fresh = snap?.data !== undefined && !snap.lastError && !snap.stale ? snap.data : null;
+    return hostStrip(tailnetDesired.peek(), fresh, host, Math.floor(Date.now() / 1000));
+  };
+
   const viewInput = (csrf: string, sources: Sources): ViewInput => ({
+    tailnetStrip,
     manifest,
     sources,
     timeZone: cfg.TIME_ZONE,
@@ -329,14 +339,15 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     return c.redirect(`/hosts/${host}${metric ? `?metric=${encodeURIComponent(parseMetric(metric))}` : ""}`, 302);
   });
 
-  app.get("/hosts/:host", session, demand, (c) => {
+  app.get("/hosts/:host", session, demand, async (c) => {
     const host = HOSTS.find((h) => h === c.req.param("host"));
     if (!host) return notFound(c, `There is no host called ${c.req.param("host")}.`);
+    await tailnetDesired?.read().catch(() => null);
     const metric = parseMetric(c.req.query("metric"));
     const q = { host, metric };
     return live(c, {
       key: `hosts:${host}:${metric}`,
-      extra: agentClock(host),
+      extra: [...agentClock(host), `tailnet:${JSON.stringify(tailnetStrip(host))}`],
       sources: HOSTS_SOURCES,
       page: (input, chrome) => HostsPage({ chrome, vm: buildHosts(input, q) }),
       frame: (input) => HostsFrame({ vm: buildHosts(input, q) }),

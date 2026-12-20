@@ -3,7 +3,7 @@ import type { ChangeRow } from "../src/actions/tailnet";
 import { checkState, freshness, parseObserved } from "../src/tailnet/observed";
 import { assessHost, attentionList, policyState } from "../src/tailnet/status";
 import { buildChanges, buildReview, buildSettings, buildWorkflow } from "../src/views/tailnet-flow-model";
-import { buildAccess, buildDevices, type TailnetCtx } from "../src/views/tailnet-model";
+import { buildAccess, buildDevices, hostStrip, type TailnetCtx } from "../src/views/tailnet-model";
 import { reviewEdit } from "../src/tailnet/review";
 import { NOW, REVISION, TODAY, checkSamples, hostSamples, observed, realProjection, sample, healthyObserved } from "./tailnet-helpers";
 
@@ -199,6 +199,21 @@ describe("Devices", () => {
     expect(few.attention).toHaveLength(3);
     expect(few.attentionMore).toBeGreaterThan(0);
     expect(buildDevices(ctx({ observed: o }), { all: true }).attentionMore).toBe(0);
+  });
+});
+
+describe("the strip on the Hosts page", () => {
+  test("only a managed host gets one, and it never calls an unknown or stale host healthy", () => {
+    expect(hostStrip(p, healthyObserved(), "w1", NOW)).toMatchObject({ badge: { tone: "ok", label: "Healthy" }, href: "/tailnet?open=w1" });
+    expect(hostStrip(p, healthyObserved(), "jenkins", NOW)).toBeNull();
+    expect(hostStrip(null, healthyObserved(), "w1", NOW)).toBeNull();
+    expect(hostStrip(p, null, "w1", NOW)!.badge.tone).toBe("unknown");
+    const stale = hostStrip(p, observed(hostSamples("w1", { at: NOW - 2000 })), "w1", NOW)!;
+    expect(stale.badge.tone).toBe("stale");
+    expect(stale.detail).toContain("older than 15 minutes");
+    const drift = hostStrip(p, observed(hostSamples("w1", { state: "drift", action: "fix_drift", settings: { ssh_mode: { ok: false, desired: "openssh", observed: "tailscale" } } })), "w1", NOW)!;
+    expect(drift.badge.tone).toBe("warn");
+    expect(drift.detail).toContain("Tailscale SSH: repository openssh, observed tailscale");
   });
 });
 

@@ -383,3 +383,11 @@ export function buildAccess(c: TailnetCtx, q: AccessQ): VM.AccessVM {
 }
 
 export { slug, stage2Readiness, policyBehind, freshness };
+
+export function hostStrip(p: Projection | null, obs: TailnetObserved | null, host: string, nowSec: number): import("./model").HostTailnetStrip | null {
+  if (!p || !Object.hasOwn(p.hosts.hosts, host)) return null;
+  const a = assessHost(host, p.hosts.hosts[host]!, obs, obs?.checks ?? [], nowSec);
+  const next = a.nextAction !== "none" ? NEXT_ACTIONS[a.nextAction]?.title : null;
+  const detail = a.fresh === "fresh" ? (a.mismatches[0] ? `${SETTING_LABEL[a.mismatches[0].setting]}: repository ${a.mismatches[0].desired}, observed ${a.mismatches[0].observed}` : next ?? "Matches the repository") : a.fresh === "stale" ? "The last observation is older than 15 minutes" : "No fresh observation";
+  return { badge: { tone: a.status.tone, label: a.status.label }, detail, href: `/tailnet?open=${encodeURIComponent(host)}` };
+}
