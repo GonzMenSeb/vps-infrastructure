@@ -131,11 +131,7 @@ def record(raw, allowlist_path=ALLOWLIST, textfile_dir=TEXTFILE_DIR, now=None):
         allowed = read_allowlist(handle)
         entry = authorize(doc, allowed)
         path = os.path.join(textfile_dir, PROM_NAME)
-        try:
-            with open(path) as old:
-                previous = prom.parse_checks(old.read())
-        except OSError:
-            previous = {}
+        previous = prom.parse_checks(prom.read_text(path))
         merged = merge(previous, allowed, doc, entry)
         prom.write_atomic(textfile_dir, PROM_NAME, prom.render_checks(merged, source=SOURCE))
     return doc["check"]

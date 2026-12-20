@@ -6,6 +6,7 @@ merges families of the same name across files and rejects differing HELP.
 """
 import os
 import re
+import stat
 import tempfile
 
 REASONS = (
@@ -110,14 +111,28 @@ def parse_checks(text):
     return complete
 
 
+def read_text(path, limit=1 << 20):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return ""
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return ""
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            return handle.read(limit).decode("utf-8", "replace")
+    finally:
+        os.close(fd)
+
+
 def write_atomic(directory, name, text, mode=0o644):
     handle, tmp = tempfile.mkstemp(prefix=".tailnet.", dir=directory)
     try:
+        os.fchmod(handle, mode)
         with os.fdopen(handle, "w") as out:
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
-        os.chmod(tmp, mode)
         os.replace(tmp, os.path.join(directory, name))
     except BaseException:
         try:

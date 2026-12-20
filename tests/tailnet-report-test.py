@@ -508,6 +508,41 @@ class Atomic(unittest.TestCase):
             self.assertEqual(pathlib.Path(tmp, "tailnet.prom").read_text(), "old 1\n")
 
 
+class Hostile(unittest.TestCase):
+    def test_a_symlink_is_never_read_or_followed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            secret = pathlib.Path(tmp, "secret.txt")
+            secret.write_text('tailnet_check_ok{check="a",target="w1",type="ssh"} 1\n')
+            link = pathlib.Path(tmp, "tailnet.prom")
+            link.symlink_to(secret)
+            self.assertEqual(prom.read_text(str(link)), "")
+            prom.write_atomic(tmp, "tailnet.prom", "new 1\n")
+            self.assertFalse(link.is_symlink())
+            self.assertEqual(link.read_text(), "new 1\n")
+            self.assertEqual(secret.read_text(), 'tailnet_check_ok{check="a",target="w1",type="ssh"} 1\n')
+
+    def test_a_fifo_or_a_device_is_not_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fifo = pathlib.Path(tmp, "tailnet.prom")
+            os.mkfifo(fifo)
+            self.assertEqual(prom.read_text(str(fifo)), "")
+        self.assertEqual(prom.read_text("/dev/zero"), "")
+
+    def test_a_huge_file_is_cut_at_the_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            big = pathlib.Path(tmp, "big.prom")
+            big.write_text("x" * 5000)
+            self.assertEqual(len(prom.read_text(str(big), limit=100)), 100)
+
+    def test_a_missing_file_reads_as_empty(self):
+        self.assertEqual(prom.read_text("/nonexistent/tailnet.prom"), "")
+
+    def test_the_temp_file_is_never_world_writable_or_followed_by_path(self):
+        source = (FILES / "tailnet_prom.py").read_text()
+        self.assertIn("os.fchmod(handle, mode)", source)
+        self.assertNotIn("os.chmod(", source)
+
+
 class Families(unittest.TestCase):
     def test_both_writers_use_identical_help_for_the_shared_families(self):
         timer = prom.render_checks([{"id": "a", "type": "identity", "target": "w1", "ok": True, "reason": "ok", "last_run": 5, "last_ok": 5, "max_age": 900}])
@@ -765,6 +800,15 @@ class Record(unittest.TestCase):
     def test_a_rejection_never_creates_the_recorded_file(self):
         self.reject(b"nope")
         self.assertFalse(self.recorded.exists())
+
+    def test_a_symlinked_recorded_file_is_replaced_not_followed_or_read(self):
+        bait = self.dir / "bait.txt"
+        bait.write_text('tailnet_check_ok{check="operator-session-w1",target="w1",type="session"} 1\n')
+        self.recorded.symlink_to(bait)
+        self.record(record_body())
+        self.assertFalse(self.recorded.is_symlink())
+        self.assertNotIn("operator-session-w1", self.recorded.read_text())
+        self.assertEqual(bait.read_text(), 'tailnet_check_ok{check="operator-session-w1",target="w1",type="session"} 1\n')
 
     def test_corrupt_previous_file_does_not_block_recording(self):
         self.recorded.write_text("garbage\n\x00\xff")

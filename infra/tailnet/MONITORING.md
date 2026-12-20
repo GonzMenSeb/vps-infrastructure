@@ -115,7 +115,7 @@ line of `/etc/tailnet/check-ids` (rendered from `hosts.yml`: one line `id type t
 `operator`), the reason must be in the vocabulary and agree with `ok` (`ok` iff `reason == "ok"`), `ran_at` may be at most
 300 s ahead of the host's clock and not older than the result already recorded for that check. It exits 0 and prints
 `recorded`, or exits 2 (rejected, one line on stderr, nothing echoed back) or 3 (cannot write). The only file it replaces
-is `tailnet_recorded.prom`; results of other checks are kept, ids no longer in the allowlist are dropped on the next write,
+is `tailnet_recorded.prom` (written through a temp file in the same directory and `mv`, with the mode set on the open descriptor; on the real hosts node_exporter owns that directory, so both writers read the previous file only if it is a regular file, never through a symlink, and at most 1 MiB); results of other checks are kept, ids no longer in the allowlist are dropped on the next write,
 and `last_ok` survives a failing record. The sudoers drop-in (`/etc/sudoers.d/tailnet-check-record`, 0440, validated by
 `visudo -cf`) is exactly `<login user> ALL=(root) NOPASSWD: /usr/local/sbin/tailnet-check-record ""`: one command, no
 argument.

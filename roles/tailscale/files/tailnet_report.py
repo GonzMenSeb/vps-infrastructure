@@ -308,11 +308,7 @@ def main(argv):
     else:
         raw = observe.capture(args.timeout)
     path = os.path.join(args.textfile_dir, PROM_NAME)
-    try:
-        with open(path) as handle:
-            previous = prom.parse_checks(handle.read())
-    except OSError:
-        previous = {}
+    previous = prom.parse_checks(prom.read_text(path))
     now = int(time.time())
     _, _, text = build(raw, doc, now, previous=previous)
     if args.stdout:
