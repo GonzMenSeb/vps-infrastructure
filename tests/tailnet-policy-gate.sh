@@ -70,6 +70,10 @@ check_isolation() {
   bash "$POLICY/tests/test-isolation.sh" | tail -n 1
 }
 
+check_private_inputs() {
+  bash "$POLICY/tests/test-private-inputs.sh" | tail -n 1
+}
+
 check_lock() {
   local lock=$POLICY/.terraform.lock.hcl
   [ -f "$lock" ] || { echo "$lock is missing"; return 1; }
@@ -219,6 +223,7 @@ run_check "13 lock file, safety defaults and no Terraform write path" check_lock
 run_check "14 public-repo hygiene greps" check_hygiene
 run_check "15 shell and python syntax" check_syntax
 run_check "16 desired-state check (when present)" check_desired
+run_check "17 terraform test ignores a private.auto.tfvars in the working directory" check_private_inputs
 
 echo "gate failures: $FAILS"
 [ "$FAILS" -eq 0 ]

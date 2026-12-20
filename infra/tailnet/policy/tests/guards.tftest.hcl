@@ -5,6 +5,11 @@ variables {
     "group:admins"    = ["member-admin-1"]
     "group:operators" = ["member-operator-1"]
   }
+  rollout_stage            = 1
+  tailnet                  = null
+  rollback_policy_file     = ""
+  access_file              = ""
+  adopted_live_policy_file = ""
 }
 
 run "rejects_an_unknown_rollout_stage" {
