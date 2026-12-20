@@ -33,6 +33,10 @@ def terraform_policy(env, access, members, stage):
         f"access_file={access}",
         "-var",
         "group_members=" + json.dumps(json.loads(Path(members).read_text())),
+        "-var",
+        "adopted_live_policy_file=",
+        "-var",
+        "rollback_policy_file=",
     ]
     proc = subprocess.run(
         cmd, input="nonsensitive(local.policy_json)\n", capture_output=True, text=True, env=env, check=False

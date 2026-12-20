@@ -6,6 +6,10 @@ variables {
     "group:operators" = ["member-operator-1"]
   }
   adopted_live_policy_file = "../../../tests/fixtures/tailnet-policy/adoption-policy.json"
+  rollout_stage            = 1
+  tailnet                  = null
+  rollback_policy_file     = ""
+  access_file              = ""
 }
 
 run "stage_1_keeps_every_live_rule" {

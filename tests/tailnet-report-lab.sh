@@ -595,6 +595,28 @@ check "a record older than the recorded one is rejected" rejected 2 "$(body true
 check "every rejection left the recorded file byte for byte" eq "$(dx s1 sha256sum "$TF/tailnet_recorded.prom")" "$HOLD"
 check "no temp file is left behind" test "$(dx s1 sh -c "ls -A $TF" | tr '\n' ' ')" = "tailnet.prom tailnet_recorded.prom "
 
+SHA64=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+pbody() { printf '{"schema": 1, "kind": "policy_applied", "revision": "%s", "applied_at": %s, "access_sha256": "%s"}' "$1" "$2" "$3"; }
+BEFORE=$(dx s1 sh -c "cd $TF && sha256sum *.prom | sort")
+check "a valid policy_applied record is accepted" test "$(printf '%s' "$(pbody 41e7e9d "$NOW_S1" "$SHA64")" | dxu_i s1 sudo -n "$WRAP")" = recorded
+AFTER=$(dx s1 sh -c "cd $TF && sha256sum *.prom | sort")
+check "it changed only tailnet_recorded.prom" test "$(diff <(echo "$BEFORE") <(echo "$AFTER") | grep -c '^>')" = 1
+check "tailnet.prom is untouched by the policy record" eq "$(grep ' tailnet.prom$' <<<"$BEFORE")" "$(grep ' tailnet.prom$' <<<"$AFTER")"
+check "the recorded file now holds both the check and the apply" test "$(dx s1 grep -c -E '^(tailnet_check_ok\{check="operator-ssh-w1"|tailnet_policy_applied_info\{)' "$TF/tailnet_recorded.prom")" = 2
+check "recording the same apply twice is accepted and changes nothing" test "$(printf '%s' "$(pbody 41e7e9d "$NOW_S1" "$SHA64")" | dxu_i s1 sudo -n "$WRAP")" = recorded
+check "and left the file byte for byte" eq "$(dx s1 sha256sum "$TF/tailnet_recorded.prom" | cut -d' ' -f1)" "$(echo "$AFTER" | grep ' tailnet_recorded.prom$' | cut -d' ' -f1)"
+HOLD=$(dx s1 sha256sum "$TF/tailnet_recorded.prom")
+check "a revision that is not hex is rejected" rejected 2 "$(pbody 41e7e9g "$NOW_S1" "$SHA64")"
+check "a short revision is rejected" rejected 2 "$(pbody 41e7e9 "$NOW_S1" "$SHA64")"
+check "a hash of the wrong length is rejected" rejected 2 "$(pbody 41e7e9d "$NOW_S1" "${SHA64}0")"
+check "an apply from the future is rejected" rejected 2 "$(pbody 41e7e9d "$((NOW_S1 + 400))" "$SHA64")"
+check "an apply older than the recorded one is rejected" rejected 2 "$(pbody 41e7e9d "$((NOW_S1 - 100))" "$SHA64")"
+check "another apply at the same time is rejected" rejected 2 "$(pbody 1111111 "$NOW_S1" "$SHA64")"
+check "an extra field is rejected" rejected 2 "$(pbody 41e7e9d "$NOW_S1" "$SHA64" | sed 's/}$/, "extra": 1}/')"
+check "every policy rejection left the recorded file byte for byte" eq "$(dx s1 sha256sum "$TF/tailnet_recorded.prom")" "$HOLD"
+check "a newer apply replaces the older one" test "$(printf '%s' "$(pbody 2222222 "$((NOW_S1 + 5))" "$SHA64")" | dxu_i s1 sudo -n "$WRAP")" = recorded
+check "and leaves a single apply series" test "$(dx s1 grep -c '^tailnet_policy_applied_info{' "$TF/tailnet_recorded.prom")" = 1
+
 section "node_exporter's textfile collector takes both files"
 mkdir -p "$LAB/tf"
 docker cp "$P-s1:$TF/." "$LAB/tf/"
@@ -606,6 +628,7 @@ check "the collector reads both files without a scrape error" grep -qx 'node_tex
 check "the timer series are served" grep -qF 'tailnet_check_ok{check="s1-sees-w1",target="w1",type="identity"}' "$LAB/ne.txt"
 check "the recorded series are served in the same families" grep -qF 'tailnet_check_ok{check="operator-ssh-w1",source="operator",target="w1",type="ssh"} 1' "$LAB/ne.txt"
 check "the state series are served" grep -qF 'tailnet_observed_state{state="healthy"} 1' "$LAB/ne.txt"
+check "the policy_applied series are served" grep -qF 'tailnet_policy_applied_info{access_sha256="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",revision="2222222"} 1' "$LAB/ne.txt"
 for f in tailnet.prom tailnet_recorded.prom; do
   check "promtool accepts $f" docker run --rm -i --entrypoint promtool "$PT_IMAGE" check metrics <"$LAB/tf/$f"
 done

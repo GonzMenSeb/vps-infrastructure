@@ -21,6 +21,8 @@ REASONS = (
     "key_expiring",
 )
 TYPES = ("identity", "reachability", "key_expiry", "ssh", "session")
+REVISION_RE = re.compile(r"[0-9a-f]{7,40}")
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
@@ -30,9 +32,13 @@ FAMILIES = (
     ("tailnet_check_last_ok_timestamp_seconds", "Unix time of the last successful run of the peer check."),
     ("tailnet_check_info", "The reason of the latest run of the peer check."),
     ("tailnet_check_max_age_seconds", "Seconds after which a result of the peer check is stale."),
+    ("tailnet_policy_applied_info", "The git revision and the access.yml hash of the policy the protected apply last wrote."),
+    ("tailnet_policy_applied_timestamp_seconds", "Unix time at which the protected apply last wrote the policy."),
 )
 CHECK_LINE = re.compile(r"^(tailnet_check_[a-z_]+)\{([^{}]*)\} ([0-9]+)$")
-LABEL = re.compile(r'([a-z_]+)="([^"\\]*)"')
+POLICY_INFO_LINE = re.compile(r"^tailnet_policy_applied_info\{([^{}]*)\} 1$")
+POLICY_TIME_LINE = re.compile(r"^tailnet_policy_applied_timestamp_seconds ([0-9]+)$")
+LABEL = re.compile(r'([a-z_][a-z0-9_]*)="([^"\\]*)"')
 
 
 def esc(value):
@@ -109,6 +115,35 @@ def parse_checks(text):
             item.setdefault("max_age", 0)
             complete[cid] = item
     return complete
+
+
+def render_policy(policy):
+    if not policy:
+        return ""
+    lines = family_header("tailnet_policy_applied_info")
+    lines.append("tailnet_policy_applied_info%s 1" % labels(revision=policy["revision"], access_sha256=policy["access_sha256"]))
+    lines.extend(family_header("tailnet_policy_applied_timestamp_seconds"))
+    lines.append("tailnet_policy_applied_timestamp_seconds %d" % policy["applied_at"])
+    return "\n".join(lines) + "\n"
+
+
+def parse_policy(text):
+    pairs = None
+    applied_at = None
+    for line in (text or "").splitlines():
+        match = POLICY_INFO_LINE.match(line)
+        if match:
+            pairs = dict(LABEL.findall(match.group(1)))
+            continue
+        match = POLICY_TIME_LINE.match(line)
+        if match:
+            applied_at = int(match.group(1))
+    if pairs is None or applied_at is None or applied_at <= 0:
+        return None
+    revision, access_sha256 = pairs.get("revision", ""), pairs.get("access_sha256", "")
+    if not REVISION_RE.fullmatch(revision) or not SHA256_RE.fullmatch(access_sha256):
+        return None
+    return {"revision": revision, "access_sha256": access_sha256, "applied_at": applied_at}
 
 
 def read_text(path, limit=1 << 20):
