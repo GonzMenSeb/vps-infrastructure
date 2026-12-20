@@ -9,7 +9,7 @@ import { checkSamples, hostSamples, sample } from "../tailnet-helpers";
 export type Scenario = "mixed" | "clear" | "outage";
 
 const REPO = join(import.meta.dir, "..", "..", "..");
-const sha = (n: number) => `a3f9c1e${n.toString(16).padStart(33, "0")}`;
+const sha = (n: number) => `${(0xa3f9c1e + n * 0x2f3a1).toString(16).padStart(7, "0")}${n.toString(16).padStart(33, "0")}`;
 
 interface Device {
   hostname: string;

@@ -100,10 +100,10 @@ export function buildReview(c: TailnetCtx, r: Review, x: ReviewCtx): VM.ReviewVM
     submitLabel: r.route === "proposal" ? "Submit proposal" : "Submit change",
     disabledReason,
     needsAck: r.needsAck,
-    ackText: r.needsAck ? "You acknowledged the lockout risk when you asked for this review." : null,
+    ackText: r.needsAck ? "I understand this can cut the route an operator uses to the host, and I have a second way in." : null,
     backHref: back,
     form: { action: "/tailnet/submit", edit: JSON.stringify(edit), token: x.token, revertOf: x.revertOf },
-    revertNote: r.revert ? "A reviewed revert of this change will be offered once it is applied." : null,
+    revertNote: x.revertOf ? `It restores the values from before change #${x.revertOf}. It is reviewed and submitted like any other change.` : null,
   };
 }
 
@@ -196,7 +196,7 @@ export function buildChanges(c: TailnetCtx): VM.ChangesVM {
   const active = c.changes.find((r) => ["starting", "queued", "editing", "proposed", "merged", "deploying"].includes(r.stage));
   const latestRow = active ?? c.changes[0] ?? null;
   const known = c.changes.find((r) => r.stage === "verified");
-  const behind = c.desired.ok && c.observed?.applied && policyBehind(c.desired.projection, c.observed.applied) ? `main is at ${c.desired.projection.source_revision.slice(0, 7)} but the applied policy is ${c.observed.applied.revision.slice(0, 7)}. Merged access changes are waiting for the controller to apply them.` : null;
+  const behind = c.desired.ok && c.observed?.applied && policyBehind(c.desired.projection, c.observed.applied) ? `The access rules at main differ from the last recorded apply (revision ${c.observed.applied.revision.slice(0, 7)}). Merged access changes are waiting for the controller to apply them.` : null;
   return {
     frame,
     latest: latestRow ? changeVM(latestRow, c) : null,
