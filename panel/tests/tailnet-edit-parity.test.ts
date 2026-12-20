@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAccessEdit, applyHostEdit, parseEdit, validateAccessEdit, validateHostEdit } from "../src/tailnet/edit";
+import { applyAccessEdit, applyHostEdit, parseEdit, routeOf, validateAccessEdit, validateHostEdit } from "../src/tailnet/edit";
 import { accessSchema, hostsSchema } from "../src/tailnet/types";
 import { TODAY, realProjection } from "./tailnet-helpers";
 
@@ -37,12 +37,18 @@ interface JobResult {
   access?: unknown;
 }
 
-function runJob(edit: Record<string, unknown>): JobResult {
+const jobKind = (edit: Record<string, unknown>): string => {
+  const parsed = parseEdit(edit);
+  if (edit.kind !== "hosts" || !parsed.ok) return String(edit.kind);
+  return routeOf(parsed.value) === "proposal" ? "hosts_proposal" : "hosts";
+};
+
+function runJob(edit: Record<string, unknown>, kind: string = jobKind(edit)): JobResult {
   const dir = mkdtempSync(join(tmpdir(), "parity-"));
   try {
     mkdirSync(join(dir, "infra/tailnet"), { recursive: true });
     for (const f of ["hosts.yml", "access.yml"]) cpSync(join(REPO, "infra/tailnet", f), join(dir, "infra/tailnet", f));
-    const body = JSON.stringify({ schema: 1, id: "paritytest1", actor: "operator-a", base: "abcdef1", ...edit });
+    const body = JSON.stringify({ schema: 1, id: "paritytest1", actor: "operator-a", base: "abcdef1", ...edit, kind });
     const done = Bun.spawnSync([py!, "-I", JOB, "apply", "--repo", dir, "--out", join(dir, "out")], { env: { EDIT: body, PATH: process.env.PATH ?? "" } });
     if (done.exitCode !== 0) return { ok: false, message: done.stderr.toString().trim() };
     return {
@@ -143,6 +149,18 @@ maybe("the panel's preview equals what the job writes", () => {
       const mine = evaluate(applyAccessEdit(base, parsed.value).access, [1, 2], realToday).findings;
       const theirs = evaluate(job.access as never, [1, 2], realToday).findings;
       expect(mine.map((f) => f.code), label).toEqual(theirs.map((f) => f.code));
+    }
+  });
+
+  test("the job and the panel route every host key the same way, and the job refuses the other path", () => {
+    for (const [label, raw] of HOST_BATTERY) {
+      const parsed = parseEdit(raw);
+      if (!parsed.ok || parsed.value.kind !== "hosts" || Object.keys(parsed.value.set).length === 0) continue;
+      const mine = routeOf(parsed.value) === "proposal" ? "hosts_proposal" : "hosts";
+      const other = mine === "hosts" ? "hosts_proposal" : "hosts";
+      const wrong = runJob(raw, other);
+      expect(wrong.ok, `${label}: the job accepted the ${other} path`).toBe(false);
+      expect(wrong.message, label).toMatch(/refused: .*(hosts_proposal|kind hosts)/);
     }
   });
 
