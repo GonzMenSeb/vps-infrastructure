@@ -39,7 +39,11 @@ trap cleanup EXIT
 for tool in docker ansible-playbook python3; do command -v "$tool" >/dev/null || { echo "$tool is required"; exit 2; }; done
 
 pass() { echo "PASS $1"; }
-fail() { echo "FAIL $1${2:+ ($2)}"; FAILS=$((FAILS + 1)); }
+fail() {
+  echo "FAIL $1${2:+ ($2)}"
+  FAILS=$((FAILS + 1))
+  if [ -n "${TAILSCALE_LAB_VERBOSE:-}" ] && [ -f "$OUT" ]; then grep -vE "Cryptography|from crypto|^$" "$OUT" | tail -n 25 | sed 's/^/    | /'; fi
+}
 check() { local label=$1; shift; if "$@"; then pass "$label"; else fail "$label"; fi; }
 nocheck() { local label=$1; shift; if "$@"; then fail "$label"; else pass "$label"; fi; }
 section() { echo; echo "== $1"; }
@@ -340,7 +344,8 @@ manual_up sd1 sd1 tag:production --ssh=false
 SD_IDENT=$(ident sd1)
 SD_IP=$(status_json sd1 | field 'd["TailscaleIPs"][0]')
 listen_on sd1 9100
-SD_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_retries=1 -e tailscale_peer_probe_delay=1 -e tailscale_peer_probe_timeout=4)
+for _ in $(seq 1 30); do dx w1 tailscale ping --c 1 --timeout 3s "$SD_IP" >/dev/null 2>&1 && break; sleep 1; done
+SD_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_retries=2 -e tailscale_peer_probe_delay=2 -e tailscale_peer_probe_timeout=6)
 SD_UNLOCK=(-e '{"tailscale_unlocked_settings": ["ssh_mode"]}')
 SD_PREFS=$(prefs_digest sd1)
 check "tailscaled runs as a real systemd unit" test "$(unit_state sd1 tailscaled)" = active
@@ -388,6 +393,7 @@ check "the timer is gone after it fired" test "$(unit_state sd1 tailscale-prefs-
 check "the record is consumed after the timer fired" dx sd1 test ! -e /var/lib/tailscale-iac/rollback.flags
 dx w1 iptables -D OUTPUT -d "$SD_IP" -p tcp --dport 9100 -j DROP
 check "the device identity survived the whole sequence" eq "$(ident sd1)" "$SD_IDENT"
+COUNT0=$(node_count)
 
 section "tags are verified, never applied"
 write_hosts "host=s1;tags=tag:agent;ssh=tailscale;accept_routes=true;apply=adopt"
