@@ -40,7 +40,7 @@ ansible("the services manifest the way Ansible renders it", () => {
         hosts: "localhost",
         connection: "local",
         gather_facts: false,
-        vars_files: [...roleDefaults(), join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/s1.yml"), join(ROOT, "vault.yml.example")],
+        vars_files: [...roleDefaults(), join(ROOT, "group_vars/all.yml"), join(ROOT, "app-switches.yml"), join(ROOT, "host_vars/s1.yml"), join(ROOT, "vault.yml.example")],
         tasks: [{ "ansible.builtin.template": { src: join(ROOT, "roles/panel/templates/services.json.j2"), dest: "services.json" } }],
       },
     ];
@@ -60,6 +60,14 @@ ansible("the services manifest the way Ansible renders it", () => {
   test("the panel accepts it: the file the panel role writes must never be one the panel refuses to start on", () => {
     const m = parseManifest(raw);
     expect(m.services.map((s) => s.id)).toEqual((group.panel_services as { id: string }[]).map((s) => s.id));
+  });
+
+  test("every service's enabled is a JSON boolean that follows its switch: the seven apps and services that are off read false, the others true", () => {
+    const switches = Bun.YAML.parse(readFileSync(join(ROOT, "app-switches.yml"), "utf8")) as Record<string, boolean>;
+    const flag = (id: string): boolean => (switches[`${id}_enabled`] ?? group[`${id}_enabled`]) ?? true;
+    for (const s of raw.services) expect({ id: s.id, enabled: typeof s.enabled, value: s.enabled ?? true }).toEqual({ id: s.id, enabled: typeof s.enabled === "undefined" ? "undefined" : "boolean", value: flag(s.id) });
+    const off = parseManifest(raw).services.filter((s) => !s.enabled).map((s) => s.id).sort();
+    expect(off).toEqual(["brujula", "categorizer", "decabot", "huella", "llm_inference", "metabase", "miplata"]);
   });
 
   test("judicabot's Mode choices keep Off, Shadow and Fill as text (YAML 1.1 reads a bare Off as false)", () => {

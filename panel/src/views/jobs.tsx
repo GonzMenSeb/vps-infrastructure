@@ -119,10 +119,26 @@ function JobRow({ j }: { j: JobRowVM }) {
         ) : null}
       </td>
       <td>
-        {j.running ? <Chip tone="info" pulse={true}>Running{j.running > 1 ? ` ×${j.running}` : ""}</Chip> : j.last ? <ResultChipView r={j.last.result} /> : <span class="muted">No runs</span>}
+        {j.off ? (
+          <>
+            <Chip title="Turned off on purpose: its job is defined but disabled, so a push builds nothing">Off</Chip>
+            {j.jenkinsDisabled === false ? (
+              <div>
+                <Chip tone="warn" title="The config says off, but Jenkins still has the job enabled: jenkins-config applies it by reload">Off, but enabled in Jenkins</Chip>
+              </div>
+            ) : null}
+            {j.last ? <div class="muted small">Last run #{j.last.number} · {j.last.result.label}</div> : null}
+          </>
+        ) : j.running ? (
+          <Chip tone="info" pulse={true}>Running{j.running > 1 ? ` ×${j.running}` : ""}</Chip>
+        ) : j.last ? (
+          <ResultChipView r={j.last.result} />
+        ) : (
+          <span class="muted">No runs</span>
+        )}
         {j.queued ? <span class="muted"> · {j.queued} waiting</span> : null}
       </td>
-      <td class="sec hide-sm">{j.last ? `#${j.last.number} · ${j.last.startedText}` : ""}</td>
+      <td class="sec hide-sm">{j.off ? "" : j.last ? `#${j.last.number} · ${j.last.startedText}` : ""}</td>
       <td class="num act">{j.run ? <ActionForm a={j.run} /> : null}</td>
     </tr>
   );

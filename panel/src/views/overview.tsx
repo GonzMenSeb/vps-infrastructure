@@ -1,6 +1,6 @@
 import { Layout } from "./layout";
 import { Chip, HostCard, LiveFrame, SourceEmpty, SourceNote, Track, Treemap, type Tone } from "./components";
-import { hasData, type OverviewVM } from "./model";
+import { STATE_LABEL, hasData, type OverviewVM } from "./model";
 
 
 export interface Chrome {
@@ -35,6 +35,7 @@ export function OverviewFrame({ vm }: { vm: OverviewVM }) {
                   <span>
                     <span class="n">{p.name}</span>
                     <span class="h">{p.short}</span>
+                    <span class="st">{STATE_LABEL[p.state]}</span>
                   </span>
                 </a>
               ))}

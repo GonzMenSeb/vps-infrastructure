@@ -153,7 +153,7 @@ describe("service page controls", () => {
     expect(await page("/services/miplata")).toContain("runs 2 images");
     expect(await page("/services/vaultwarden")).toContain("does not run an image from zot.web.example.test");
     expect(await page("/services/huella")).toContain("No container of Huella is running");
-    expect(await page("/services/huella")).toContain("No container of Huella exists yet");
+    expect(await page("/services/huella")).toContain("Huella is turned off on purpose (huella_enabled: false in the config)");
   });
 
   test("a single build in the registry disables the button with a reason", async () => {

@@ -6,6 +6,8 @@ const ROOT = resolve(import.meta.dir, "../..");
 const group = Bun.YAML.parse(readFileSync(join(ROOT, "group_vars/all.yml"), "utf8")) as Record<string, any>;
 const fixture = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/dev-services.json"), "utf8")) as { services: any[]; secrets: Record<string, any> };
 
+const flags = { ...group, ...(Bun.YAML.parse(readFileSync(join(ROOT, "app-switches.yml"), "utf8")) as Record<string, any>) } as Record<string, boolean>;
+
 const AUTH_REF = /^\{\{ panel_service_auth\['([a-z_]+)'\] \}\}$/;
 
 function realAuth(s: { id: string; auth: unknown }): unknown {
@@ -28,6 +30,7 @@ describe("the dev manifest is the real manifest, for every service", () => {
       for (const key of ["name", "role", "tags", "playbook", "host", "dir", "containers", "jenkins_job", "db", "core"]) {
         expect({ key, value: f[key] }).toEqual({ key, value: s[key] });
       }
+      expect({ id: s.id, enabled: f.enabled ?? true }).toEqual({ id: s.id, enabled: s.enabled === undefined ? true : flags[s.enabled.replace(/^\{\{ (\w+) \}\}$/, "$1")] });
       expect(f.auth).toEqual(JSON.parse(JSON.stringify(realAuth(s))));
     });
   }

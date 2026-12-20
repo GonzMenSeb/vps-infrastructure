@@ -60,6 +60,10 @@ function toggleFor(sv: ServiceView, svc: Service, rows: ContainerRow[], csrf: st
   if (svc.core) return { toggle: { kind: "disabled", label: off, reason: "Needed by the panel and other services" }, note: null };
   if (!dockerKnown) return { toggle: { kind: "disabled", label: off, reason: "The Docker state is not known yet" }, note: null };
   if (sv.locked(svc.id)) return { toggle: { kind: "disabled", label: off, reason: `Another action on ${svc.name} is in progress` }, note: null };
+  if (!svc.enabled) {
+    const reason = `${svc.name} is turned off on purpose (${svc.id}_enabled: false in the config), so this button stays out of the way; the next s1-deploy stops anything of it that still runs`;
+    return { toggle: { kind: "disabled", label: rows.some(isUp) ? off : "Switch on", reason }, note: null };
+  }
   const action = `/services/${encodeURIComponent(svc.id)}/switch`;
   if (rows.some(isUp)) {
     return {
