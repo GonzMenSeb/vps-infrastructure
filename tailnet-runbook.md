@@ -49,10 +49,10 @@ Adoption means `apply: adopt` for s1 so the role converges owned preferences. It
 
 1. Run `ansible-playbook playbook.yml --tags tailscale --limit s1 --check -e tailscale_mode=adopt`. With the current `hosts.yml` the expected result is `changed=0`; any "tailscale set" line is a difference the file and the host disagree about. Resolve each in the file, not on the host.
 2. Change `apply` to `adopt` in `hosts.yml` in a reviewed commit. A preference you did not list stays unowned.
-3. Hostname, `ssh`, `accept_dns`, `shields_up` and exit node need a second key: name them in `tailscale_unlocked_settings` (a `host_vars/s1.yml` line, committed with the change that needs it) after a second login path is verified (section 9).
+3. Hostname, `ssh`, `accept_dns`, `shields_up` and exit node need a second key: name them in `tailscale_unlocked_settings` (a `host_vars/s1.yml` line, committed with the change that needs it) after a second login path is verified (section 9), and give the run an authorized peer, `-e tailscale_peer_probe_host=<inventory host that may reach s1 over the tailnet>` (`localhost` when the controller itself is a tailnet device). Without a peer the role refuses the change before touching anything; with one it applies the change, asks the peer to open a TCP connection to the host's canonical name, and stops the dead-man timer only when that succeeds. Because of that, a lockout-prone change cannot be applied by an unattended `vps-deploy`; do it from a controller that is on the tailnet.
 4. Tags are not part of adoption. `tag:server` becomes `tag:production` only through the policy rollout (section 5) and the admin console, or by replacing the host.
 
-What can go wrong and how it is contained: before the first `tailscale set` the role records the previous values, arms a dead-man timer (300 s) that restores them, re-observes after the change and restores them itself if anything differs; the timer is stopped on success. Reverting later is the same file edit plus a deploy, or, on the host as root, `/usr/local/sbin/tailscale-prefs-rollback`.
+What can go wrong and how it is contained: before the first `tailscale set` the role records the previous values and arms a dead-man timer (300 s) that restores them; after the change it re-observes, asks the authorized peer to reach the host, and restores the values itself if either fails; the timer is stopped only when both pass, and fires on its own if the controller dies first. Reverting later is the same file edit plus a deploy, or, on the host as root, `/usr/local/sbin/tailscale-prefs-rollback`.
 
 ## 5. Policy: who can reach what
 
@@ -68,7 +68,7 @@ No Jenkinsfile, JCasC job, playbook, role or panel path can apply policy; `tests
 
 ## 6. Enrolling a new host (w1, or a replacement)
 
-One-time setup on the controller: an OAuth client for enrollment with the minimum scopes (`auth_keys` restricted to the tags `tag:candidate`, `tag:agent`, `tag:production`, `tag:ci`; plus `devices:core` only if you also run replacements), its id and secret in a mode 0600 file outside the repo (`~/.config/tailnet/enroll.env`: `TAILNET_ENROLL_CLIENT_ID` and `TAILNET_ENROLL_CLIENT_SECRET_FILE`). The exact steps are in `infra/tailnet/enroll/README.md`.
+Enrollment uses a single-use key: not reusable, not ephemeral, tagged with the tag the device must carry, expiring within the hour. With the enrollment tooling (`infra/tailnet/enroll/`, which mints it through a tag-restricted OAuth client; its README lists the exact scopes and where the client secret lives, outside the repo, mode 0600) the playbook mints it for you. Without it, generate one in the admin console (Settings, Keys, "Generate auth key") with those properties and write it to a private file: `(umask 077; cat > ~/.config/tailnet/w1.key)`, paste, Ctrl-D; pass it with `-e tailscale_enroll_key_file=~/.config/tailnet/w1.key` and delete the file afterwards. The playbook refuses a key file that is not mode 0600 and prints nothing of the key.
 
 For w1 the stages are the agent_host stages' siblings. Always from tmux, with `ssh root@<w1 public address>` open in a second terminal, and each stage as `--check --diff` first, repeating every `-e` on the check:
 
@@ -78,9 +78,9 @@ ansible-playbook tests/w1-tailscale-preflight.yml
 ansible-playbook w1-playbook.yml --tags tailscale -e tailscale_enabled=true --check --diff
 # T1 install the package (only if the observation says not_installed)
 ansible-playbook w1-playbook.yml --tags tailscale -e tailscale_enabled=true -e tailscale_mode=adopt -e tailscale_install=true
-# T2 enroll (mints a single-use key on the controller, hands it over on stdin)
-ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" --check
-ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'"
+# T2 enroll (reads the single-use key from a private file, hands it to the host on stdin)
+ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_file=<private key file> --check
+ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_file=<private key file>
 # T3 pin the printed hashes in vault.yml (section 2), then
 ansible-playbook tests/w1-tailscale-check.yml
 ansible-playbook tests/w1-health-check.yml

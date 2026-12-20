@@ -39,7 +39,11 @@ trap cleanup EXIT
 for tool in docker ansible-playbook python3; do command -v "$tool" >/dev/null || { echo "$tool is required"; exit 2; }; done
 
 pass() { echo "PASS $1"; }
-fail() { echo "FAIL $1${2:+ ($2)}"; FAILS=$((FAILS + 1)); }
+fail() {
+  echo "FAIL $1${2:+ ($2)}"
+  FAILS=$((FAILS + 1))
+  if [ -n "${TAILSCALE_LAB_VERBOSE:-}" ] && [ -f "$OUT" ]; then grep -vE "Cryptography|from crypto|^$" "$OUT" | tail -n 25 | sed 's/^/    | /'; fi
+}
 check() { local label=$1; shift; if "$@"; then pass "$label"; else fail "$label"; fi; }
 nocheck() { local label=$1; shift; if "$@"; then fail "$label"; else pass "$label"; fi; }
 section() { echo; echo "== $1"; }
@@ -79,6 +83,13 @@ new_systemd_node() {
 }
 listen_on() {
   docker exec -d "$P-$1" sh -c "while true; do nc -l $2 </dev/null >/dev/null; done"
+}
+warm_path() {
+  local i
+  for i in 1 2 3; do
+    dx "$1" tailscale ping --until-direct --c 20 --timeout 2s "$2" >/dev/null 2>&1 && return 0
+  done
+  return 1
 }
 unit_state() { dx "$1" systemctl is-active "$2" 2>/dev/null || true; }
 start_daemon() {
@@ -243,18 +254,18 @@ S1_PREFS=$(prefs_digest s1)
 COUNT0=$(node_count)
 check "two nodes enrolled by hand" eq "$COUNT0" 2
 W1_IP=$(status_json w1 | field 'd["TailscaleIPs"][0]')
-dx s1 sh -c 'rm -f /tmp/ff; mkfifo /tmp/ff'
-for _ in $(seq 1 30); do dx s1 tailscale ping --c 1 --timeout 3s "$W1_IP" >/dev/null 2>&1 && break; sleep 1; done
-for _ in 1 2 3; do
-  dx w1 sh -c 'pkill -x nc; rm -f /tmp/recv.txt; true'
-  dx s1 sh -c 'pkill -x nc; true'
-  docker exec -d "$P-w1" sh -c 'nc -l 9000 >/tmp/recv.txt'
-  docker exec -d "$P-s1" sh -c "exec 3<>/tmp/ff; exec nc $W1_IP 9000 <&3"
-  for _ in $(seq 1 15); do dx w1 sh -c 'ss -Htn state established "( sport = :9000 )" | grep -q .' && break 2; sleep 1; done
-done
-dx s1 sh -c 'echo before-role >/tmp/ff'
-for _ in $(seq 1 15); do dx w1 grep -q before-role /tmp/recv.txt && break; sleep 1; done
-check "a live TCP session crosses the tailnet before the role runs" dx w1 grep -q before-role /tmp/recv.txt
+warm_path s1 "$W1_IP"
+docker cp "$FILES/session_server.py" "$P-w1:/tmp/session_server.py"
+docker cp "$FILES/session_client.py" "$P-s1:/tmp/session_client.py"
+dx w1 sh -c 'rm -f /tmp/recv.txt'
+dx s1 sh -c 'rm -f /tmp/broken'
+docker exec -d "$P-w1" python3 /tmp/session_server.py
+sleep 1
+docker exec -d "$P-s1" python3 /tmp/session_client.py "$W1_IP"
+recv_lines() { dx w1 sh -c 'wc -l </tmp/recv.txt 2>/dev/null || echo 0' | tr -d ' '; }
+for _ in $(seq 1 70); do [ "$(recv_lines)" -ge 3 ] && break; sleep 1; done
+LINES0=$(recv_lines)
+check "a live TCP session crosses the tailnet before the role runs" test "$LINES0" -ge 3
 
 write_hosts "host=s1;tags=tag:production;ssh=openssh"
 MARK=$(dx s1 sh -c 'date +%s')
@@ -277,9 +288,9 @@ check "adoption kept device ID, addresses and node key" eq "$(ident s1)" "$S1_ID
 check "adoption did not restart tailscaled" eq "$(daemon_start_time s1)" "$S1_START"
 check "adoption left every preference alone" eq "$(prefs_digest s1)" "$S1_PREFS"
 check "adoption created no duplicate device" eq "$(node_count)" "$COUNT0"
-dx s1 sh -c 'echo after-role >/tmp/ff'
-for _ in $(seq 1 15); do dx w1 grep -q after-role /tmp/recv.txt && break; sleep 1; done
-check "the TCP session survived the role runs" dx w1 grep -q after-role /tmp/recv.txt
+sleep 3
+check "the TCP session survived the role runs: one connection, data still flowing" test "$(recv_lines)" -gt "$((LINES0 + 5))"
+check "the session client never saw its connection break" dx s1 test ! -e /tmp/broken
 
 S1_SHA=$(dx s1 tailscale status --json | field '__import__("hashlib").sha256(d["Self"]["ID"].encode()).hexdigest()')
 role -l s1 -e tailscale_pin_node_id_sha256="$S1_SHA"
@@ -298,6 +309,7 @@ write_hosts "host=s1;tags=tag:production;ssh=tailscale;accept_routes=true;apply=
 S1_PREFS=$(prefs_digest s1)
 S1_IP=$(status_json s1 | field 'd["TailscaleIPs"][0]')
 listen_on s1 9100
+warm_path w1 "$S1_IP"
 S1_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$S1_IP" -e tailscale_peer_probe_port=9100)
 role -l s1 -e tailscale_mode=observe
 check "observe mode names the drift" state_is drift ssh_mode,accept_routes
@@ -340,7 +352,8 @@ manual_up sd1 sd1 tag:production --ssh=false
 SD_IDENT=$(ident sd1)
 SD_IP=$(status_json sd1 | field 'd["TailscaleIPs"][0]')
 listen_on sd1 9100
-SD_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_retries=1 -e tailscale_peer_probe_delay=1 -e tailscale_peer_probe_timeout=4)
+warm_path w1 "$SD_IP"
+SD_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_retries=2 -e tailscale_peer_probe_delay=2 -e tailscale_peer_probe_timeout=6)
 SD_UNLOCK=(-e '{"tailscale_unlocked_settings": ["ssh_mode"]}')
 SD_PREFS=$(prefs_digest sd1)
 check "tailscaled runs as a real systemd unit" test "$(unit_state sd1 tailscaled)" = active
@@ -388,6 +401,7 @@ check "the timer is gone after it fired" test "$(unit_state sd1 tailscale-prefs-
 check "the record is consumed after the timer fired" dx sd1 test ! -e /var/lib/tailscale-iac/rollback.flags
 dx w1 iptables -D OUTPUT -d "$SD_IP" -p tcp --dport 9100 -j DROP
 check "the device identity survived the whole sequence" eq "$(ident sd1)" "$SD_IDENT"
+COUNT0=$(node_count)
 
 section "tags are verified, never applied"
 write_hosts "host=s1;tags=tag:agent;ssh=tailscale;accept_routes=true;apply=adopt"
