@@ -8,7 +8,8 @@ setDefaultTimeout(60_000);
 // The jenkins-config job starts only for a push that touches a Jenkins input. The list of inputs is
 // jenkins_config_input_regions in roles/jenkins/defaults/main.yml, rendered into the job's Git path
 // restriction by casc.yml.j2. These tests keep that list honest: it has to cover every file that
-// casc.yml.j2 and the jenkins role read, and it must not swallow the files other services edit.
+// casc.yml.j2 and the jenkins role read, and it must not swallow the files other services edit
+// (group_vars/all.yml is the one shared file in it: casc.yml.j2 reads the app switches and host names there).
 
 const ROOT = resolve(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -16,7 +17,6 @@ const yaml = (path: string) => Bun.YAML.parse(read(path)) as Record<string, any>
 
 const defaults = yaml("roles/jenkins/defaults/main.yml");
 const regions: string[] = defaults.jenkins_config_input_regions;
-const shared: string[] = defaults.jenkins_config_shared_inputs;
 // Java's Matcher.matches(), which is what the Git plugin's path restriction applies, is a whole-string match.
 const covered = (path: string) => regions.some((r) => new RegExp(`^(?:${r})$`).test(path));
 
@@ -88,20 +88,13 @@ describe("the jenkins-config path filter covers what Jenkins reads", () => {
   test("the files that carry what casc.yml.j2 embeds are covered, wherever the variable is defined", () => {
     const direct = [...consumed].filter((name) => definedIn(name).length > 0);
     const unreachable: string[] = [];
-    const fromGroupVars: string[] = [];
-    for (const name of direct) {
-      for (const file of definedIn(name)) {
-        if (covered(file)) continue;
-        if (file === "group_vars/all.yml") fromGroupVars.push(name);
-        else unreachable.push(`${name} (${file})`);
-      }
-    }
+    for (const name of direct) for (const file of definedIn(name)) if (!covered(file)) unreachable.push(`${name} (${file})`);
     expect(unreachable).toEqual([]);
-    expect([...new Set(fromGroupVars)].sort()).toEqual([...shared].sort());
   });
 
-  test("the shared group_vars variables are built only from each other and the vault", () => {
-    const queue = [...shared];
+  test("what a group_vars variable that casc.yml.j2 reads is built from is covered too", () => {
+    const queue = [...consumed].filter((name) => definedIn(name).includes("group_vars/all.yml"));
+    expect(queue.length).toBeGreaterThan(5);
     const seen = new Set<string>();
     const outside: string[] = [];
     while (queue.length) {
@@ -115,7 +108,16 @@ describe("the jenkins-config path filter covers what Jenkins reads", () => {
       }
     }
     expect(outside).toEqual([]);
-    expect([...seen].sort()).toEqual([...new Set(["web_subdomain", ...shared])].sort());
+  });
+
+  test("a push that only flips an app's switch in group_vars/all.yml starts jenkins-config and is not skipped by s1-deploy", () => {
+    const inertList = /def inert = \[([\s\S]*?)\n    \]/.exec(read("Jenkinsfile"))?.[1] ?? "";
+    const inert = [...inertList.matchAll(/'([^']*)'/g)].map((m) => m[1]!);
+    expect(inert.length).toBeGreaterThan(8);
+    expect(inert.some((p) => new RegExp(`^(?:${p})$`).test("group_vars/all.yml"))).toBe(false);
+    expect(covered("group_vars/all.yml")).toBe(true);
+    expect(covered("group_vars/all.yml.bak")).toBe(false);
+    expect(covered("host_vars/s1.yml")).toBe(false);
   });
 
   test("nothing in the role reads a host_vars/jenkins.yml variable, which no path in the filter would announce", () => {
@@ -131,7 +133,6 @@ describe("the jenkins-config path filter covers what Jenkins reads", () => {
 
   test("a push that only touches other services' files, shared files or the panel does not match", () => {
     const unrelated = [
-      "group_vars/all.yml",
       "host_vars/jenkins.yml",
       "host_vars/s1.yml",
       "inventory.yml",
@@ -156,7 +157,7 @@ describe("the jenkins-config path filter covers what Jenkins reads", () => {
   });
 
   test("a push that touches a Jenkins input matches", () => {
-    for (const f of ["roles/jenkins/templates/casc.yml.j2", "roles/jenkins/files/plugins.txt", "roles/jenkins/files/Dockerfile", "roles/jenkins/defaults/main.yml", "roles/jenkins/handlers/main.yml", "jenkins-playbook.yml", "vault.yml"]) {
+    for (const f of ["roles/jenkins/templates/casc.yml.j2", "roles/jenkins/files/plugins.txt", "roles/jenkins/files/Dockerfile", "roles/jenkins/defaults/main.yml", "roles/jenkins/handlers/main.yml", "jenkins-playbook.yml", "vault.yml", "group_vars/all.yml"]) {
       expect({ f, covered: covered(f) }).toEqual({ f, covered: true });
     }
   });
@@ -249,6 +250,32 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
     expect(env.find((e) => e.key === "PANEL_TAILNET_REPO")?.value).toBe(env.find((e) => e.key === "PANEL_SECRETS_REPO")?.value);
     const key = (Bun.YAML.parse(text) as any).credentials.system.domainCredentials[0].credentials.find((c: any) => c.basicSSHUserPrivateKey?.id === "github-write-ssh-key").basicSSHUserPrivateKey;
     expect(key.description).toContain("panel-tailnet");
+  });
+
+  const APP_JOBS = { miplata: "miplata-deploy", categorizer: "categorizer-deploy", decabot: "decabot-deploy", brujula: "brujula-deploy", huella: "huella-deploy" } as const;
+  const disabledOf = (text: string, job: string) => /^\s*disabled\((true|false)\)/m.exec(jobOf(text, job))?.[1];
+
+  test("an app turned off on purpose keeps its job defined but disabled, and each flag enables only its own job", () => {
+    const off = render();
+    for (const job of Object.values(APP_JOBS)) expect({ job, disabled: disabledOf(off, job) }).toEqual({ job, disabled: "true" });
+    for (const app of Object.keys(APP_JOBS) as (keyof typeof APP_JOBS)[]) {
+      const text = render({ [`${app}_enabled`]: true });
+      for (const [other, job] of Object.entries(APP_JOBS)) expect({ job, disabled: disabledOf(text, job) }).toEqual({ job, disabled: other === app ? "false" : "true" });
+    }
+  });
+
+  test("no job but the five app jobs is ever disabled", () => {
+    const text = render();
+    const others = (Bun.YAML.parse(text) as any).jobs.map((j: any) => j.script as string).filter((script: string) => !Object.values(APP_JOBS).some((job) => script.includes(`pipelineJob('${job}')`)));
+    expect(others.length).toBeGreaterThan(5);
+    expect(others.filter((script: string) => script.includes("disabled("))).toEqual([]);
+  });
+
+  test("casc.yml.j2 reads the five switches, which are off in group_vars/all.yml", () => {
+    for (const app of Object.keys(APP_JOBS)) {
+      expect(consumed.has(`${app}_enabled`)).toBe(true);
+      expect(definers["group_vars/all.yml"]![`${app}_enabled`]).toBe(false);
+    }
   });
 
   test("the job holds no Tailscale credential: nothing in the rendered configuration names one", () => {

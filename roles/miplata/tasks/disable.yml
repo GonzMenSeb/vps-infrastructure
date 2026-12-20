@@ -1,0 +1,22 @@
+---
+# Miplata is turned off on purpose (miplata_enabled: false in group_vars/all.yml). Nothing is deployed:
+# no files, no DNS record, no pull, no start. A Compose project that still exists on the host is
+# stopped and removed, and its volumes and bind-mounted data are kept ("docker compose down", never -v).
+# Without a project directory there is nothing to do.
+- name: Check whether a Miplata stack was ever deployed on this host
+  stat:
+    path: "{{ miplata_dir }}/docker-compose.yml"
+  register: miplata_compose_present
+
+- name: Stop and remove the Miplata containers (volumes are kept)
+  community.docker.docker_compose_v2:
+    project_src: "{{ miplata_dir }}"
+    state: absent
+  when: miplata_compose_present.stat.exists
+
+- name: Say that Miplata is turned off on purpose
+  debug:
+    msg: >-
+      Miplata is turned off on purpose (miplata_enabled: false in group_vars/all.yml). This run
+      deploys nothing for it and a running project is stopped with its data kept. Set
+      miplata_enabled: true to turn it back on.

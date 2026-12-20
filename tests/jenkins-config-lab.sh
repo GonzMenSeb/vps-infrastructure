@@ -20,7 +20,7 @@
 #      answers 404 until JCasC is applied once more) and records the restart stamp;
 #   3. the first push after the job exists starts it once, whatever it touches (Git has no revision to
 #      compare with yet) and the build finds nothing to apply; from then on an unrelated merge (judicabot
-#      role, a panel field in group_vars, panel code) does not start jenkins-config at all, and does not reload;
+#      role, host_vars/s1.yml, panel code) does not start jenkins-config at all, and does not reload;
 #   4. a Jenkins merge (a global env var, a Job DSL parameter) applies by reload while another job's
 #      build is running: that build finishes green, Jenkins' StartedAt is unchanged, the env var and
 #      the parameter are live; and an apply that finds s1-deploy running waits for it first;
@@ -32,6 +32,12 @@
 #      refused or rolled back: the file on disk is the one Jenkins runs, and Jenkins is untouched;
 #   8. the manual playbook run afterwards finds nothing to change (the render in the container is
 #      byte-identical to the one on the host) and does not restart Jenkins.
+#   9. the five app jobs (miplata, categorizer, decabot, brujula, huella) are defined but disabled while their
+#      *_enabled switch in group_vars/all.yml is false: they refuse a build, a push webhook for their repository
+#      pokes nothing, the other jobs stay enabled; and a push that only flips one switch in group_vars/all.yml
+#      starts s1-deploy and jenkins-config, which enables that job by reload, without a restart; flipping it
+#      back disables it again, and a group_vars/all.yml edit that changes nothing casc.yml.j2 reads starts the
+#      job, which finds nothing to apply.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)
@@ -190,6 +196,13 @@ code() { J -o /dev/null -w '%{http_code}' "$@" || true; }
 started_at() { docker inspect -f '{{.State.StartedAt}}' jenkins; }
 executors() { J "$URL/computer/api/json?tree=computer[numExecutors]" | python3 -c 'import json,sys; print(sum(c["numExecutors"] for c in json.load(sys.stdin)["computer"]))'; }
 last_build() { J "$URL/job/$1/api/json?tree=lastBuild[number]" | python3 -c 'import json,sys; d=json.load(sys.stdin)["lastBuild"]; print(d["number"] if d else 0)'; }
+buildable_of() { J "$URL/job/$1/api/json?tree=buildable" | python3 -c 'import json,sys; print(json.load(sys.stdin)["buildable"])'; }
+poked() { docker logs jenkins 2>&1 | grep -c "Poked $1\b" || true; }
+push_webhook_for() { # push_webhook_for <owner/repo> -> HTTP code of a GitHub push webhook for that repository
+  local full=$1 name=${1#*/}
+  curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X POST "$URL/github-webhook/" -H 'Content-Type: application/json' -H 'X-GitHub-Event: push' \
+    -H "X-GitHub-Delivery: $(python3 -c 'import uuid; print(uuid.uuid4())')" -d "{\"ref\":\"refs/heads/main\",\"after\":\"1111111111111111111111111111111111111111\",\"before\":\"0000000000000000000000000000000000000000\",\"repository\":{\"id\":2,\"name\":\"$name\",\"full_name\":\"$full\",\"private\":true,\"owner\":{\"login\":\"GonzMenSeb\",\"name\":\"GonzMenSeb\"},\"html_url\":\"https://github.com/$full\",\"url\":\"https://github.com/$full\",\"clone_url\":\"https://github.com/$full.git\",\"ssh_url\":\"git@github.com:$full.git\",\"git_url\":\"git://github.com/$full.git\"},\"pusher\":{\"name\":\"lab\"},\"sender\":{\"login\":\"lab\"}}"
+}
 build_result() { J "$URL/job/$1/$2/api/json?tree=result,building" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("BUILDING" if d["building"] else d["result"])'; }
 build_time() { J "$URL/job/$1/$2/api/json?tree=timestamp,duration" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["timestamp"], d["timestamp"]+d["duration"])'; }
 console() { J "$URL/job/$1/$2/consoleText"; }
@@ -283,6 +296,27 @@ check "the housekeeping script is installed" [ -x /usr/local/sbin/jenkins-docker
 check "and the weekly cron job calls it instead of a bare docker system prune" bash -c "$(declare -f as_root); as_root crontab -u root -l | grep -A1 'Ansible: jenkins-docker-weekly-prune' | grep -q 'usr/local/sbin/jenkins-docker-prune'"
 check "jenkins-config is visible after the run (a job added during a restart would answer 404 without the reload handler)" [ "$(code "$URL/job/jenkins-config/api/json")" = 200 ]
 check "the playbook output shows the reload that followed the restart" grep -q 'reload jenkins configuration after a restart' "$LAB/role.log"
+APP_JOBS="miplata-deploy categorizer-deploy decabot-deploy brujula-deploy huella-deploy"
+for j in $APP_JOBS; do
+  check "$j is defined and disabled while its app is off" [ "$(buildable_of "$j")" = False ]
+  check "$j refuses a build (HTTP 409)" [ "$(jpost "/job/$j/build" -o /dev/null -w '%{http_code}')" = 409 ]
+done
+for j in s1-deploy judicabot-deploy panel-deploy panel-secrets panel-tailnet jenkins-config; do check "$j stays enabled" [ "$(buildable_of "$j")" = True ]; done
+control_poked() { [ "$(push_webhook_for GonzMenSeb/judicabot)" = 200 ] && sleep 8 && [ "$(poked judicabot-deploy)" -ge 1 ]; }
+for r in miplata miplata-categorizer Los-Prompteros-Project corosBot; do
+  [ "$(push_webhook_for "GonzMenSeb/$r")" = 200 ] || die "the webhook for $r was refused"
+done
+sleep 8
+if control_poked; then
+  ok "a push webhook for an enabled job's repository pokes it (the control)"
+  for j in $APP_JOBS; do
+    check "a push webhook for its repository pokes nothing in $j" [ "$(poked "$j")" = 0 ]
+    check "and $j has no build" [ "$(last_build "$j")" = 0 ]
+  done
+else
+  say "  note the control job (judicabot-deploy) was not poked either, so the webhook check says nothing here; the disabled jobs' builds:"
+  for j in $APP_JOBS; do check "$j has no build" [ "$(last_build "$j")" = 0 ]; done
+fi
 stop_after 2
 
 # =============================================================================================
@@ -304,16 +338,9 @@ SHA0=$(live_sha)
 stop_after 3
 
 # =============================================================================================
-step "4. an unrelated merge (judicabot role, a panel field in group_vars, panel code) does not start jenkins-config"
+step "4. an unrelated merge (judicabot role, host_vars/s1.yml, panel code) does not start jenkins-config"
 echo "# lab: unrelated edit" >>"$WORK/roles/judicabot/tasks/main.yml"
-python3 - "$WORK/group_vars/all.yml" <<'PY'
-import re, sys
-p = sys.argv[1]
-s = open(p).read()
-m = re.search(r"^(\s+label: )(\S.*)$", s, re.M)
-assert m
-open(p, "w").write(s[:m.start()] + m.group(1) + m.group(2) + " (lab)" + s[m.end():])
-PY
+echo "# lab: unrelated edit" >>"$WORK/host_vars/s1.yml"
 echo "// lab: unrelated edit" >>"$WORK/panel/src/server.ts"
 commit "lab: unrelated merge"
 jc_before=$(last_build jenkins-config)
@@ -509,6 +536,48 @@ run_role "$WORK"
 check "the play changed nothing: the render in the container is byte-identical to the host's" grep -q 'changed=0' "$LAB/role.log"
 check "it did not restart Jenkins" bash -c "! grep -q 'RUNNING HANDLER' '$LAB/role.log'"
 check "Jenkins' StartedAt is still the one from before step 3" [ "$(started_at)" = "$START0" ]
+
+# =============================================================================================
+step "10. an app turned on and off again: one push that flips its switch reaches s1-deploy and jenkins-config, and the job follows by reload, never by restart"
+flag() { sed -i "s/^$1_enabled: .*/$1_enabled: $2/" "$WORK/group_vars/all.yml"; grep -q "^$1_enabled: $2\$" "$WORK/group_vars/all.yml" || die "could not set $1_enabled in the lab's group_vars"; }
+RELOADS4=$(reloads)
+before=$(last_build jenkins-config)
+dep_before=$(last_build s1-deploy)
+flag miplata true
+commit "lab: miplata_enabled true (group_vars/all.yml only)"
+publish
+d=$(wait_build_after s1-deploy "$dep_before" 120) || die "the push that flips a switch did not start s1-deploy"
+ok "the push that only flips miplata_enabled started s1-deploy ($d)"
+n=$(jc_run "$before") || die "the push that only flips a switch did not start jenkins-config"
+ok "and it started jenkins-config (build $n)"
+check "jenkins-config succeeded and reloaded the configuration" succeeded_with "$n" 'Jenkins reloaded its configuration'
+check "miplata-deploy is enabled now" [ "$(buildable_of miplata-deploy)" = True ]
+for j in categorizer-deploy decabot-deploy brujula-deploy huella-deploy; do check "$j is still disabled" [ "$(buildable_of "$j")" = False ]; done
+check "one reload" [ "$(reloads)" = "$((RELOADS4 + 1))" ]
+check "and no restart" [ "$(started_at)" = "$START0" ]
+before=$(last_build jenkins-config)
+flag miplata false
+commit "lab: miplata_enabled false again"
+publish
+n=$(jc_run "$before") || die "the push that flips the switch back did not start jenkins-config"
+check "flipping it back reloads the configuration" succeeded_with "$n" 'Jenkins reloaded its configuration'
+check "miplata-deploy is disabled again" [ "$(buildable_of miplata-deploy)" = False ]
+check "two reloads in all" [ "$(reloads)" = "$((RELOADS4 + 2))" ]
+check "and still no restart" [ "$(started_at)" = "$START0" ]
+before=$(last_build jenkins-config)
+python3 - "$WORK/group_vars/all.yml" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+m = re.search(r"^(\s+label: )(\S.*)$", s, re.M)
+assert m
+open(p, "w").write(s[:m.start()] + m.group(1) + m.group(2) + " (lab)" + s[m.end():])
+PY
+commit "lab: a group_vars/all.yml edit that casc.yml.j2 does not read"
+publish
+n=$(jc_run "$before") || die "a group_vars/all.yml edit did not start jenkins-config"
+check "a group_vars/all.yml edit that casc.yml.j2 does not read starts the job, which finds nothing to apply" succeeded_with "$n" 'Jenkins already runs the configuration'
+check "and reloads nothing" [ "$(reloads)" = "$((RELOADS4 + 2))" ]
 
 say ""
 say "jenkins-config lab: $pass checks passed"

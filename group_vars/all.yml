@@ -102,6 +102,18 @@ zot_registry_user: "ci"
 zot_gc_delay: "1h"
 zot_gc_interval: "24h"
 
+# Services turned off on purpose, one flag each. This is the single switch: a service whose flag is
+# false is not down, it is off. Ansible runs no deploy for it (its role only stops a Compose project
+# that still exists, keeping the volumes), Alloy has no probe or scrape for it, the Prometheus rules
+# name nothing of it, tests/health-check.yml skips it, and casc.yml.j2 defines its Jenkins job as
+# disabled. Turning one back on is one line here (CLAUDE.md, "Apps turned off on purpose").
+# metabase_enabled and llm_inference_enabled below are the same kind of flag.
+miplata_enabled: false
+categorizer_enabled: false
+decabot_enabled: false
+brujula_enabled: false
+huella_enabled: false
+
 # Miplata
 miplata_host: "miplata.{{ web_subdomain }}"
 miplata_ro_user: metabase_ro

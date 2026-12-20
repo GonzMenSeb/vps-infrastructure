@@ -146,9 +146,14 @@ jobs:
           disableConcurrentBuilds()
         }
       }
+  # The five app jobs below follow the *_enabled switch in group_vars/all.yml: an app turned off on
+  # purpose has its job defined but disabled, so a push to its repository starts no build (those
+  # Jenkinsfiles still deploy to the previous server). Job DSL rewrites the job on every reload, so
+  # the flag turned back on enables it again; disabled(false) is written out for that reason.
   - script: |
       pipelineJob('miplata-deploy') {
         description('Build miplata, push to self-hosted Zot registry, deploy to VPS')
+        disabled({{ 'false' if miplata_enabled | bool else 'true' }})
         definition {
           cpsScm {
             scm {
@@ -173,6 +178,7 @@ jobs:
   - script: |
       pipelineJob('decabot-deploy') {
         description('Build DecaBot, push to self-hosted Zot registry, deploy + health-check on VPS')
+        disabled({{ 'false' if decabot_enabled | bool else 'true' }})
         definition {
           cpsScm {
             scm {
@@ -220,6 +226,7 @@ jobs:
   - script: |
       pipelineJob('categorizer-deploy') {
         description('Build miplata-categorizer, push to self-hosted Zot registry, deploy + migrate on VPS')
+        disabled({{ 'false' if categorizer_enabled | bool else 'true' }})
         definition {
           cpsScm {
             scm {
@@ -247,6 +254,7 @@ jobs:
   - script: |
       pipelineJob('brujula-deploy') {
         description('Build Brujula from the corosBot monorepo, push to self-hosted Zot registry, deploy + health-check on VPS')
+        disabled({{ 'false' if brujula_enabled | bool else 'true' }})
         definition {
           cpsScm {
             scm {
@@ -271,6 +279,7 @@ jobs:
   - script: |
       pipelineJob('huella-deploy') {
         description('Build Huella from the corosBot monorepo, push to self-hosted Zot registry, deploy + health-check on VPS')
+        disabled({{ 'false' if huella_enabled | bool else 'true' }})
         definition {
           cpsScm {
             scm {
