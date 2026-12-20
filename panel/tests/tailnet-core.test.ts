@@ -8,6 +8,17 @@ const p = realProjection();
 const SECRET = "0123456789abcdef0123456789abcdef";
 
 describe("evaluator parity with the repository policy", () => {
+  test("the capability tag is a catalogued marker that no rule uses, and the evaluator rejects a rule that does", () => {
+    const tag = p.access.tags["tag:agent-capable"]!;
+    expect([tag.role, tag.owners, tag.legacy]).toEqual(["capability", ["group:admins"], false]);
+    for (const r of [...(p.access.grants ?? []), ...(p.access.ssh_rules ?? [])]) expect([...r.src, ...r.dst]).not.toContain("tag:agent-capable");
+    for (const side of ["src", "dst"] as const) {
+      const access = structuredClone(p.access);
+      access.grants!.push({ id: "marker-grant", src: ["group:admins"], dst: ["tag:production"], proto: "tcp", ports: [22], [side]: ["tag:agent-capable"] });
+      expect(evaluate(access, [2], TODAY).findings.map((f) => f.code)).toContain("capability-in-rule");
+    }
+  });
+
   test("the real access.yml passes its own tests at both stages", () => {
     const r = evaluate(p.access, [1, 2], TODAY);
     expect(r.findings).toEqual([]);
@@ -137,7 +148,19 @@ describe("host edits", () => {
     expect(bad(["tag:candidate"]).ok).toBe(false);
     expect(bad(["tag:retired", "tag:agent"]).ok).toBe(false);
     expect(bad(["tag:ci"]).ok).toBe(false);
-    expect(bad(["tag:agent"]).ok).toBe(false);
+    expect(bad(["tag:agent", "tag:agent-capable"]).ok).toBe(false);
+    expect(bad(["tag:agent-capable"]).ok).toBe(false);
+    expect(bad(["tag:agent", "tag:external"]).ok).toBe(false);
+    expect(bad(["tag:agent"]).ok).toBe(true);
+  });
+
+  test("a marker tag may sit beside the role tag on any managed host, never alone, and an external tag may not", () => {
+    const on = (host: string, tags: string[]) => reviewEdit(p, healthyObserved(), { kind: "hosts", host, lockout_ack: false, set: { tags } }, TODAY);
+    expect(on("s1", ["tag:production", "tag:agent-capable"]).ok).toBe(true);
+    expect(on("s1", ["tag:agent-capable"]).ok).toBe(false);
+    const external = on("s1", ["tag:production", "tag:external"]);
+    expect(external.ok).toBe(false);
+    if (!external.ok) expect(external.errors.join(" ")).toContain("do not manage");
   });
 
   test("a key the host does not set cannot be created from the panel", () => {

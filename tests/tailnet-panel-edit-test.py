@@ -203,6 +203,8 @@ class HostsEdits(unittest.TestCase):
             ("s1", {"tags": ["tag:production"]}, "    tags: [tag:production]\n"),
             ("s1", {"tags": ["tag:production", "tag:server"]}, "    tags: [tag:production, tag:server]\n"),
             ("w1", {"tags": ["tag:agent", "tag:capy"]}, "    tags: [tag:agent, tag:capy]\n"),
+            ("w1", {"tags": ["tag:agent"]}, "    tags: [tag:agent]\n"),
+            ("s1", {"tags": ["tag:production", "tag:agent-capable"]}, "    tags: [tag:production, tag:agent-capable]\n"),
         ]
         for host, set_, line in cases:
             with self.subTest(host=host, set=set_):
@@ -296,6 +298,8 @@ class HostsEdits(unittest.TestCase):
         self.refused({"tags": ["tag:production", "tag:retired"]}, "reserved for the replacement workflow")
         self.refused({"tags": ["tag:agent"]}, "catalog role is the host's role")
         self.refused({"tags": ["tag:ci", "tag:capy"]}, "catalog role is the host's role")
+        self.refused({"tags": ["tag:production", "tag:external"]}, "do not manage")
+        self.refused({"tags": ["tag:agent-capable"]}, "catalog role is the host's role")
         self.refused({"tags": ["tag:production", "tag:production"]}, "distinct")
         self.refused({"tags": []}, "1 to 8")
         self.refused({"tags": "tag:production"}, "1 to 8")
@@ -989,7 +993,7 @@ class OfflineGate(unittest.TestCase):
         self.assertIn("untested-rule", done.stdout)
         access.write_text(text)
         hosts = self.repo / "infra/tailnet/hosts.yml"
-        hosts.write_text(hosts.read_text().replace("tags: [tag:agent]", "tags: [tag:made-up]", 1))
+        hosts.write_text(hosts.read_text().replace("tags: [tag:agent, tag:agent-capable]", "tags: [tag:made-up]", 1))
         done = self.run_offline()
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertIn("FAIL desired-state check", done.stdout)

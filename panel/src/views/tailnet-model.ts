@@ -211,7 +211,7 @@ function selectorOptions(p: Projection, kind: "src" | "dst"): VM.Option[] {
   const hosts = hostsOf(p).map(([id]) => ({ value: id, label: `${id} (managed host)` }));
   const groups = Object.keys(p.access.groups).map((g) => ({ value: g, label: g === "group:operators" ? "Operator devices (group:operators)" : g }));
   const tags = Object.entries(p.access.tags)
-    .filter(([, t]) => !t.legacy && t.role !== "retired")
+    .filter(([, t]) => !t.legacy && t.role !== "retired" && t.role !== "capability")
     .map(([k, t]) => ({ value: k, label: `${k} (${t.role})` }));
   return kind === "src" ? [...hosts, ...groups, ...tags] : [...hosts, ...tags];
 }
@@ -357,7 +357,7 @@ export function buildAccess(c: TailnetCtx, q: AccessQ): VM.AccessVM {
   ];
   const panel = q.panel === "reach" || q.panel === "rules" || q.panel === "add" ? q.panel : "none";
   const pend = c.changes.find((x) => x.kind === "access" && ["starting", "queued", "editing", "proposed", "merged"].includes(x.stage));
-  const addSources = Object.keys(p.access.groups).map((g) => ({ value: g, label: g })).concat(Object.entries(p.access.tags).filter(([, t]) => !t.legacy && t.role !== "retired").map(([k]) => ({ value: k, label: `${k}${hostsOf(p).filter(([, h]) => h.tags.includes(k)).length ? ` (${hostsOf(p).filter(([, h]) => h.tags.includes(k)).map(([id]) => id).join(", ")})` : ""}` })));
+  const addSources = Object.keys(p.access.groups).map((g) => ({ value: g, label: g })).concat(Object.entries(p.access.tags).filter(([, t]) => !t.legacy && t.role !== "retired" && t.role !== "capability").map(([k]) => ({ value: k, label: `${k}${hostsOf(p).filter(([, h]) => h.tags.includes(k)).length ? ` (${hostsOf(p).filter(([, h]) => h.tags.includes(k)).map(([id]) => id).join(", ")})` : ""}` })));
   const addDst = addSources.filter((o) => o.value.startsWith("tag:"));
   return {
     frame,

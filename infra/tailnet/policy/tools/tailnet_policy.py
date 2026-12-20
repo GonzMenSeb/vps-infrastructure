@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 SCHEMA_VERSION = 1
-ROLES = ("production", "agent", "ci", "candidate", "integration", "external", "retired")
+ROLES = ("production", "agent", "ci", "candidate", "integration", "external", "capability", "retired")
 PROTOS = ("tcp", "udp", "icmp", "any")
 ACTIONS = ("accept", "check")
 BUILTIN_SELECTORS = ("*", "autogroup:member", "autogroup:tagged")
@@ -447,6 +447,12 @@ def check_static(access, today):
     for section, r in all_rules(access):
         if section == "legacy_rules":
             continue
+        for side in ("src", "dst"):
+            for s in r[side]:
+                if s in access["tags"] and access["tags"][s]["role"] == "capability":
+                    findings.append(
+                        Finding("capability-in-rule", f"{section}.{r['id']}: {side} uses capability tag {s}, which is a marker and grants nothing")
+                    )
         for side in ("src", "dst"):
             if "*" in r[side]:
                 findings.append(

@@ -314,7 +314,7 @@ describe("the full flow against disposable infrastructure", () => {
 
   test("a host in observe mode ends as applied with an observe-mode note, never verified", async () => {
     const h = await boot({ TAILNET_WRITES: "1" });
-    const r = await reviewAndSubmit(h, { kind: "hosts", host: "w1", warn_days: "21", critical_days: "7", ssh_mode: "openssh", accept_dns: "on", name: "w1", tags: ["tag:agent"] });
+    const r = await reviewAndSubmit(h, { kind: "hosts", host: "w1", warn_days: "21", critical_days: "7", ssh_mode: "openssh", accept_dns: "on", name: "w1", tags: ["tag:agent", "tag:agent-capable"] });
     await r.submit();
     expect(await h.until(() => h.rows().at(-1)?.stage === "applied")).toBe(true);
     await Bun.sleep(600);

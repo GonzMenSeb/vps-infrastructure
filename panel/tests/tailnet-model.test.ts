@@ -289,7 +289,7 @@ describe("Access", () => {
 describe("Settings, Review, Changes and the workflow", () => {
   test("settings are the desired values; an unknown host has no page", () => {
     const vm = buildSettings(ctx(), "w1", null)!;
-    expect(vm.form.values).toMatchObject({ sshMode: "openssh", acceptDns: true, shieldsUp: false, warnDays: 30, criticalDays: 7, tags: ["tag:agent"] });
+    expect(vm.form.values).toMatchObject({ sshMode: "openssh", acceptDns: true, shieldsUp: false, warnDays: 30, criticalDays: 7, tags: ["tag:agent", "tag:agent-capable"] });
     expect(vm.form.applyNote).toContain("observe mode");
     expect(vm.form.locked.map((l) => l.label)).toContain("Apply mode");
     expect(buildSettings(ctx(), "phone", null)).toBeNull();

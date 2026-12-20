@@ -242,6 +242,18 @@ class Series(unittest.TestCase):
         self.assertEqual(found['tailnet_setting_ok{setting="ssh_mode"}'], 0)
         self.assertEqual(found['tailnet_setting_ok{setting="accept_dns"}'], 1)
 
+    def test_a_device_with_a_marker_tag_beside_its_role_tag_is_not_drift(self):
+        want = entry()
+        want["tags"] = ["tag:server", "tag:agent-capable"]
+        held = running(self={"Tags": ["tag:agent-capable", "tag:server"]})
+        text = build(held, doc(desired=want))[2]
+        self.assertEqual(series(text)['tailnet_setting_ok{setting="tags"}'], 1)
+        self.assertIn('tailnet_setting_info{setting="tags",desired="tag:agent-capable,tag:server",observed="tag:agent-capable,tag:server"} 1', text)
+        missing = series(build(running(), doc(desired=want))[2])
+        self.assertEqual(missing['tailnet_setting_ok{setting="tags"}'], 0)
+        extra = series(build(held, doc(desired=entry()))[2])
+        self.assertEqual(extra['tailnet_setting_ok{setting="tags"}'], 0)
+
     def test_unknown_observed_setting_has_no_ok_series(self):
         raw = running()
         raw["prefs"] = None

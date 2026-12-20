@@ -98,6 +98,22 @@ class Desired(unittest.TestCase):
         check.check_cross(hosts, {"tags": {"tag:server": {"role": "agent"}}})
         self.assertNotEqual(check.problems, [])
 
+    def test_a_marker_tag_may_sit_beside_the_role_tag_and_an_external_tag_may_not(self):
+        hosts = good()["hosts"]
+        hosts[next(iter(hosts))]["tags"] = ["tag:server", "tag:marker"]
+        catalog = {"tag:server": {"role": "production"}, "tag:marker": {"role": "capability"}, "tag:outside": {"role": "external"}}
+        check.problems.clear()
+        check.check_cross(hosts, {"tags": catalog})
+        self.assertEqual(check.problems, [])
+        hosts[next(iter(hosts))]["tags"] = ["tag:server", "tag:outside"]
+        check.check_cross(hosts, {"tags": catalog})
+        self.assertNotEqual(check.problems, [])
+        check.problems.clear()
+        hosts[next(iter(hosts))]["tags"] = ["tag:marker"]
+        check.check_cross(hosts, {"tags": catalog})
+        self.assertTrue([p for p in check.problems if "at least one tag with the production role" in p])
+        check.problems.clear()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

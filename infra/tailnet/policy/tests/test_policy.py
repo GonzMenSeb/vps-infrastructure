@@ -304,6 +304,50 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(tp.match_ssh(tp.ssh_rules(access), "tag:capy", "tag:external", "ubuntu", overlap=True), [])
         self.assertEqual(tp.match_ssh(tp.ssh_rules(access), "group:operators", "tag:external", "root", overlap=True), [])
 
+    def test_the_capability_tag_is_a_catalogued_marker_that_no_rule_or_test_uses(self):
+        access = real()
+        tag = access["tags"]["tag:agent-capable"]
+        self.assertEqual((tag["role"], tag["owners"], tag["legacy"]), ("capability", ["group:admins"], False))
+        for section, rule in tp.all_rules(access):
+            self.assertNotIn("tag:agent-capable", rule["src"] + rule["dst"], rule["id"])
+        for kind in tp.TEST_KINDS:
+            for case in access["tests"].get(kind) or []:
+                self.assertNotIn("tag:agent-capable", (case["src"], case["dst"]), case)
+        self.assertEqual([e for e in access["exceptions"] if "capable" in str(e)], [])
+
+    def test_a_rule_that_uses_the_capability_tag_is_rejected_in_either_position(self):
+        for section, build in (
+            ("grants", lambda side: {"id": "marker-grant", "src": ["group:admins"], "dst": ["tag:production"], "proto": "tcp", "ports": [22], side: ["tag:agent-capable"]}),
+            ("ssh_rules", lambda side: {"id": "marker-ssh", "src": ["group:admins"], "dst": ["tag:production"], "users": ["ubuntu"], "action": "accept", side: ["tag:agent-capable"]}),
+        ):
+            for side in ("src", "dst"):
+                access = real()
+                access[section].append(build(side))
+                findings, _ = tp.check_static(access, TODAY)
+                self.assertIn("capability-in-rule", codes(findings), (section, side))
+
+    def test_an_exception_cannot_license_a_rule_that_uses_the_capability_tag(self):
+        access = real()
+        access["grants"].append({"id": "marker-grant", "src": ["tag:agent-capable"], "dst": ["tag:production"], "proto": "tcp", "ports": [22]})
+        access["exceptions"].append({"id": "marker-exc", "rule": "marker-grant", "reason": "no", "expires": "2027-01-31"})
+        findings, _ = tp.check_static(access, TODAY)
+        self.assertIn("capability-in-rule", codes(findings))
+
+    def test_a_host_holding_the_marker_tag_gets_exactly_the_paths_of_its_role_tag(self):
+        access = real()
+        others = [t for t in access["tags"] if t != "tag:agent-capable"] + list(access["groups"])
+        for role_tag in ("tag:agent", "tag:external", "tag:production"):
+            plain = {"h": [role_tag]}
+            marked = {"h": [role_tag, "tag:agent-capable"]}
+            for stage in (1, 2):
+                for other in others + ["h"]:
+                    for port in (22, 443):
+                        for user in (None, "ubuntu", "root"):
+                            for src, dst in (("h", other), (other, "h")):
+                                a = tp.explain(access, stage, src, dst, "tcp", port, user, hosts=plain)
+                                b = tp.explain(access, stage, src, dst, "tcp", port, user, hosts=marked)
+                                self.assertEqual(a, b, (role_tag, stage, src, dst, port, user))
+
     def test_groups_may_share_members_so_a_group_deny_must_hold_for_every_group(self):
         self.assertTrue(tp.overlaps("group:operators", "group:admins"))
         self.assertFalse(tp.overlaps("tag:agent", "tag:production"))

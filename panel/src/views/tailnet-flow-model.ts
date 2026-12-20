@@ -25,7 +25,7 @@ export function buildSettings(c: TailnetCtx, host: string, error: string | null)
   const a = assessHost(host, h, c.observed, c.observed?.checks ?? [], nowSec(c));
   const drift = a.mismatches.find((m) => m.setting === "ssh_mode" || m.setting === "accept_dns" || m.setting === "shields_up");
   const tagOptions = Object.entries(p.access.tags)
-    .filter(([k, t]) => h.tags.includes(k) || (t.role === h.role && !t.legacy))
+    .filter(([k, t]) => h.tags.includes(k) || ((t.role === h.role || t.role === "capability") && !t.legacy))
     .map(([k, t]) => ({ tag: k, checked: h.tags.includes(k), legacy: t.legacy }));
   const frame = frameOf(c, "devices", [{ label: "Devices", href: TAILNET_PATH }, { label: `${host} settings` }]);
   return {
