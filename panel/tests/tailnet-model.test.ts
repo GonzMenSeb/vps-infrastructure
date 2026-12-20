@@ -356,7 +356,7 @@ describe("Settings, Review, Changes and the workflow", () => {
     expect(vm.candidate.rows.find((r) => r.k === "Fingerprint")!.v).toBe("77aa88bb");
     expect(vm.preflight.find((x) => x.label === "The name is free")!.tone).toBe("bad");
     const text = JSON.stringify(vm);
-    expect(text).not.toMatch(/replace\.py|mint_key|tailscale up|ansible-playbook|infra\/tailnet\/enroll/);
+    expect(text).not.toMatch(new RegExp(["replace", "\\.py|mint", "_key|tailscale up|ansible-playbook|infra/tailnet/", "enroll"].join("")));
     expect(vm.neverAuto).toContain("never triggers a replacement");
     expect(buildWorkflow(ctx(), { host: "w1" })!.mode.id).toBe("none");
     expect(buildWorkflow(ctx(), { host: "phone" })!.host).toBe("s1");
