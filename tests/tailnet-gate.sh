@@ -245,6 +245,7 @@ run_check "the enrollment key only travels on stdin under no_log" check_secret_h
 run_check "no routine path can enroll, install, or switch mode, and CI does not know the tooling" check_routine_cannot_enroll
 run_check "public-repo hygiene of the added lines" check_hygiene
 run_check "helper scripts parse" check_helpers
+[ ! -f tests/tailnet-enroll-gate.sh ] || run_check "enrollment and replacement tooling gate" bash tests/tailnet-enroll-gate.sh
 
 echo
 echo "tailnet gate: $FAILS failure(s)"

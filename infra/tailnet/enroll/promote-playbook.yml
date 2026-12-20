@@ -1,0 +1,16 @@
+---
+# Explicit, by hand, one host: adopt a promoted host through the tailscale role (hostname unlocked) and verify
+# it healthy against the pin of its new device. Run by `replace.py promote` after the control plane has the
+# production tags and the canonical name. Never part of vps-deploy and never run by CI.
+- name: Adopt the promoted host through the tailscale role
+  hosts: "{{ tailscale_promote_host }}"
+  become: true
+  vars_files:
+    - "{{ tailscale_vault_file | default(playbook_dir ~ '/../../../vault.yml') }}"
+  vars:
+    tailscale_enabled: true
+    tailscale_mode: adopt
+    tailscale_strict: true
+    tailscale_expose_pin: true
+  roles:
+    - tailscale
