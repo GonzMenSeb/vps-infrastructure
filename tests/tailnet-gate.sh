@@ -205,8 +205,8 @@ check_routine_cannot_enroll() {
   local out
   out=$(grep -rnE 'tailscale_enroll|tailscale_install|tailscale_mode' playbook.yml w1-playbook.yml host_vars group_vars Jenkinsfile infra/jenkins roles/jenkins roles/panel 2>/dev/null || true)
   [ -z "$out" ] || { echo "a routine path sets an enrollment, install or mode switch:"; echo "$out"; return 1; }
-  out=$(grep -rnE 'mint_key|tailscale-enroll-playbook|infra/tailnet' Jenkinsfile infra/jenkins roles/jenkins 2>/dev/null || true)
-  [ -z "$out" ] || { echo "CI references enrollment or the tailnet tooling:"; echo "$out"; return 1; }
+  out=$(grep -rnP 'mint_key|tailscale-enroll-playbook|infra/tailnet(?!/(hosts|access)\.yml)' Jenkinsfile infra/jenkins roles/jenkins 2>/dev/null || true)
+  [ -z "$out" ] || { echo "CI references enrollment or the tailnet tooling (only the desired-state files hosts.yml and access.yml may be named):"; echo "$out"; return 1; }
 }
 
 check_playbook_references() {
