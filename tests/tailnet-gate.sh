@@ -63,7 +63,8 @@ check_lint() {
 check_unit_tests() {
   "$PY" -I tests/tailnet-observe-test.py &&
     "$PY" -I tests/tailnet-desired-check-test.py &&
-    "$PY" -I tests/tailnet-desired-check.py
+    "$PY" -I tests/tailnet-desired-check.py &&
+    "$PY" -I tests/tailnet-panel-edit-test.py
 }
 
 check_s1_observe_only() {
@@ -205,8 +206,8 @@ check_routine_cannot_enroll() {
   local out
   out=$(grep -rnE 'tailscale_enroll|tailscale_install|tailscale_mode' playbook.yml w1-playbook.yml host_vars group_vars Jenkinsfile infra/jenkins roles/jenkins roles/panel 2>/dev/null || true)
   [ -z "$out" ] || { echo "a routine path sets an enrollment, install or mode switch:"; echo "$out"; return 1; }
-  out=$(grep -rnE 'mint_key|tailscale-enroll-playbook|infra/tailnet' Jenkinsfile infra/jenkins roles/jenkins 2>/dev/null || true)
-  [ -z "$out" ] || { echo "CI references enrollment or the tailnet tooling:"; echo "$out"; return 1; }
+  out=$(grep -rnP 'mint_key|tailscale-enroll-playbook|infra/tailnet(?!/(hosts|access)\.yml)' Jenkinsfile infra/jenkins roles/jenkins 2>/dev/null || true)
+  [ -z "$out" ] || { echo "CI references enrollment or the tailnet tooling (only the desired-state files hosts.yml and access.yml may be named):"; echo "$out"; return 1; }
 }
 
 check_playbook_references() {
@@ -270,7 +271,7 @@ check_helpers() {
   while IFS= read -r f; do bash -n "$f" || return 1; done < <(ls tests/tailnet-*.sh tests/tailscale-*.sh tests/w1-tailscale-*.sh 2>/dev/null)
   "$PY" -I -c 'import sys
 for p in sys.argv[1:]:
-    compile(open(p).read(), p, "exec")' tests/tailnet-*.py "$ROLE/files/tailnet_observe.py"
+    compile(open(p).read(), p, "exec")' tests/tailnet-*.py "$ROLE/files/tailnet_observe.py" infra/jenkins/panel_tailnet_edit.py
   bash -n "$ROLE/files/tailscale-prefs-rollback.sh"
   sh -n "$ROLE/files/tailscale-prefs-rollback.sh"
 }

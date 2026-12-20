@@ -10,10 +10,20 @@ export interface FakeJenkinsOptions {
   seedRunning?: string;
   seedQueued?: string;
   secrets?: { job: string; applyJob: string; secretRunMs?: number; deployRunMs?: number; onApply: (name: string, value: string) => void };
+  tailnet?: {
+    job: string;
+    applyJob: string;
+    runMs?: number;
+    deployRunMs?: number;
+    onEdit: (edit: Record<string, unknown>) => { ok: true } | { ok: false; message: string };
+    onDeploy: (edit: Record<string, unknown>, sha: string) => void;
+    onProposal: (edit: Record<string, unknown>, sha: string, branch: string) => void;
+  };
 }
 
 export interface FakeJenkins {
   url: string;
+  runApply: (sha: string, edit: Record<string, unknown>) => void;
   requests: { method: string; path: string }[];
   stop: () => Promise<void>;
 }
@@ -30,6 +40,8 @@ interface Running {
   sha?: string;
   params?: Record<string, string>;
   applies?: { name: string; value: string }[];
+  logText?: string;
+  tnEdit?: Record<string, unknown>;
 }
 
 interface QueueItem {
@@ -52,6 +64,19 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
   const seedQueued = opts.seedQueued ?? "decabot-deploy";
   const jobs = structuredClone((capture as { jobs: Raw[] }).jobs);
   const sec = opts.secrets;
+  const tn = opts.tailnet;
+  if (tn && !jobs.some((j) => j.name === tn.job)) {
+    jobs.push({
+      _class: "org.jenkinsci.plugins.workflow.job.WorkflowJob",
+      name: tn.job,
+      buildable: true,
+      inQueue: false,
+      queueItem: null,
+      property: [{ parameterDefinitions: [{ name: "EDIT", type: "TextParameterDefinition" }] }],
+      lastCompletedBuild: null,
+      builds: [],
+    });
+  }
   if (sec && !jobs.some((j) => j.name === sec.job)) {
     jobs.push({
       _class: "org.jenkinsci.plugins.workflow.job.WorkflowJob",
@@ -93,6 +118,36 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
       if (r.endedAt !== null || t < r.endsAt) continue;
       const failing = sec && r.job === sec.job && `${r.params?.VAR_VALUE ?? ""}${r.params?.VAR_BATCH ?? ""}`.includes("FAILME");
       Object.assign(r, { endedAt: r.endsAt, result: failing ? "FAILURE" : "SUCCESS" });
+      if (tn && r.job === tn.job && r.params?.EDIT) {
+        let edit: Record<string, unknown> = {};
+        try {
+          edit = JSON.parse(r.params.EDIT) as Record<string, unknown>;
+        } catch {
+          r.result = "FAILURE";
+          r.logText = "refused: the EDIT parameter is not valid JSON\n";
+          continue;
+        }
+        const verdict = tn.onEdit(edit);
+        if (!verdict.ok) {
+          r.result = "FAILURE";
+          r.logText = `${verdict.message}\n`;
+          continue;
+        }
+        const sha = fakeSha();
+        if (edit.kind === "access" || edit.kind === "hosts_proposal") {
+          const branch = `panel/tailnet-${String(edit.id)}`;
+          r.description = `branch ${branch} ${sha}`;
+          tn.onProposal(edit, sha, branch);
+        } else {
+          r.description = `commit ${sha}`;
+          startRun(tn.applyJob, r.endsAt + 600, tn.deployRunMs ?? 8000, "panel-tailnet", { sha, tnEdit: edit });
+        }
+        continue;
+      }
+      if (tn && r.job === tn.applyJob && r.tnEdit && r.sha) {
+        tn.onDeploy(r.tnEdit, r.sha);
+        continue;
+      }
       if (!sec) continue;
       if (r.job === sec.job && !failing && r.params) {
         const sha = fakeSha();
@@ -110,7 +165,8 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
     for (const q of queue) {
       if (q.build !== null || t < q.startsAt) continue;
       const isSecret = sec && q.job === sec.job;
-      q.build = startRun(q.job, q.startsAt, isSecret ? (sec.secretRunMs ?? 4000) : triggeredRunMs, "owner", q.params ? { params: q.params } : {}).number;
+      const isTailnet = tn && q.job === tn.job;
+      q.build = startRun(q.job, q.startsAt, isSecret ? (sec.secretRunMs ?? 4000) : isTailnet ? (tn.runMs ?? 3000) : triggeredRunMs, "owner", q.params ? { params: q.params } : {}).number;
     }
   };
 
@@ -153,6 +209,7 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
     const result = r ? r.result : (seeded.result as string);
     const elapsed = r ? (building ? now() - r.startedAt : r.endedAt! - r.startedAt) : 0;
     const count = building ? 6 + Math.floor(elapsed / 700) : r ? 6 + Math.floor(elapsed / 700) : 48;
+    if (r?.logText && !building) return { text: `Started by user owner${NOTE}\n${r.logText}Finished: FAILURE\n`, more: false };
     const lines = [`Started by user owner${NOTE}`, `Running in Durability level: MAX_SURVIVABILITY`, `[Pipeline] Start of Pipeline`, `[Pipeline] node`, `Running on built-in in /var/jenkins_home/workspace/${job}`, `[Pipeline] stage`];
     for (let i = 0; lines.length < count; i++) {
       const step = i % 6;
@@ -230,6 +287,9 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
   });
   return {
     url: `http://127.0.0.1:${server.port}`,
+    runApply: (sha, edit) => {
+      if (tn) startRun(tn.applyJob, now(), tn.deployRunMs ?? 8000, "panel-tailnet", { sha, tnEdit: edit });
+    },
     requests,
     stop: async () => {
       await server.stop(true);

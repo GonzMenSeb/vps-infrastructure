@@ -94,5 +94,9 @@
   register: panel_dns
   changed_when: panel_dns.stdout | trim == 'changed'
 
+- name: Render the read-only projection of the desired tailnet state
+  import_tasks: tailnet.yml
+  tags: [panel_tailnet]
+
 - name: Check the services manifest against the panel image, install it, and start or restart the panel
   import_tasks: manifest.yml

@@ -18,6 +18,8 @@ import { startFakePdns, type FakePdns } from "./pdns-fixture";
 import { REGISTRY_HOST, REGISTRY_PASSWORD, REGISTRY_USER } from "./registry-fixture";
 import { startFakeZot, type FakeZot } from "./zot-fixture";
 import { makeFakeOpt, type FakeOpt } from "./opt-fixture";
+import { OBSERVED_QUERY } from "../../src/tailnet/observed";
+import { FakeTailnet } from "./tailnet-fixture";
 
 type Matrix = { status: string; data: { resultType: string; result: { metric: Record<string, string>; values: [number, string][] }[] } };
 
@@ -53,11 +55,13 @@ export interface FixtureUpstreams {
   loki: FakeLoki;
   opt: FakeOpt;
   pdns: FakePdns;
+  tailnet: FakeTailnet;
   stop: () => Promise<void>;
 }
 
-export async function startFixtureUpstreams(opts: { healthDelayMs?: number } = {}): Promise<FixtureUpstreams> {
+export async function startFixtureUpstreams(opts: { healthDelayMs?: number; tailnet?: { runMs?: number; deployRunMs?: number } } = {}): Promise<FixtureUpstreams> {
   const dir = mkdtempSync(join(tmpdir(), "vesp-"));
+  const tailnet = new FakeTailnet(dir);
   const dockerSocket = join(dir, "docker.sock");
   const prom = Bun.serve({
     port: 0,
@@ -72,6 +76,7 @@ export async function startFixtureUpstreams(opts: { healthDelayMs?: number } = {
         if (query === QUERIES.containers) return Response.json(containersFixture);
         if (query === QUERIES.agent) return Response.json(agentResponse(Math.floor(Date.now() / 1000)));
         if (query === DB_QUERY) return Response.json(databasesFixture);
+        if (query === OBSERVED_QUERY) return tailnet.vector() ? Response.json(tailnet.vector()) : promError("fixture tailnet observer outage", 503);
         return promError("fixture has no answer for this instant query");
       }
       if (path === "/api/v1/query_range") {
@@ -96,7 +101,9 @@ export async function startFixtureUpstreams(opts: { healthDelayMs?: number } = {
       deployRunMs: Number(process.env.FAKE_DEPLOY_RUN_MS ?? 8000),
       onApply: (name, value) => opt.applyVar(name, value),
     },
+    tailnet: { job: "panel-tailnet", applyJob: "vps-deploy", runMs: opts.tailnet?.runMs ?? 3000, deployRunMs: opts.tailnet?.deployRunMs ?? 4000, ...tailnet.hooks() },
   });
+  tailnet.bindJenkins(jenkins);
   const loki = startFakeLoki();
   const pdns = startFakePdns();
   return {
@@ -109,7 +116,9 @@ export async function startFixtureUpstreams(opts: { healthDelayMs?: number } = {
     loki,
     opt,
     pdns,
+    tailnet,
     stop: async () => {
+      await tailnet.stop();
       opt.stop();
       await jenkins.stop();
       await loki.stop();
@@ -150,9 +159,17 @@ if (import.meta.main) {
     ZOT_REGISTRY_HOST: REGISTRY_HOST,
     PDNS_API_URL: up.pdns.url,
     PDNS_API_KEY: up.pdns.apiKey,
+    TAILNET_PROJECTION_PATH: up.tailnet.path,
+    TAILNET_WRITES: process.env.TAILNET_WRITES ?? "1",
+    TAILNET_REPO: "example-org/example-repo",
+    TAILNET_GITHUB_API: up.tailnet.githubUrl,
+    TAILNET_GITHUB_POLL_SECONDS: "1",
+    TAILNET_LABEL: "Rehearsal tailnet",
+    TAILNET_OBSERVE_TTL_MS: "2000",
     TIME_ZONE: process.env.TIME_ZONE ?? "UTC",
   }, { compose: up.compose });
-  console.log(`fixture panel on http://localhost:${port}/auth/dev (prometheus ${up.promUrl}, docker ${up.dockerSocket}, jenkins ${up.jenkins.url}, loki ${up.loki.url}, zot ${up.zot.url}, pdns ${up.pdns.url})`);
+  console.log(`fixture panel on http://localhost:${port}/auth/dev (prometheus ${up.promUrl}, docker ${up.dockerSocket}, jenkins ${up.jenkins.url}, loki ${up.loki.url}, zot ${up.zot.url}, pdns ${up.pdns.url}, tailnet control ${up.tailnet.controlUrl})`);
+  if (process.env.TAILNET_CONTROL_FILE) await Bun.write(process.env.TAILNET_CONTROL_FILE, up.tailnet.controlUrl);
   const shutdown = async () => {
     await app.stop();
     await up.stop();

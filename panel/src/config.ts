@@ -49,6 +49,18 @@ const schema = z
     SECRETS_REVEAL_SECONDS: z.coerce.number().int().positive().default(20),
     SECRETS_TRACK_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(2400),
     ENV_FILES_ROOT: optional(z.string().startsWith("/")),
+    TAILNET_PROJECTION_PATH: optional(z.string().startsWith("/")),
+    TAILNET_JOB: z.string().min(1).default("panel-tailnet"),
+    TAILNET_WRITES: optional(z.enum(["0", "1"])),
+    TAILNET_REPO: optional(z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)),
+    TAILNET_GITHUB_API: z.string().url().default("https://api.github.com"),
+    TAILNET_LABEL: optional(z.string().max(40)),
+    TAILNET_REVIEW_SECONDS: z.coerce.number().int().positive().default(900),
+    TAILNET_TRACK_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(2400),
+    TAILNET_PROPOSAL_DAYS: z.coerce.number().int().positive().default(14),
+    TAILNET_GITHUB_POLL_SECONDS: z.coerce.number().int().positive().default(300),
+    TAILNET_TICK_MS: z.coerce.number().int().positive().default(4000),
+    TAILNET_OBSERVE_TTL_MS: z.coerce.number().int().positive().default(15_000),
     DEV_AUTH_BYPASS: optional(z.enum(["0", "1"])),
     DRY_RUN_ACTIONS: optional(z.enum(["0", "1"])),
     ZOT_REGISTRY_HOST: optional(z.string().regex(/^[a-z0-9.-]+(:\d+)?$/)),
@@ -67,7 +79,7 @@ const schema = z
     }
   });
 
-export type Config = z.infer<typeof schema> & { origin: string; secureCookies: boolean; devAuthBypass: boolean; dryRunActions: boolean };
+export type Config = z.infer<typeof schema> & { origin: string; secureCookies: boolean; devAuthBypass: boolean; dryRunActions: boolean; tailnetWrites: boolean };
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const parsed = schema.safeParse(env);
@@ -82,6 +94,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     secureCookies: url.protocol === "https:",
     devAuthBypass: parsed.data.DEV_AUTH_BYPASS === "1" && DEV_ENVS.includes(parsed.data.NODE_ENV),
     dryRunActions: parsed.data.DRY_RUN_ACTIONS === "1",
+    tailnetWrites: parsed.data.TAILNET_WRITES === "1",
 
   };
 }

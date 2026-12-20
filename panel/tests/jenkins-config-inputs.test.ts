@@ -231,6 +231,31 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
     expect(/includedRegions\('([^']*)'\)/.exec(script)![1]!.split("\\n")).toEqual([...regions, "extra/path[.]yml"]);
   });
 
+  const jobOf = (text: string, name: string): string => (Bun.YAML.parse(text) as any).jobs.map((j: any) => j.script as string).find((script: string) => script.includes(`pipelineJob('${name}')`))!;
+
+  test("panel-tailnet mirrors panel-secrets: started by the panel only, one text parameter, the same SCM, retention and concurrency, its own repo variable", () => {
+    const text = render();
+    const tailnet = jobOf(text, "panel-tailnet");
+    const secrets = jobOf(text, "panel-secrets");
+    expect(tailnet).toBeDefined();
+    for (const shared of ["cpsScm", "credentials('github-ssh-key')", "branches('*/main')", "logRotator(-1, 10)", "disableConcurrentBuilds()", "GonzMenSeb/vps-infrastructure.git')"]) {
+      expect({ shared, secrets: secrets.includes(shared), tailnet: tailnet.includes(shared) }).toEqual({ shared, secrets: true, tailnet: true });
+    }
+    expect(tailnet).toContain("scriptPath('infra/jenkins/panel-tailnet.Jenkinsfile')");
+    expect(tailnet).toContain("textParam('EDIT'");
+    expect(tailnet).not.toMatch(/passwordParam|PasswordParameterDefinition|triggers|githubPush/);
+    expect(secrets).not.toMatch(/triggers|githubPush/);
+    const env = (Bun.YAML.parse(text) as any).jenkins.globalNodeProperties[0].envVars.env as { key: string; value: string }[];
+    expect(env.find((e) => e.key === "PANEL_TAILNET_REPO")?.value).toBe(env.find((e) => e.key === "PANEL_SECRETS_REPO")?.value);
+    const key = (Bun.YAML.parse(text) as any).credentials.system.domainCredentials[0].credentials.find((c: any) => c.basicSSHUserPrivateKey?.id === "github-write-ssh-key").basicSSHUserPrivateKey;
+    expect(key.description).toContain("panel-tailnet");
+  });
+
+  test("the job holds no Tailscale credential: nothing in the rendered configuration names one", () => {
+    const text = render();
+    expect(text.toLowerCase()).not.toMatch(/tskey|tailscale_oauth|tailscale-oauth|oauth_client/);
+  });
+
   test("the Jenkins-only variables still render the same URLs they did in group_vars", () => {
     const text = render();
     for (const url of [

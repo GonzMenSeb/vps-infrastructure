@@ -21,6 +21,8 @@ jenkins:
             value: "https://{{ panel_host }}"
           - key: "PANEL_SECRETS_REPO"
             value: "{{ github_repo_ssh_url }}"
+          - key: "PANEL_TAILNET_REPO"
+            value: "{{ github_repo_ssh_url }}"
 
 credentials:
   system:
@@ -73,13 +75,14 @@ credentials:
                   privateKey: |
                     {{ vault_jenkins_coros_ssh_key | indent(20) }}
           # Write-scoped, unlike the deploy keys above, and GLOBAL like every credential here: any
-          # Jenkins job can bind it and push to main. panel-secrets is the only job that does today,
+          # Jenkins job can bind it and push to the repo. panel-secrets (pushes main) and panel-tailnet
+          # (pushes main for hosts.yml, a proposal branch for access.yml) are the only jobs that do today,
           # but Jenkins does not enforce that. The GitHub deploy key for this repo must have write access.
           - basicSSHUserPrivateKey:
               scope: GLOBAL
               id: "github-write-ssh-key"
               username: "git"
-              description: "GitHub write key (vps-infrastructure, global scope; used by panel-secrets)"
+              description: "GitHub write key (vps-infrastructure, global scope; used by panel-secrets and panel-tailnet)"
               privateKeySource:
                 directEntry:
                   privateKey: |
@@ -343,6 +346,36 @@ jobs:
             description('Several vault variables in one commit: one NAME=value per line, at most 12, never printed. Used instead of VAR_NAME and VAR_VALUE.')
             defaultValue('')
           }
+        }
+        logRotator(-1, 10)
+        properties {
+          disableConcurrentBuilds()
+        }
+      }
+  # Started only by the panel (no trigger). EDIT is declared here, not in the Jenkinsfile, for the same
+  # reason as panel-secrets' parameters (a Jenkinsfile registers them after the first run, and the panel's
+  # first buildWithParameters would be refused). It is a text parameter and not a password one because it
+  # holds no secret: a JSON request of at most 8 KiB, which the job validates itself. The job has no
+  # Tailscale credential; its only secret-like input is the github-write-ssh-key SSH key.
+  - script: |
+      pipelineJob('panel-tailnet') {
+        description('Edit infra/tailnet/hosts.yml or access.yml from one JSON request: a host preference that cannot change who reaches the host is committed to main, everything else is a proposal branch (panel/tailnet-<id>, never main) for a person to merge. Started by the admin panel.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('{{ github_repo_ssh_url }}')
+                  credentials('github-ssh-key')
+                }
+                branches('*/main')
+              }
+            }
+            scriptPath('infra/jenkins/panel-tailnet.Jenkinsfile')
+          }
+        }
+        parameters {
+          textParam('EDIT', '', 'One JSON request (schema 1, at most 8 KiB): kind hosts or access, validated by the job against the files on main')
         }
         logRotator(-1, 10)
         properties {
