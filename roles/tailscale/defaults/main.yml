@@ -40,6 +40,13 @@ tailscale_state_dir: /var/lib/tailscale-iac
 tailscale_rollback_script: /usr/local/sbin/tailscale-prefs-rollback
 tailscale_rollback_delay_seconds: 300
 
+tailscale_peer_probe_host: ""
+tailscale_peer_probe_target: "{{ tailscale_desired.name }}"
+tailscale_peer_probe_port: 22
+tailscale_peer_probe_timeout: 8
+tailscale_peer_probe_retries: 3
+tailscale_peer_probe_delay: 5
+
 tailscale_observe_request:
   desired: "{{ tailscale_desired }}"
   pins:

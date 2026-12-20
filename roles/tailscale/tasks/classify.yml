@@ -9,6 +9,15 @@
       drift={{ tailscale_obs.settings | dict2items | selectattr('value.ok', 'equalto', false) | map(attribute='key') | list }}
       warnings={{ tailscale_obs.warnings }}
 
+- name: Print the hashes to pin when asked
+  debug:
+    msg: >-
+      pin vault_tailscale_{{ inventory_hostname }}_node_id_sha256={{ tailscale_obs.identity.node_id_sha256 }}
+      vault_tailscale_tailnet_sha256={{ tailscale_obs.identity.tailnet_sha256 | default('unknown') }}
+  when:
+    - tailscale_expose_pin | bool
+    - tailscale_obs.identity.node_id_sha256 is defined
+
 - name: Refuse a host whose identity does not match its pin
   fail:
     msg: >-

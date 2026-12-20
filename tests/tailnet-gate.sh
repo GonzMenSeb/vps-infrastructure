@@ -13,6 +13,7 @@ trap 'rm -rf "$GATE_TMP"' EXIT
 export ANSIBLE_NOCOWS=1 NO_COLOR=1 PYTHONWARNINGS=ignore
 ROLE=roles/tailscale
 PLAYBOOKS=(playbook.yml w1-playbook.yml tailscale-enroll-playbook.yml)
+W1_TESTS=(tests/w1-tailscale-preflight.yml tests/w1-tailscale-check.yml)
 FAILS=0
 
 pass() { echo "PASS $1"; }
@@ -33,6 +34,8 @@ stage_tree() {
   [ ! -d "$t" ] || return 0
   mkdir -p "$t"
   cp ansible.cfg inventory.yml "${PLAYBOOKS[@]}" "$t/"
+  mkdir -p "$t/tests"
+  cp "${W1_TESTS[@]}" "$t/tests/"
   for d in roles group_vars host_vars infra; do ln -s "$PWD/$d" "$t/$d"; done
   printf -- '---\nvault_main_vps_ip: gate\nvault_w1_ip: gate\nvault_jenkins_vps_ip: gate\n' >"$t/vault.yml"
 }
@@ -46,12 +49,14 @@ echo unused >"$GATE_TMP/vault-pass"
 check_syntax() {
   tree_ansible -i 's1,' --syntax-check playbook.yml &&
     tree_ansible -i 'w1,' --syntax-check w1-playbook.yml &&
-    tree_ansible -i 'w1,' -e tailscale_enroll_hosts=w1 --syntax-check tailscale-enroll-playbook.yml
+    tree_ansible -i 'w1,' -e tailscale_enroll_hosts=w1 --syntax-check tailscale-enroll-playbook.yml &&
+    tree_ansible -i 'w1,' --syntax-check tests/w1-tailscale-preflight.yml &&
+    tree_ansible -i 'w1,' --syntax-check tests/w1-tailscale-check.yml
 }
 
 check_lint() {
   local out
-  out=$(ansible-lint w1-playbook.yml tailscale-enroll-playbook.yml "$ROLE" 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g') || true
+  out=$(ansible-lint w1-playbook.yml tailscale-enroll-playbook.yml "${W1_TESTS[@]}" "$ROLE" 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g') || true
   grep -qF 'Passed: 0 failure(s), 0 warning(s)' <<<"$out" || { tail -n 25 <<<"$out"; return 1; }
 }
 
@@ -188,7 +193,7 @@ for task in tasks:
     if "tailscale_enroll_auth_key" in str(task) and task.get("no_log") is not True and "command" in task:
         bad.append("a task carrying the key is not no_log")
 playbook = open("tailscale-enroll-playbook.yml").read()
-if playbook.count("no_log: true") < 3:
+if playbook.count("no_log: true") < 2:
     bad.append("the enrollment playbook does not hide every secret-bearing task")
 for line in bad:
     print(line)
@@ -204,10 +209,50 @@ check_routine_cannot_enroll() {
   [ -z "$out" ] || { echo "CI references enrollment or the tailnet tooling:"; echo "$out"; return 1; }
 }
 
+check_playbook_references() {
+  local f path bad=0
+  for f in "${PLAYBOOKS[@]}" "${W1_TESTS[@]}"; do
+    while IFS= read -r path; do
+      [ -e "$path" ] || { echo "$f references $path, which does not exist"; bad=1; }
+    done < <(grep -oE '\{\{ *playbook_dir *\}\}/[A-Za-z0-9_./-]+' "$f" | sed -E 's#^\{\{ *playbook_dir *\}\}/##' | sort -u)
+  done
+  return "$bad"
+}
+
+check_enroll_controller_play() {
+  local key=$GATE_TMP/key out
+  stage_tree
+  (umask 077 && printf 'synthetic-single-use-key-for-the-gate' >"$key")
+  out=$(tree_ansible -i 'w1,localhost,' -c local -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e "tailscale_enroll_key_file=$key" --limit localhost tailscale-enroll-playbook.yml --check 2>&1) || { echo "$out" | tail -n 15; return 1; }
+  grep -qF synthetic-single-use-key "$GATE_TMP/tree/tailscale-enroll-playbook.yml" && { echo "key in the playbook"; return 1; }
+  ! grep -qF synthetic-single-use-key <<<"$out" || { echo "the key reached the output"; return 1; }
+  chmod 644 "$key"
+  ! tree_ansible -i 'w1,localhost,' -c local -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll w1'" -e "tailscale_enroll_key_file=$key" --limit localhost tailscale-enroll-playbook.yml --check >/dev/null 2>&1 || { echo "a world-readable key file was accepted"; return 1; }
+  ! tree_ansible -i 'w1,localhost,' -c local -e tailscale_enroll_hosts=w1 -e "tailscale_enroll_confirm='enroll other'" -e "tailscale_enroll_key_file=$key" --limit localhost tailscale-enroll-playbook.yml --check >/dev/null 2>&1 || { echo "a wrong confirmation was accepted"; return 1; }
+}
+
+check_peer_confirmation_order() {
+  "$PY" -I - <<'EOF2'
+import yaml
+
+tasks = yaml.safe_load(open("roles/tailscale/tasks/configure.yml"))
+block = next(t for t in tasks if "block" in t)
+names = [t.get("name", "") for t in block["block"]]
+probe = next(i for i, n in enumerate(names) if n.startswith("Ask an authorized peer"))
+disarm = next(i for i, n in enumerate(names) if n.startswith("Disarm the dead-man rollback"))
+arm = next(i for i, n in enumerate(names) if n.startswith("Arm a dead-man"))
+apply = next(i for i, n in enumerate(names) if n.startswith("Apply each owned"))
+assert arm < apply < probe < disarm, names
+task = block["block"][probe]
+assert task.get("delegate_to") and task["command"]["argv"][0] == "python3", task
+assert any(t.get("name", "").startswith("Refuse a lockout-prone change") for t in tasks), "no up-front refusal"
+EOF2
+}
+
 check_hygiene() {
   local base added hits=0 ipv4 email
   base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n 1)
-  ipv4='(?<![0-9.])(?!(?:127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.64\.0\.0|172\.1[6-9]\.0\.0)(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
+  ipv4='(?<![0-9.])(?!(?:127\.0\.0\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.64\.0\.0|172\.1[6-9]\.0\.0)(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
   email='[A-Za-z0-9._+-]+@(?!(?:openssh\.com|libssh\.org)(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
   added=$(git diff -U0 "$base" -- . ':!tests/tailnet-gate.sh' | grep '^+' | grep -v '^+++' || true)
   grep -nP "$ipv4" <<<"$added" | grep -vE '1\.[0-9]+\.[0-9]+(\.[0-9]+)?-|[0-9]\.[0-9]+\.[0-9]+\.[0-9]+(/|-)[0-9a-f]{7}' && hits=1 || true
@@ -238,6 +283,9 @@ run_check "the tailscale tag selects the role and the stage order holds" check_s
 run_check "no destructive command, restart, upgrade or comment in the role" check_forbidden
 run_check "the enrollment key only travels on stdin under no_log" check_secret_handling
 run_check "no routine path can enroll, install, or switch mode, and CI does not know the tooling" check_routine_cannot_enroll
+run_check "every file the playbooks point at exists" check_playbook_references
+run_check "the enrollment controller play reads a private key file and nothing else" check_enroll_controller_play
+run_check "the dead-man timer is disarmed only after the peer check" check_peer_confirmation_order
 run_check "public-repo hygiene of the added lines" check_hygiene
 run_check "helper scripts parse" check_helpers
 

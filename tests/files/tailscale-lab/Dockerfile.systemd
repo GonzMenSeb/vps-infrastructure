@@ -1,0 +1,11 @@
+ARG TS_IMAGE=tailscale/tailscale:v1.104.7
+FROM ${TS_IMAGE} AS ts
+FROM ubuntu:24.04
+RUN apt-get update -qq \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus python3 python3-apt ca-certificates iproute2 iptables procps netcat-openbsd sudo \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=ts /usr/local/bin/tailscaled /usr/local/bin/tailscale /usr/local/bin/
+COPY tailscaled.service /etc/systemd/system/tailscaled.service
+RUN ln -s /usr/local/bin/tailscale /usr/bin/tailscale && mkdir -p /var/lib/tailscale && systemctl enable tailscaled
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
