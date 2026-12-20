@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the tailnet observation and peer checks
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec={{ tailscale_reporting_interval }}s
+RandomizedDelaySec=10s
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

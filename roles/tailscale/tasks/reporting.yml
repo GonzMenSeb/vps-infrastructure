@@ -1,0 +1,145 @@
+---
+- name: Load the desired state when only this stage runs
+  include_tasks:
+    file: desired.yml
+    apply:
+      tags: [tailscale_reporting]
+  when: tailscale_desired is not defined
+
+- name: Require sane reporting settings
+  assert:
+    that:
+      - tailscale_reporting_interval | string is match('^[0-9]+$')
+      - tailscale_reporting_interval | int >= 60
+      - tailscale_reporting_interval | int <= 300
+      - tailscale_reporting_staleness | int >= 3 * (tailscale_reporting_interval | int)
+      - tailscale_reporting_record_user is match('^[a-z_][a-z0-9_-]*$')
+    fail_msg: >-
+      tailscale_reporting_interval must be 60 to 300 seconds, tailscale_reporting_staleness at least three intervals,
+      and the record user a plain account name
+    quiet: true
+
+- name: Create the reporting directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ tailscale_reporting_lib_dir }}"
+    - "{{ tailscale_reporting_config_dir }}"
+
+- name: Make sure the textfile directory exists
+  file:
+    path: "{{ tailscale_textfile_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Install the reporting scripts
+  copy:
+    src: "{{ item }}"
+    dest: "{{ tailscale_reporting_lib_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - tailnet_observe.py
+    - tailnet_prom.py
+    - tailnet_report.py
+  register: tailscale_reporting_scripts
+
+- name: Install the desired state for the reporter
+  template:
+    src: desired.json.j2
+    dest: "{{ tailscale_reporting_config_dir }}/desired.json"
+    owner: root
+    group: root
+    mode: "0644"
+  register: tailscale_reporting_desired
+
+- name: Install the allowlist of recordable checks
+  template:
+    src: check-ids.j2
+    dest: "{{ tailscale_reporting_config_dir }}/check-ids"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the reporting service
+  template:
+    src: tailnet-report.service.j2
+    dest: /etc/systemd/system/tailnet-report.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: tailscale_reporting_service
+
+- name: Install the reporting timer
+  template:
+    src: tailnet-report.timer.j2
+    dest: /etc/systemd/system/tailnet-report.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: tailscale_reporting_timer
+
+- name: Install the check record wrapper
+  when: tailscale_reporting_record_enabled | bool
+  block:
+    - name: Install the record wrapper script
+      copy:
+        src: tailnet-check-record.py
+        dest: "{{ tailscale_reporting_record_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Allow the login user to run only the record wrapper as root
+      template:
+        src: tailnet-check-record.sudoers.j2
+        dest: /etc/sudoers.d/tailnet-check-record
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
+- name: Look for the installed timer unit
+  stat:
+    path: /etc/systemd/system/tailnet-report.timer
+  register: tailscale_reporting_unit
+
+- name: Enable the reporting timer
+  systemd:
+    name: tailnet-report.timer
+    enabled: true
+    state: "{{ 'restarted' if (tailscale_reporting_timer is changed or tailscale_reporting_service is changed) else 'started' }}"
+    daemon_reload: true
+  when: tailscale_reporting_unit.stat.exists
+  tags: [tailscale_live]
+
+- name: Look for the reporter output
+  stat:
+    path: "{{ tailscale_reporting_prom }}"
+  register: tailscale_reporting_output
+
+- name: Run the reporter once so a fresh deploy has data
+  systemd:
+    name: tailnet-report.service
+    state: started
+  when:
+    - tailscale_reporting_unit.stat.exists
+    - >-
+      not tailscale_reporting_output.stat.exists
+      or tailscale_reporting_scripts is changed
+      or tailscale_reporting_desired is changed
+      or tailscale_reporting_service is changed
+      or tailscale_reporting_timer is changed
+  tags: [tailscale_live]
+
+- name: Wait for the first reporter output
+  wait_for:
+    path: "{{ tailscale_reporting_prom }}"
+    timeout: 60
+  when: not ansible_check_mode
+  tags: [tailscale_live]

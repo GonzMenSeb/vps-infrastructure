@@ -1,0 +1,23 @@
+{% set names = {} %}
+{% set fingerprints = {} %}
+{% for key, host in tailscale_hosts_doc.hosts.items() %}
+{% set _ = names.update({key: host.name}) %}
+{% set full = (tailscale_pin_node_id_sha256 if key == inventory_hostname else lookup('vars', 'vault_tailscale_' ~ key ~ '_node_id_sha256', default='')) | string | lower %}
+{% if full is match('^[0-9a-f]{64}$') %}
+{% set _ = fingerprints.update({key: full[:8]}) %}
+{% endif %}
+{% endfor %}
+{% set tailnet_full = tailscale_pin_tailnet_sha256 | string | lower %}
+{{ {
+  'schema': 1,
+  'host': inventory_hostname,
+  'desired': tailscale_desired,
+  'names': names,
+  'pins': {'hosts': fingerprints, 'tailnet': tailnet_full[:8] if tailnet_full is match('^[0-9a-f]{64}$') else ''},
+  'checks': (tailscale_hosts_doc.checks | default([], true))
+    | selectattr('source', 'equalto', inventory_hostname)
+    | selectattr('schedule', 'equalto', 'timer')
+    | selectattr('type', 'in', tailscale_reporting_check_types)
+    | list,
+  'staleness_seconds': tailscale_reporting_staleness | int,
+} | to_nice_json(indent=2, sort_keys=true) }}

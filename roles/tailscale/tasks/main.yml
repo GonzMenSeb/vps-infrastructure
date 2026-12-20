@@ -33,3 +33,10 @@
 
 - name: Verify the final state
   import_tasks: verify.yml
+
+- name: Report the tailnet state and run the peer checks
+  import_tasks: reporting.yml
+  tags: [tailscale_reporting]
+  when:
+    - tailscale_enabled | bool
+    - tailscale_reporting_enabled | bool

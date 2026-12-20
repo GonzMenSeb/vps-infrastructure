@@ -1,0 +1,3 @@
+{% for check in (tailscale_hosts_doc.checks | default([], true)) | selectattr('source', 'equalto', 'operator') | selectattr('target', 'defined') | sort(attribute='id') %}
+{{ check.id }} {{ check.type }} {{ check.target }} {{ check.max_age }}
+{% endfor %}

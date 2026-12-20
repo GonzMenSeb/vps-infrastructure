@@ -56,3 +56,17 @@ tailscale_observe_request:
   retry_delay: "{{ tailscale_observe_retry_delay }}"
   timeout: "{{ tailscale_command_timeout }}"
   expose_pin: "{{ tailscale_expose_pin | bool }}"
+
+tailscale_reporting_enabled: false
+tailscale_reporting_interval: 300
+tailscale_reporting_staleness: 900
+tailscale_reporting_python: /usr/bin/python3
+tailscale_reporting_lib_dir: /usr/local/lib/tailnet
+tailscale_reporting_config_dir: /etc/tailnet
+tailscale_textfile_dir: /var/lib/node_exporter/textfile
+tailscale_reporting_prom: "{{ tailscale_textfile_dir }}/tailnet.prom"
+tailscale_reporting_record_host: s1
+tailscale_reporting_record_enabled: "{{ inventory_hostname == tailscale_reporting_record_host }}"
+tailscale_reporting_record_user: ubuntu
+tailscale_reporting_record_script: /usr/local/sbin/tailnet-check-record
+tailscale_reporting_check_types: [identity, reachability, key_expiry]

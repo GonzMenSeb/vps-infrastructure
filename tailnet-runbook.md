@@ -129,8 +129,29 @@ Before any preference change that can cut the tailnet route (section 4), prove s
 
 ## 10. Verifying from another device
 
-* Connectivity, unexpected identity and key expiry run from timers on the hosts once monitoring is enabled; ssh and persistent-session checks run from an authorized client with `infra/tailnet/peer-check.py`, and their result is recorded where the panel reads it. A check older than its `max_age` is reported as stale, not as failed. See `infra/tailnet/MONITORING.md`.
-* By hand, from any authorized peer: `ssh ubuntu@<name>` must work and `ssh root@<name>` must be refused; on w1, start `tmux`, disconnect, reconnect and attach to the same session.
+**Monitoring.** `tailscale_reporting_enabled` is on for s1 (host_vars) and off elsewhere. A timer (`tailnet-report.timer`,
+300 s) writes `/var/lib/node_exporter/textfile/tailnet.prom`: the observed state of this host (one-hot over the lifecycle
+states), identity match, key expiry and policy thresholds, owned-setting drift and the results of the timer checks
+(`identity`, `reachability`, `key_expiry`). Alerts: `TailnetKeyExpiring`, `TailnetKeyExpiryCritical`,
+`TailnetNodeNotHealthy`, `TailnetIdentityMismatch`, `TailnetObservationStale`, `TailnetCheckFailing`, `TailnetCheckStale`.
+A stale observation (older than 900 s) is not a failure: check `tailnet-report.timer` and node_exporter first.
+`skipped` is not a failure either: it names a missing prerequisite (usually a missing pin).
+
+**Operator checks.** From a tailnet client run `python3 infra/tailnet/peer-check.py --record ssh://<login user>@s1`. It
+checks that the intended account logs in and `root` is refused (`ssh`), that a disposable tmux session survives a
+disconnect (`session`, w1) and, with `--pin w1=<8 hex>`, that the canonical name resolves to the pinned device
+(`identity`). Results are recorded through `sudo -n /usr/local/sbin/tailnet-check-record` on s1 and appear as
+`tailnet_check_*{source="operator"}`. Re-run after any change to ssh, the access policy or the host.
+
+**identity_mismatch from a check.** If `s1-sees-w1` fails with `identity_mismatch`, another device holds the canonical
+name of the pinned host: do not enrol, rename or re-authenticate anything; compare `node_id_fp` with the vault pin,
+find the device in the admin console and follow the identity procedure.
+
+**Rollback.** `systemctl disable --now tailnet-report.timer`, remove `/etc/systemd/system/tailnet-report.*`,
+`/usr/local/lib/tailnet`, `/etc/tailnet`, `/usr/local/sbin/tailnet-check-record`, `/etc/sudoers.d/tailnet-check-record` and
+the two `.prom` files, `systemctl daemon-reload`, then `tailscale_reporting_enabled: false` in `host_vars/s1.yml`.
+
+* By hand, from any authorized peer: `ssh ubuntu@<name>` must work and `ssh root@<name>` must be refused; on w1, start `tmux`, disconnect, reconnect and attach to the same session. The metric dictionary and the stale, failed, skipped and untested semantics are in `infra/tailnet/MONITORING.md`.
 
 ## 11. Rollback by component
 

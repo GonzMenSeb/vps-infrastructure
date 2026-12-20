@@ -1,0 +1,52 @@
+# HELP tailnet_observed_timestamp_seconds Unix time of the latest tailnet observation.
+# TYPE tailnet_observed_timestamp_seconds gauge
+tailnet_observed_timestamp_seconds 1800000000
+# HELP tailnet_observed_state 1 for the current lifecycle state, 0 for every other.
+# TYPE tailnet_observed_state gauge
+tailnet_observed_state{state="healthy"} 0
+tailnet_observed_state{state="drift"} 0
+tailnet_observed_state{state="not_installed"} 0
+tailnet_observed_state{state="daemon_down"} 0
+tailnet_observed_state{state="new_host"} 0
+tailnet_observed_state{state="key_expired"} 0
+tailnet_observed_state{state="pending_approval"} 0
+tailnet_observed_state{state="stopped"} 0
+tailnet_observed_state{state="transient_outage"} 0
+tailnet_observed_state{state="name_conflict"} 0
+tailnet_observed_state{state="identity_mismatch"} 0
+tailnet_observed_state{state="unknown"} 1
+# HELP tailnet_node_info Daemon backend, client version and SSH mode as observed.
+# TYPE tailnet_node_info gauge
+tailnet_node_info{backend="none",version="unknown",ssh_mode="unknown"} 1
+# HELP tailnet_identity_info Short fingerprint of the device identity and whether it is pinned.
+# TYPE tailnet_identity_info gauge
+tailnet_identity_info{node_id_fp="none",pinned="0"} 1
+# HELP tailnet_key_expiry_warn_seconds Warn threshold of the key expiry policy in seconds.
+# TYPE tailnet_key_expiry_warn_seconds gauge
+tailnet_key_expiry_warn_seconds 2592000
+# HELP tailnet_key_expiry_critical_seconds Critical threshold of the key expiry policy in seconds.
+# TYPE tailnet_key_expiry_critical_seconds gauge
+tailnet_key_expiry_critical_seconds 604800
+# HELP tailnet_next_action_info The next safe action for the current state.
+# TYPE tailnet_next_action_info gauge
+tailnet_next_action_info{action="investigate_identity"} 1
+# HELP tailnet_check_ok 1 when the latest run of the peer check succeeded, 0 when it did not (reason skipped: not run).
+# TYPE tailnet_check_ok gauge
+tailnet_check_ok{check="s1-key",target="s1",type="key_expiry"} 0
+tailnet_check_ok{check="s1-reaches-w1",target="w1",type="reachability"} 0
+tailnet_check_ok{check="s1-sees-w1",target="w1",type="identity"} 0
+# HELP tailnet_check_last_run_timestamp_seconds Unix time of the latest run of the peer check.
+# TYPE tailnet_check_last_run_timestamp_seconds gauge
+tailnet_check_last_run_timestamp_seconds{check="s1-key",target="s1",type="key_expiry"} 1800000000
+tailnet_check_last_run_timestamp_seconds{check="s1-reaches-w1",target="w1",type="reachability"} 1800000000
+tailnet_check_last_run_timestamp_seconds{check="s1-sees-w1",target="w1",type="identity"} 1800000000
+# HELP tailnet_check_info The reason of the latest run of the peer check.
+# TYPE tailnet_check_info gauge
+tailnet_check_info{check="s1-key",target="s1",type="key_expiry",reason="skipped"} 1
+tailnet_check_info{check="s1-reaches-w1",target="w1",type="reachability",reason="skipped"} 1
+tailnet_check_info{check="s1-sees-w1",target="w1",type="identity",reason="skipped"} 1
+# HELP tailnet_check_max_age_seconds Seconds after which a result of the peer check is stale.
+# TYPE tailnet_check_max_age_seconds gauge
+tailnet_check_max_age_seconds{check="s1-key",target="s1",type="key_expiry"} 900
+tailnet_check_max_age_seconds{check="s1-reaches-w1",target="w1",type="reachability"} 900
+tailnet_check_max_age_seconds{check="s1-sees-w1",target="w1",type="identity"} 900
