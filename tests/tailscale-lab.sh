@@ -18,6 +18,7 @@ TS_IMAGE=${TAILSCALE_LAB_TS_IMAGE:-tailscale/tailscale:v1.104.7}
 HS_IMAGE=${HEADSCALE_LAB_IMAGE:-headscale/headscale:v0.29.8}
 NODE_IMAGE=${TAILSCALE_LAB_NODE_IMAGE:-tailscale-lab-node:local}
 BARE_IMAGE=${TAILSCALE_LAB_BARE_IMAGE:-tailscale-lab-bare:local}
+SYSTEMD_IMAGE=${TAILSCALE_LAB_SYSTEMD_IMAGE:-tailscale-lab-systemd:local}
 FAILS=0
 CONTAINERS=()
 
@@ -65,6 +66,21 @@ new_node() {
   CONTAINERS+=("$P-$name")
   docker run -d --name "$P-$name" --hostname "$host" --network "$NET" --cap-add NET_ADMIN --device /dev/net/tun "$image" >/dev/null
 }
+new_systemd_node() {
+  local name=$1
+  CONTAINERS+=("$P-$name")
+  docker run -d --name "$P-$name" --hostname "$name" --network "$NET" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock "$SYSTEMD_IMAGE" >/dev/null
+  local i
+  for i in $(seq 1 60); do
+    dx "$name" tailscale status --json >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+listen_on() {
+  docker exec -d "$P-$1" sh -c "while true; do nc -l $2 </dev/null >/dev/null; done"
+}
+unit_state() { dx "$1" systemctl is-active "$2" 2>/dev/null || true; }
 start_daemon() {
   dx "$1" sh -c 'mkdir -p /run/tailscale /var/lib/tailscale'
   docker exec -d "$P-$1" tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock
@@ -168,9 +184,12 @@ pb() {
   local file=$1
   shift
   RC=0
-  (cd "$LAB/tree" && ansible-playbook "$file" -e tailscale_hosts_file="$LAB/hosts.yml" -e tailscale_enabled=true -e tailscale_observe_retry_delay=1 --skip-tags tailscale_live "$@") >"$OUT" 2>&1 || RC=$?
+  local skip=(--skip-tags tailscale_live)
+  [ -z "${LIVE:-}" ] || skip=()
+  (cd "$LAB/tree" && ansible-playbook "$file" -e tailscale_hosts_file="$LAB/hosts.yml" -e tailscale_enabled=true -e tailscale_observe_retry_delay=1 ${skip[@]+"${skip[@]}"} "$@") >"$OUT" 2>&1 || RC=$?
 }
 role() { pb lab-playbook.yml "$@"; }
+role_live() { LIVE=1 pb lab-playbook.yml "$@"; }
 recap() { sed -nE "s/^$1 +: .*[[:space:]]$2=([0-9]+).*/$2=\\1/p" "$OUT" | tail -n 1; }
 recap_is() {
   local host=$1 pair
@@ -189,6 +208,7 @@ eq() { [ "$1" = "$2" ]; }
 section "images, control server and nodes"
 docker build -q --build-arg TS_IMAGE="$TS_IMAGE" -t "$NODE_IMAGE" -f "$FILES/Dockerfile" "$FILES" >/dev/null
 docker build -q -t "$BARE_IMAGE" -f "$FILES/Dockerfile.bare" "$FILES" >/dev/null
+docker build -q --build-arg TS_IMAGE="$TS_IMAGE" -t "$SYSTEMD_IMAGE" -f "$FILES/Dockerfile.systemd" "$FILES" >/dev/null
 docker network create "$NET" >/dev/null
 mkdir -p "$LAB/hs"
 cp "$FILES/headscale-config.yaml" "$LAB/hs/config.yaml"
@@ -211,7 +231,8 @@ start_daemon fresh
 start_daemon k1
 start_daemon dup
 start_daemon d1
-write_tree s1=s1 w1=w1 fresh=fresh bare=bare k1=k1 dup=dup d1=d1
+new_systemd_node sd1
+write_tree s1=s1 w1=w1 fresh=fresh bare=bare k1=k1 dup=dup d1=d1 sd1=sd1
 
 section "adopting an enrollment made by hand (the s1 case)"
 manual_up s1 s1 tag:production --ssh=false
@@ -275,6 +296,9 @@ check "the identity survived the refused runs" eq "$(ident s1)" "$S1_IDENT"
 section "owned preferences: observe, check mode, held back, unlocked, rolled back"
 write_hosts "host=s1;tags=tag:production;ssh=tailscale;accept_routes=true;apply=adopt"
 S1_PREFS=$(prefs_digest s1)
+S1_IP=$(status_json s1 | field 'd["TailscaleIPs"][0]')
+listen_on s1 9100
+S1_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$S1_IP" -e tailscale_peer_probe_port=9100)
 role -l s1 -e tailscale_mode=observe
 check "observe mode names the drift" state_is drift ssh_mode,accept_routes
 check "observe mode changes nothing" recap_is s1 changed=0 failed=0
@@ -290,7 +314,9 @@ check "the apply run reported changes" test "$(recap s1 changed | cut -d= -f2)" 
 role -l s1
 check "a repeat run with only a held-back setting changes nothing" recap_is s1 changed=0 failed=0
 role -l s1 -e '{"tailscale_unlocked_settings": ["ssh_mode"]}'
-check "with the unlock the lockout-prone setting is applied" test "$(prefs_json s1 | field 'd["RunSSH"]')" = True
+check "an unlocked lockout-prone change without an authorized peer is refused" rc_is 2
+role -l s1 "${S1_PEER[@]}" -e '{"tailscale_unlocked_settings": ["ssh_mode"]}'
+check "with the unlock and a peer the lockout-prone setting is applied" test "$(prefs_json s1 | field 'd["RunSSH"]')" = True
 check "the host ends healthy" out_has "tailscale final: state=healthy"
 role -l s1 -e '{"tailscale_unlocked_settings": ["ssh_mode"]}'
 check "after convergence the next run is healthy" state_is healthy ok
@@ -308,6 +334,60 @@ check "a failing apply says the preferences were restored" out_has "recorded pre
 check "the earlier change in the same run was rolled back" eq "$(prefs_digest s1)" "$BEFORE"
 check "the identity is still unchanged after the rollback" eq "$(ident s1)" "$S1_IDENT"
 write_hosts "host=s1;tags=tag:production;ssh=tailscale;accept_routes=true;apply=adopt"
+
+section "the dead-man rollback on a real systemd host: disarmed only after an authorized peer confirms"
+manual_up sd1 sd1 tag:production --ssh=false
+SD_IDENT=$(ident sd1)
+SD_IP=$(status_json sd1 | field 'd["TailscaleIPs"][0]')
+listen_on sd1 9100
+SD_PEER=(-e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_retries=1 -e tailscale_peer_probe_delay=1 -e tailscale_peer_probe_timeout=4)
+SD_UNLOCK=(-e '{"tailscale_unlocked_settings": ["ssh_mode"]}')
+SD_PREFS=$(prefs_digest sd1)
+check "tailscaled runs as a real systemd unit" test "$(unit_state sd1 tailscaled)" = active
+write_hosts "host=sd1;tags=tag:production;ssh=tailscale;apply=adopt"
+
+role_live -l sd1 "${SD_UNLOCK[@]}"
+check "a lockout-prone change with no peer to confirm it is refused up front" rc_is 2
+check "the refusal says an authorized peer is needed" out_has "authorized tailnet peer"
+check "the refusal changed nothing" eq "$(prefs_digest sd1)" "$SD_PREFS"
+check "the refusal armed no timer and left no record" test "$(unit_state sd1 tailscale-prefs-rollback.timer)" = inactive
+check "no state directory exists after the refusal" dx sd1 test ! -e /var/lib/tailscale-iac/rollback.flags
+
+role_live -l sd1 "${SD_PEER[@]}" "${SD_UNLOCK[@]}"
+check "with a peer that can reach it the change is applied" rc_is 0
+check "the lockout-prone setting changed" test "$(prefs_json sd1 | field 'd["RunSSH"]')" = True
+check "the peer was asked before the timer was disarmed" test "$(grep -n 'Ask an authorized peer' "$OUT" | head -n1 | cut -d: -f1)" -lt "$(grep -n 'Disarm the dead-man rollback only now' "$OUT" | head -n1 | cut -d: -f1)"
+check "the timer is gone after the peer confirmed" test "$(unit_state sd1 tailscale-prefs-rollback.timer)" = inactive
+check "the identity is unchanged" eq "$(ident sd1)" "$SD_IDENT"
+role_live -l sd1 "${SD_PEER[@]}" "${SD_UNLOCK[@]}"
+check "the next run is changed=0" recap_is sd1 changed=0 failed=0
+
+write_hosts "host=sd1;tags=tag:production;ssh=openssh;apply=adopt"
+SD_PREFS=$(prefs_digest sd1)
+role_live -l sd1 -e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9999 -e tailscale_peer_probe_retries=1 -e tailscale_peer_probe_delay=1 -e tailscale_peer_probe_timeout=3 "${SD_UNLOCK[@]}"
+check "a peer that cannot reach the host fails the play" rc_is 2
+check "the preferences were restored at once" eq "$(prefs_digest sd1)" "$SD_PREFS"
+check "the failure says the preferences were restored" out_has "recorded preferences were restored"
+check "the timer is disarmed after the rollback" test "$(unit_state sd1 tailscale-prefs-rollback.timer)" = inactive
+check "the record is consumed" dx sd1 test ! -e /var/lib/tailscale-iac/rollback.flags
+
+dx w1 iptables -I OUTPUT -d "$SD_IP" -p tcp --dport 9100 -j DROP
+(cd "$LAB/tree" && exec setsid ansible-playbook lab-playbook.yml -e tailscale_hosts_file="$LAB/hosts.yml" -e tailscale_enabled=true -e tailscale_observe_retry_delay=1 -l sd1 \
+  -e tailscale_peer_probe_host=w1 -e tailscale_peer_probe_target="$SD_IP" -e tailscale_peer_probe_port=9100 -e tailscale_peer_probe_timeout=300 -e tailscale_peer_probe_retries=1 \
+  -e tailscale_rollback_delay_seconds=25 "${SD_UNLOCK[@]}") >"$LAB/hang.txt" 2>&1 &
+HANG_PID=$!
+for _ in $(seq 1 60); do [ "$(prefs_json sd1 | field 'd["RunSSH"]')" = False ] && break; sleep 1; done
+check "the change was applied while the peer never answered" test "$(prefs_json sd1 | field 'd["RunSSH"]')" = False
+check "the dead-man timer is armed while the peer check is pending" test "$(unit_state sd1 tailscale-prefs-rollback.timer)" = active
+kill -9 -- "-$HANG_PID" 2>/dev/null || kill -9 "$HANG_PID" 2>/dev/null || true
+for _ in $(seq 1 90); do [ "$(prefs_json sd1 | field 'd["RunSSH"]')" = True ] && break; sleep 1; done
+check "the timer fired and restored the preferences after the controller died" test "$(prefs_json sd1 | field 'd["RunSSH"]')" = True
+check "the preferences equal what they were before the change" eq "$(prefs_digest sd1)" "$SD_PREFS"
+check "the rollback service ran the script" dx sd1 sh -c "journalctl -u tailscale-prefs-rollback --no-pager | grep -q 'restored the recorded preferences'"
+check "the timer is gone after it fired" test "$(unit_state sd1 tailscale-prefs-rollback.timer)" = inactive
+check "the record is consumed after the timer fired" dx sd1 test ! -e /var/lib/tailscale-iac/rollback.flags
+dx w1 iptables -D OUTPUT -d "$SD_IP" -p tcp --dport 9100 -j DROP
+check "the device identity survived the whole sequence" eq "$(ident sd1)" "$SD_IDENT"
 
 section "tags are verified, never applied"
 write_hosts "host=s1;tags=tag:agent;ssh=tailscale;accept_routes=true;apply=adopt"

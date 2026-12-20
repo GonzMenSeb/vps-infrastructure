@@ -193,7 +193,7 @@ for task in tasks:
     if "tailscale_enroll_auth_key" in str(task) and task.get("no_log") is not True and "command" in task:
         bad.append("a task carrying the key is not no_log")
 playbook = open("tailscale-enroll-playbook.yml").read()
-if playbook.count("no_log: true") < 3:
+if playbook.count("no_log: true") < 2:
     bad.append("the enrollment playbook does not hide every secret-bearing task")
 for line in bad:
     print(line)

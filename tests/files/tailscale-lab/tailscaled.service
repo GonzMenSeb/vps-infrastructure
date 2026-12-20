@@ -1,0 +1,11 @@
+[Unit]
+Description=Tailscale node agent (lab)
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock
+RuntimeDirectory=tailscale
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -7,6 +7,17 @@
     tailscale_blocked: >-
       {{ tailscale_obs.plan | selectattr('lockout_prone') | rejectattr('setting', 'in', tailscale_unlocked_settings) | list }}
 
+- name: Refuse a lockout-prone change that no authorized peer would confirm
+  assert:
+    that: tailscale_peer_probe_host | length > 0
+    fail_msg: >-
+      {{ tailscale_apply | selectattr('lockout_prone') | map(attribute='setting') | list }} can cut the route an operator
+      uses, so it is applied only when an authorized tailnet peer confirms afterwards. Set tailscale_peer_probe_host to an
+      inventory host that may reach this one over the tailnet (localhost when the controller is a tailnet device).
+      Nothing was changed.
+    quiet: true
+  when: tailscale_apply | selectattr('lockout_prone') | list | length > 0
+
 - name: Say which owned differences are held back
   debug:
     msg: >-
@@ -87,7 +98,28 @@
         quiet: true
       when: not ansible_check_mode
 
-    - name: Disarm the dead-man rollback
+    - name: Ask an authorized peer to reach this host over the tailnet
+      command:
+        argv:
+          - python3
+          - -I
+          - -c
+          - "{{ lookup('file', 'tailnet_peer_probe.py') }}"
+          - "{{ tailscale_peer_probe_target }}"
+          - "{{ tailscale_peer_probe_port }}"
+          - "{{ tailscale_peer_probe_timeout }}"
+      delegate_to: "{{ tailscale_peer_probe_host }}"
+      become: false
+      register: tailscale_peer_result
+      until: tailscale_peer_result.rc == 0
+      retries: "{{ tailscale_peer_probe_retries }}"
+      delay: "{{ tailscale_peer_probe_delay }}"
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - tailscale_peer_probe_host | length > 0
+
+    - name: Disarm the dead-man rollback only now that the peer confirmed
       command: systemctl stop tailscale-prefs-rollback.timer
       changed_when: true
       failed_when: false
@@ -120,5 +152,5 @@
     - name: Stop with the reason
       fail:
         msg: >-
-          Applying the Tailscale preferences failed on {{ inventory_hostname }} and the recorded preferences
-          were restored. Nothing else was changed.
+          Applying the Tailscale preferences failed on {{ inventory_hostname }}, or no authorized peer could reach it
+          afterwards, and the recorded preferences were restored. Nothing else was changed.
