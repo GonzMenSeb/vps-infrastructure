@@ -63,7 +63,8 @@ check_lint() {
 check_unit_tests() {
   "$PY" -I tests/tailnet-observe-test.py &&
     "$PY" -I tests/tailnet-desired-check-test.py &&
-    "$PY" -I tests/tailnet-desired-check.py
+    "$PY" -I tests/tailnet-desired-check.py &&
+    "$PY" -I tests/tailnet-panel-edit-test.py
 }
 
 check_s1_observe_only() {
@@ -270,7 +271,7 @@ check_helpers() {
   while IFS= read -r f; do bash -n "$f" || return 1; done < <(ls tests/tailnet-*.sh tests/tailscale-*.sh tests/w1-tailscale-*.sh 2>/dev/null)
   "$PY" -I -c 'import sys
 for p in sys.argv[1:]:
-    compile(open(p).read(), p, "exec")' tests/tailnet-*.py "$ROLE/files/tailnet_observe.py"
+    compile(open(p).read(), p, "exec")' tests/tailnet-*.py "$ROLE/files/tailnet_observe.py" infra/jenkins/panel_tailnet_edit.py
   bash -n "$ROLE/files/tailscale-prefs-rollback.sh"
   sh -n "$ROLE/files/tailscale-prefs-rollback.sh"
 }
