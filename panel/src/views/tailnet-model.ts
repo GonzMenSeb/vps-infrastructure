@@ -322,7 +322,7 @@ export function buildAccess(c: TailnetCtx, q: AccessQ): VM.AccessVM {
         ...(exceptions.length ? [{ k: "Exceptions", v: exceptions.map((e) => `${e.id} until ${e.expires}`).join(", ") }] : []),
         { k: "Live check", v: latest ? `${latest.id}: ${checkLabel[st].label.toLowerCase()} ${age}` : untestable ? "Not testable here" : "None has run" },
       ],
-      uncertain: [...new Set([...ex2.uncertain, ...ex1.uncertain])].map((u) => u.replace(/^[a-z_]+: /, "")),
+      uncertain: [...new Set(effective.uncertain)].map((u) => u.replace(/^[a-z_]+: /, "")),
       noRuleNote: matched.length ? (matched.length > 1 ? `Matched by ${matched.length} rules: removing one does not remove the access while another still matches.` : null) : `No rule connects ${src} to ${dst} for ${ssh ? `SSH as ${user}` : `${PORTS[service]?.label ?? "tcp"}/${portNum}`}.`,
     };
   }

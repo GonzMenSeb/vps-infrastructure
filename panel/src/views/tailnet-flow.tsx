@@ -43,7 +43,7 @@ function ChangeBody({ c, csrf }: { c: ChangeVM; csrf: string }) {
       ) : null}
       {c.diff.length ? <Diff lines={c.diff} /> : null}
       {c.canRevert ? (
-        <form method="post" action={c.revertAction} class="inline">
+        <form method="post" action={c.revertAction} class="inline" data-turbo="false">
           <Csrf value={csrf} />
           <button type="submit" class="vp-btn">
             Revert…

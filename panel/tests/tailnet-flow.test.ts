@@ -153,6 +153,18 @@ describe("the Tailnet pages are behind the session", () => {
   });
 });
 
+describe("forms that answer with a page are plain browser posts", () => {
+  test("every form that posts to a review route opts out of Turbo, which refuses a page in answer to a form", async () => {
+    const h = await boot({ TAILNET_WRITES: "1" });
+    for (const path of ["/tailnet/hosts/w1/settings", "/tailnet/access?panel=add", "/tailnet/access?panel=rules"]) {
+      const html = await (await h.get(path)).text();
+      const forms = [...html.matchAll(/<form[^>]*method="post"[^>]*>/g)].map((m) => m[0]).filter((f) => /\/tailnet\/(review|changes)/.test(f));
+      expect(forms.length, path).toBeGreaterThan(0);
+      for (const f of forms) expect(f, path).toContain('data-turbo="false"');
+    }
+  });
+});
+
 describe("production writes ship off", () => {
   test("a reviewed change is not sent while TAILNET_WRITES is unset", async () => {
     const h = await boot();

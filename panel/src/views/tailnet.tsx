@@ -299,7 +299,7 @@ function RuleLine({ r, csrf, compact }: { r: RuleRowVM; csrf: string; compact: b
             </a>
           ) : null}
           {r.revokeReview ? (
-            <form method="post" action={r.revokeReview.action} class="inline">
+            <form method="post" action={r.revokeReview.action} class="inline" data-turbo="false">
               <Csrf value={csrf} />
               <Hidden fields={r.revokeReview.fields} />
               <button type="submit" class="vp-btn d" aria-label={`Revoke ${r.id}: ${r.title}`}>
@@ -516,7 +516,7 @@ function AddRulePanel({ vm }: { vm: AccessVM }) {
       <header>
         <h2>Add a rule</h2>
       </header>
-      <form class="body tn-add" method="post" action={a.action} data-refresh-hold>
+      <form class="body tn-add" method="post" action={a.action} data-refresh-hold data-turbo="false">
         <Csrf value={vm.frame.csrf} />
         <input type="hidden" name="kind" value="access" />
         <div class="vp-form4">
@@ -649,7 +649,7 @@ export function SettingsPage({ chrome, vm }: { chrome: Chrome; vm: SettingsVM })
   return (
     <TailnetLayout chrome={chrome} frame={vm.frame} title={`Settings for ${f.name}`} refresh={false}>
       <TailnetShell frame={vm.frame}>
-        <form class="vp-body tn-settings-form" method="post" action={vm.action}>
+        <form class="vp-body tn-settings-form" method="post" action={vm.action} data-turbo="false">
           <Csrf value={vm.frame.csrf} />
           <input type="hidden" name="kind" value="hosts" />
           <input type="hidden" name="host" value={f.host} />

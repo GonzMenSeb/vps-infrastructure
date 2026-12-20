@@ -159,7 +159,7 @@ if (import.meta.main) {
     PDNS_API_URL: up.pdns.url,
     PDNS_API_KEY: up.pdns.apiKey,
     TAILNET_PROJECTION_PATH: up.tailnet.path,
-    TAILNET_WRITES: "1",
+    TAILNET_WRITES: process.env.TAILNET_WRITES ?? "1",
     TAILNET_REPO: "example-org/example-repo",
     TAILNET_GITHUB_API: up.tailnet.githubUrl,
     TAILNET_GITHUB_POLL_SECONDS: "1",
@@ -168,6 +168,7 @@ if (import.meta.main) {
     TIME_ZONE: process.env.TIME_ZONE ?? "UTC",
   }, { compose: up.compose });
   console.log(`fixture panel on http://localhost:${port}/auth/dev (prometheus ${up.promUrl}, docker ${up.dockerSocket}, jenkins ${up.jenkins.url}, loki ${up.loki.url}, zot ${up.zot.url}, pdns ${up.pdns.url}, tailnet control ${up.tailnet.controlUrl})`);
+  if (process.env.TAILNET_CONTROL_FILE) await Bun.write(process.env.TAILNET_CONTROL_FILE, up.tailnet.controlUrl);
   const shutdown = async () => {
     await app.stop();
     await up.stop();

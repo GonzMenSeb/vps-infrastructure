@@ -217,6 +217,8 @@ export class FakeTailnet {
     else if (u.pathname === "/merge") this.merge();
     else if (u.pathname === "/apply") this.apply();
     else if (u.pathname === "/verify") this.verify();
+    else if (u.pathname === "/stale") this.projection.source_revision = sha(++this.counter);
+    else if (u.pathname === "/rerender") this.render();
     else if (u.pathname === "/approve") {
       this.merge();
       this.apply();
