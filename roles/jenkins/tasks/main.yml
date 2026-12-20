@@ -115,6 +115,16 @@
     owner: "1000"
     group: "1000"
 
+# Not part of the restart fingerprint and not read by the jenkins-config job: only a jenkins-playbook.yml run
+# installs it, and it never restarts Jenkins.
+- name: Install the docker housekeeping script on the jenkins host
+  copy:
+    src: docker-prune.sh
+    dest: /usr/local/sbin/jenkins-docker-prune
+    mode: "0755"
+    owner: root
+    group: root
+
 - name: Install weekly docker prune cron on jenkins host
   ansible.builtin.cron:
     name: "jenkins-docker-weekly-prune"
@@ -123,7 +133,6 @@
     weekday: "0"
     user: root
     job: >-
-      /usr/bin/docker system prune -af --filter "until=168h" >> /var/log/jenkins-docker-prune.log 2>&1 &&
-      /usr/bin/docker builder prune -af --filter "unused-for=168h" >> /var/log/jenkins-docker-prune.log 2>&1 &&
+      /usr/local/sbin/jenkins-docker-prune >> /var/log/jenkins-docker-prune.log 2>&1 &&
       tail -c 100000 /var/log/jenkins-docker-prune.log > /var/log/jenkins-docker-prune.log.new &&
       mv /var/log/jenkins-docker-prune.log.new /var/log/jenkins-docker-prune.log
