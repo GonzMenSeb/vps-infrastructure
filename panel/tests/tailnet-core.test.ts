@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { evaluate, explain, hostTags } from "../src/tailnet/evaluate";
-import { applyAccessEdit, applyHostEdit, parseEdit, validateAccessEdit, validateHostEdit } from "../src/tailnet/edit";
+import { DIRECT_KEYS, HOST_KEYS, ROUTED_KEYS, applyAccessEdit, applyHostEdit, parseEdit, routeOf, validateAccessEdit, validateHostEdit } from "../src/tailnet/edit";
 import { checkBinding, reviewEdit, tokenFor } from "../src/tailnet/review";
 import { REVISION, TODAY, healthyObserved, realProjection } from "./tailnet-helpers";
 
@@ -77,7 +77,36 @@ describe("host edits", () => {
     expect(withAck.review.needsAck).toBe(true);
     expect(withAck.review.warnings.map((w) => w.code)).toContain("potential_lockout");
     expect(withAck.review.warnings.map((w) => w.code)).toContain("observe_only");
-    expect(withAck.review.route).toBe("main");
+    expect(withAck.review.route).toBe("proposal");
+  });
+
+  test("the path a key takes is decided by the key set: name, tags, SSH mode and shields go to GitHub, DNS and key thresholds go straight to main", () => {
+    const route = (set: Record<string, unknown>) => {
+      const r = reviewEdit(p, healthyObserved(), { ...base, set, lockout_ack: true }, TODAY);
+      if (!r.ok) throw new Error(r.errors.join(" "));
+      return r.review.route;
+    };
+    expect(route({ name: "w1b" })).toBe("proposal");
+    expect(route({ tags: ["tag:agent", "tag:capy"] })).toBe("proposal");
+    expect(route({ "prefs.ssh.mode": "tailscale" })).toBe("proposal");
+    expect(route({ "prefs.shields_up": true })).toBe("proposal");
+    expect(route({ "prefs.accept_dns": false })).toBe("main");
+    expect(route({ "key.warn_days": 21 })).toBe("main");
+    expect(route({ "key.warn_days": 40, "key.critical_days": 10 })).toBe("main");
+    expect(route({ "key.warn_days": 21, "prefs.shields_up": true })).toBe("proposal");
+    expect(routeOf({ kind: "access", reason: "x", ops: [{ op: "revoke", rule: "ci-deploy-production" }] })).toBe("proposal");
+    expect([...ROUTED_KEYS, ...DIRECT_KEYS].sort()).toEqual([...HOST_KEYS].sort());
+    expect(ROUTED_KEYS.filter((k) => (DIRECT_KEYS as readonly string[]).includes(k))).toEqual([]);
+  });
+
+  test("a proposal says why it needs GitHub; a direct change says it applies on the next deploy", () => {
+    const text = (set: Record<string, unknown>) => {
+      const r = reviewEdit(p, healthyObserved(), { ...base, set, lockout_ack: true }, TODAY);
+      if (!r.ok) throw new Error("review");
+      return r.review.warnings.map((w) => `${w.code}:${w.text}`).join("\n");
+    };
+    expect(text({ name: "w1b" })).toContain("needs_approval:name can change who reaches w1");
+    expect(text({ "key.warn_days": 21 })).not.toContain("needs_approval");
   });
 
   test("tags must come from the catalog and keep the host's role", () => {

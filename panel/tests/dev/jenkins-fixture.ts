@@ -23,6 +23,7 @@ export interface FakeJenkinsOptions {
 
 export interface FakeJenkins {
   url: string;
+  runApply: (sha: string, edit: Record<string, unknown>) => void;
   requests: { method: string; path: string }[];
   stop: () => Promise<void>;
 }
@@ -133,7 +134,7 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
           continue;
         }
         const sha = fakeSha();
-        if (edit.kind === "access") {
+        if (edit.kind === "access" || edit.kind === "hosts_proposal") {
           const branch = `panel/tailnet-${String(edit.id)}`;
           r.description = `branch ${branch} ${sha}`;
           tn.onProposal(edit, sha, branch);
@@ -286,6 +287,9 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
   });
   return {
     url: `http://127.0.0.1:${server.port}`,
+    runApply: (sha, edit) => {
+      if (tn) startRun(tn.applyJob, now(), tn.deployRunMs ?? 8000, "panel-tailnet", { sha, tnEdit: edit });
+    },
     requests,
     stop: async () => {
       await server.stop(true);

@@ -103,6 +103,7 @@ export async function startFixtureUpstreams(opts: { healthDelayMs?: number; tail
     },
     tailnet: { job: "panel-tailnet", applyJob: "vps-deploy", runMs: opts.tailnet?.runMs ?? 3000, deployRunMs: opts.tailnet?.deployRunMs ?? 4000, ...tailnet.hooks() },
   });
+  tailnet.bindJenkins(jenkins);
   const loki = startFakeLoki();
   const pdns = startFakePdns();
   return {

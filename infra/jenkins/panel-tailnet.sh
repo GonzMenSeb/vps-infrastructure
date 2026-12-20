@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Applies one request from the admin panel to the desired tailnet state, with a text-preserving edit:
 #
-#   kind "hosts"   edits infra/tailnet/hosts.yml, runs tests/tailnet-desired-check.py, commits and
-#                  pushes to main (like panel-secrets does for the vault);
-#   kind "access"  edits infra/tailnet/access.yml, runs the offline policy gate, and pushes ONLY a
-#                  proposal branch panel/tailnet-<id>. It never pushes main for this kind: a person
-#                  reviews and merges the branch on GitHub.
+#   kind "hosts"           edits infra/tailnet/hosts.yml (only keys that cannot change who reaches the
+#                          host), runs tests/tailnet-desired-check.py, commits and pushes to main (like
+#                          panel-secrets does for the vault);
+#   kind "hosts_proposal"  edits hosts.yml with at least one key that can (name, tags, SSH mode, shields
+#                          up), runs the offline policy checks, and pushes ONLY a proposal branch;
+#   kind "access"          edits infra/tailnet/access.yml, runs the offline policy checks, and pushes ONLY
+#                          a proposal branch panel/tailnet-<id>.
+# A proposal kind never pushes main: a person reviews and merges the branch on GitHub. The offline checks
+# (tests/tailnet-policy-offline.sh) are the terraform-free part of the policy gate; the terraform test, the
+# plan and the control-plane preflight stay on the controller.
 #
 # The request is the EDIT environment variable (JSON, at most 8 KiB). It is read by
 # panel_tailnet_edit.py, never put in argv and never printed. The job holds no Tailscale credential;
@@ -32,7 +37,7 @@ BRANCH="${BRANCH:-main}"
 REMOTE="${REMOTE:-origin}"
 PUSH_ATTEMPTS="${PUSH_ATTEMPTS:-3}"
 OUTPUT_FILE="${OUTPUT_FILE:-}"
-GATE_CMD="${GATE_CMD:-bash tests/tailnet-policy-gate.sh}"
+GATE_CMD="${GATE_CMD:-bash tests/tailnet-policy-offline.sh}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HELPER="$HERE/panel_tailnet_edit.py"
 HOSTS_FILE=infra/tailnet/hosts.yml
@@ -85,23 +90,27 @@ id=$(<"$work/req/id")
 base=$(<"$work/req/base")
 echo "request $id: kind $kind"
 
-# Where the result is pushed. An access proposal goes to its own branch and nowhere else.
-if [ "$kind" = access ]; then
+# Where the result is pushed. A proposal goes to its own branch and nowhere else.
+case $kind in
+  access | hosts_proposal) route=proposal ;;
+  hosts) route=main ;;
+  *) die "invalid request: unknown kind" ;;
+esac
+if [ "$route" = proposal ]; then
   [[ $id =~ ^[a-z0-9]{8,40}$ ]] || die "invalid request: the id is not a plain id"
   proposal="panel/tailnet-$id"
   target="refs/heads/$proposal"
   local_branch=$proposal
-  expected_file=$ACCESS_FILE
 else
   proposal=""
   target="refs/heads/$BRANCH"
   local_branch=$BRANCH
-  expected_file=$HOSTS_FILE
 fi
+if [ "$kind" = access ]; then expected_file=$ACCESS_FILE; else expected_file=$HOSTS_FILE; fi
 
 guard_target() {
-  if [ "$kind" = access ]; then
-    [[ $target == refs/heads/panel/tailnet-* ]] && [ "$target" != "refs/heads/$BRANCH" ] || die "refused: an access proposal is never pushed to $BRANCH"
+  if [ "$route" = proposal ]; then
+    [[ $target == refs/heads/panel/tailnet-* ]] && [ "$target" != "refs/heads/$BRANCH" ] || die "refused: a proposal is never pushed to $BRANCH"
   fi
 }
 guard_target
@@ -157,7 +166,7 @@ run_checks() {
     fi
   else
     if ! out=$(cd "$WORK_DIR" && bash -c "$GATE_CMD" 2>&1); then
-      echo "gate failed: the offline policy gate rejected the proposal; nothing was pushed" >&2
+      echo "gate failed: the offline policy checks rejected the proposal; nothing was pushed" >&2
       printf '%s\n' "$out" | tail -n 20 >&2
       exit 1
     fi
@@ -168,7 +177,7 @@ attempt=1
 while :; do
   sync_main
   check_base
-  [ "$kind" != access ] || check_remote_branch
+  [ "$route" != proposal ] || check_remote_branch
 
   rm -rf "$work/out"
   mkdir "$work/out"
@@ -190,7 +199,7 @@ while :; do
 
   guard_target
   if git_w push --quiet "$REMOTE" "HEAD:$target" 2>"$work/push.err"; then
-    if [ "$kind" = access ]; then
+    if [ "$route" = proposal ]; then
       result "branch $proposal $sha"
     else
       result "commit $sha"

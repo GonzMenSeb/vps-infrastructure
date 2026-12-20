@@ -4,8 +4,16 @@
 The admin panel sends one JSON request (the EDIT parameter, at most 8 KiB). This module validates it
 against the files of the freshly fetched main and edits exactly one of them with line-level patches:
 
-* kind "hosts" edits infra/tailnet/hosts.yml (a scalar or flow-list line of one managed host);
-* kind "access" edits infra/tailnet/access.yml (blocks appended to, or removed from, one section).
+* kind "hosts" edits infra/tailnet/hosts.yml (a scalar or flow-list line of one managed host) and is
+  committed straight to main. It may carry only the keys that cannot change who reaches the host
+  (DIRECT_KEYS);
+* kind "hosts_proposal" edits the same file but is pushed as a proposal branch for a person to merge.
+  It must carry at least one key that can (ROUTED_KEYS: name, tags, SSH mode, shields up);
+* kind "access" edits infra/tailnet/access.yml (blocks appended to, or removed from, one section) and is
+  always a proposal.
+
+Which path a key takes is decided here, by the key set alone, so a request that names a routed key on the
+direct path is refused whatever the panel sent.
 
 Neither file is ever re-dumped with a YAML library. After every edit the new text is parsed again and
 must equal the same edit applied to the parsed old document, or nothing is written.
@@ -44,6 +52,9 @@ PERIOD_RE = re.compile(r"[0-9]+[mh]|always")
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 EDITABLE = ("name", "tags", "prefs.ssh.mode", "prefs.accept_dns", "prefs.shields_up", "key.warn_days", "key.critical_days")
+ROUTED_KEYS = ("name", "tags", "prefs.ssh.mode", "prefs.shields_up")
+DIRECT_KEYS = ("prefs.accept_dns", "key.warn_days", "key.critical_days")
+HOSTS_KINDS = ("hosts", "hosts_proposal")
 LOCKOUT_PRONE = ("name", "prefs.ssh.mode", "prefs.accept_dns", "prefs.shields_up")
 SSH_MODES = ("tailscale", "openssh")
 UNSAFE_TAG_ROLES = ("candidate", "retired")
@@ -142,13 +153,13 @@ def parse_request(raw):
     if not is_int(req.get("schema")) or req["schema"] != SCHEMA:
         raise invalid("schema must be %d" % SCHEMA)
     kind = req.get("kind")
-    if kind not in ("hosts", "access"):
-        raise invalid("kind must be hosts or access")
-    allowed = HOSTS_KEYS if kind == "hosts" else ACCESS_KEYS
+    if kind not in HOSTS_KINDS + ("access",):
+        raise invalid("kind must be hosts, hosts_proposal or access")
+    allowed = HOSTS_KEYS if kind in HOSTS_KINDS else ACCESS_KEYS
     for key in req:
         if key not in allowed:
             raise invalid("unknown key " + shown(key))
-    required = COMMON_KEYS + (("host", "set") if kind == "hosts" else ("reason", "ops"))
+    required = COMMON_KEYS + (("host", "set") if kind in HOSTS_KINDS else ("reason", "ops"))
     for key in required:
         if key not in req:
             raise invalid("missing key " + key)
@@ -158,13 +169,14 @@ def parse_request(raw):
         raise invalid("actor must be 1 to 64 printable characters")
     if not isinstance(req["base"], str) or not BASE_RE.fullmatch(req["base"]):
         raise invalid("base must be 7 to 40 lowercase hex characters")
-    if kind == "hosts":
+    if kind in HOSTS_KINDS:
         if not isinstance(req["host"], str) or not req["host"]:
             raise invalid("host must be a host key")
         if not isinstance(req["set"], dict) or not req["set"]:
             raise invalid("set must name at least one key")
         if "lockout_ack" in req and not isinstance(req["lockout_ack"], bool):
             raise invalid("lockout_ack must be true or false")
+        check_route(kind, req["set"])
     else:
         if not is_text(req["reason"]):
             raise invalid("reason must be 1 to %d printable characters" % MAX_TEXT)
@@ -174,6 +186,14 @@ def parse_request(raw):
         for number, op in enumerate(ops, 1):
             check_op_shape(number, op)
     return req
+
+
+def check_route(kind, wanted):
+    routed = [key for key in ROUTED_KEYS if key in wanted]
+    if kind == "hosts" and routed:
+        raise refused("%s can change who reaches the host, so it needs a proposal (kind hosts_proposal), not a direct commit" % ", ".join(routed))
+    if kind == "hosts_proposal" and not routed:
+        raise refused("a proposal must carry at least one of %s; %s go straight to main as kind hosts" % (", ".join(ROUTED_KEYS), ", ".join(DIRECT_KEYS)))
 
 
 def check_op_shape(number, op):
@@ -871,10 +891,13 @@ def run_hosts(req, repo):
     new_text = edit_hosts_text(old_text, req["host"], changes)
     verify_text(new_text, apply_hosts(old, req["host"], changes), "hosts.yml")
     names = ",".join(key for key, _ in changes)
+    subject = "panel: tailnet %s %s (%s)" % (req["host"], names, req["id"])
+    if req["kind"] == "hosts_proposal":
+        subject = "panel: tailnet proposal %s (%s %s)" % (req["id"], req["host"], names)
     return (
         HOSTS_FILE,
         new_text,
-        "panel: tailnet %s %s (%s)" % (req["host"], names, req["id"]),
+        subject,
         "requested-by: %s" % req["actor"],
         "host %s keys %s" % (req["host"], names),
     )
@@ -917,7 +940,7 @@ def command_parse(args):
 
 def command_apply(args):
     req = read_request()
-    outcome = run_hosts(req, args.repo) if req["kind"] == "hosts" else run_access(req, args.repo, today_utc())
+    outcome = run_hosts(req, args.repo) if req["kind"] in HOSTS_KINDS else run_access(req, args.repo, today_utc())
     os.makedirs(args.out, exist_ok=True)
     if outcome is None:
         _write(os.path.join(args.out, "result"), "unchanged\n")

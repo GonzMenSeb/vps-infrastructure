@@ -5,6 +5,8 @@ import type { Access, Exception, Host, NetTest, Projection, Rule, SshRule, SshTe
 export const HOST_KEYS = ["name", "tags", "prefs.ssh.mode", "prefs.accept_dns", "prefs.shields_up", "key.warn_days", "key.critical_days"] as const;
 export type HostKey = (typeof HOST_KEYS)[number];
 export const LOCKOUT_KEYS: readonly HostKey[] = ["name", "prefs.ssh.mode", "prefs.accept_dns", "prefs.shields_up"];
+export const ROUTED_KEYS: readonly HostKey[] = ["name", "tags", "prefs.ssh.mode", "prefs.shields_up"];
+export const DIRECT_KEYS: readonly HostKey[] = ["prefs.accept_dns", "key.warn_days", "key.critical_days"];
 export const PROTECTED_SOURCES = ["group:operators", "group:admins"] as const;
 export const MAX_OPS = 6;
 export const EXCEPTION_MAX_DAYS = 90;
@@ -47,6 +49,10 @@ export type HostEdit = z.infer<typeof hostEditSchema>;
 export type AccessEdit = z.infer<typeof accessEditSchema>;
 export type AccessOp = z.infer<typeof opSchema>;
 export type Edit = HostEdit | AccessEdit;
+
+export type Route = "main" | "proposal";
+
+export const routeOf = (e: Edit): Route => (e.kind === "access" || Object.keys(e.set).some((k) => (ROUTED_KEYS as readonly string[]).includes(k)) ? "proposal" : "main");
 
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;

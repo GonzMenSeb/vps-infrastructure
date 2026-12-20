@@ -324,7 +324,7 @@ describe("Settings, Review, Changes and the workflow", () => {
   });
 
   const row = (over: Partial<ChangeRow>): ChangeRow => ({
-    id: 1, created_at: NOW * 1000 - 60000, updated_at: NOW * 1000, actor: "operator-a", kind: "hosts", token: "abcdef1234", headline: "Warn 21 days before w1's key expires", revision: REVISION, hosts: "w1", edit: "{}", diff: "[]", revert: null, reverts: null, observe: 1, stage: "queued", queue_id: 1, build: null, ref: null, branch: null, deploy_build: null, done_at: null, merged_at: null, applied_at: null, applied_revision: null, verified_at: null, verification: null, message: null, ...over,
+    id: 1, created_at: NOW * 1000 - 60000, updated_at: NOW * 1000, actor: "operator-a", kind: "hosts", route: "main", token: "abcdef1234", headline: "Warn 21 days before w1's key expires", revision: REVISION, hosts: "w1", edit: "{}", diff: "[]", revert: null, reverts: null, observe: 1, stage: "queued", queue_id: 1, build: null, ref: null, branch: null, deploy_build: null, done_at: null, merged_at: null, applied_at: null, applied_revision: null, verified_at: null, verification: null, message: null, ...over,
   });
 
   test("queued, applied, verified and failed are separate pills", () => {

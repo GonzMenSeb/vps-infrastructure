@@ -70,7 +70,7 @@ function rig(): Rig {
   copyFileSync(join(ROOT, "tests/tailnet-desired-check.py"), join(seed, "tests/tailnet-desired-check.py"));
   copyFileSync(SCRIPT, join(seed, "infra/jenkins/panel-tailnet.sh"));
   copyFileSync(HELPER, join(seed, "infra/jenkins/panel_tailnet_edit.py"));
-  writeFileSync(join(seed, "tests/tailnet-policy-gate.sh"), STUB_GATE);
+  writeFileSync(join(seed, "tests/tailnet-policy-offline.sh"), STUB_GATE);
   git(dir, "init", "--quiet", "--initial-branch=main", seed);
   git(seed, "add", "-A");
   git(seed, "commit", "--quiet", "-m", "seed");
@@ -87,7 +87,8 @@ function run(r: Rig, payload: Record<string, unknown>, extra: Record<string, str
   return sh(r.dir, ["bash", SCRIPT], { EDIT: edit, WORK_DIR: r.work, OUTPUT_FILE: r.out, GATE_CMD: "true", TMPDIR: r.tmp, PUSH_RETRY_SLEEP: "0", ...extra });
 }
 
-const hostsReq = (host: string, set: Record<string, unknown>, over: Record<string, unknown> = {}) => ({ schema: 1, id: "a1b2c3d4e5", kind: "hosts", actor: "operator-a", host, set, lockout_ack: false, ...over });
+const ROUTED = ["name", "tags", "prefs.ssh.mode", "prefs.shields_up"];
+const hostsReq = (host: string, set: Record<string, unknown>, over: Record<string, unknown> = {}) => ({ schema: 1, id: "a1b2c3d4e5", kind: ROUTED.some((k) => k in set) ? "hosts_proposal" : "hosts", actor: "operator-a", host, set, lockout_ack: false, ...over });
 const accessReq = (ops: unknown[], over: Record<string, unknown> = {}) => ({ schema: 1, id: "b1b2c3d4e5", kind: "access", actor: "operator-a", reason: "agents need the new route", ops, ...over });
 const GRANT = { op: "add_grant", id: "admins-ssh-agent", description: "administrators reach the agent host", src: ["group:admins"], dst: ["tag:agent"], proto: "tcp", ports: [22] };
 
@@ -139,7 +140,7 @@ suite("panel-tailnet job script", () => {
     });
 
     test("the commit names the host, the key names and the id, and records the actor but no value", () => {
-      ok(run(r, hostsReq("w1", { "key.warn_days": 45, name: "w1" }, { actor: "operator-zq7" })));
+      ok(run(r, hostsReq("w1", { "key.warn_days": 45, "key.critical_days": 7 }, { actor: "operator-zq7" })));
       const message = git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%B", "main");
       expect(message.split("\n")[0]).toBe("panel: tailnet w1 key.warn_days (a1b2c3d4e5)");
       expect(message).toContain("requested-by: operator-zq7");
@@ -155,13 +156,13 @@ suite("panel-tailnet job script", () => {
     });
 
     test("lockout-prone keys need lockout_ack and a real change is what counts", () => {
-      const refused = run(r, hostsReq("w1", { "prefs.shields_up": true }));
+      const refused = run(r, hostsReq("w1", { "prefs.accept_dns": false }));
       expect(refused.code).toBe(1);
       expect(refused.err).toContain("lockout_ack must be true");
       expect(originHead(r)).toBe(r.base);
       expect(result(r)).toBeNull();
-      ok(run(r, hostsReq("w1", { "prefs.shields_up": true }, { lockout_ack: true })));
-      expect(originFile(r, "main", "infra/tailnet/hosts.yml")).toContain("      shields_up: true\n");
+      ok(run(r, hostsReq("w1", { "prefs.accept_dns": false }, { lockout_ack: true })));
+      expect(originFile(r, "main", "infra/tailnet/hosts.yml")).toContain("      accept_dns: false\n");
     });
 
     test("keys that are never editable and hosts that are not managed are refused by name", () => {
@@ -181,12 +182,19 @@ suite("panel-tailnet job script", () => {
       }
     });
 
-    test("tags outside the catalog or the replacement workflow are refused", () => {
-      for (const tags of [["tag:nope"], ["tag:candidate"], ["tag:retired"], ["tag:production"]]) {
-        const res = run(r, hostsReq("w1", { tags }));
+    test("a routed key on the direct path is refused, whatever the request says, and nothing is pushed", () => {
+      for (const [key, value] of [["name", "w1b"], ["tags", ["tag:agent"]], ["prefs.ssh.mode", "tailscale"], ["prefs.shields_up", true]] as const) {
+        const res = run(r, hostsReq("w1", { [key]: value }, { kind: "hosts", lockout_ack: true, id: "d3d3d3d4e5" }));
         expect(res.code).toBe(1);
         expect(res.err).toMatch(/^refused: /);
+        expect(res.err).toContain(key);
+        expect(res.err).toContain("hosts_proposal");
+        expect(originHead(r)).toBe(r.base);
+        expect(originRef(r, "refs/heads/panel/tailnet-d3d3d3d4e5")).toBe("");
+        expect(result(r)).toBeNull();
       }
+      const mixed = run(r, hostsReq("w1", { "key.warn_days": 45, name: "w1b" }, { kind: "hosts", lockout_ack: true }));
+      expect(mixed.code).toBe(1);
       expect(originHead(r)).toBe(r.base);
     });
 
@@ -207,6 +215,82 @@ suite("panel-tailnet job script", () => {
       const marker = join(r.dir, "gate-ran");
       ok(run(r, hostsReq("w1", { "key.warn_days": 45 }), { GATE_CMD: `touch ${marker}` }));
       expect(existsSync(marker)).toBe(false);
+    });
+  });
+
+  describe("kind hosts_proposal", () => {
+    const PROPOSAL = { id: "d2d2d3d4e5" };
+
+    test("pushes only the proposal branch, from main, runs the offline checks and leaves main untouched", () => {
+      const marker = join(r.dir, "gate-ran");
+      const res = run(r, hostsReq("w1", { "prefs.ssh.mode": "tailscale", "key.warn_days": 45 }, { ...PROPOSAL, lockout_ack: true }), { GATE_CMD: `touch ${marker}` });
+      ok(res);
+      expect(existsSync(marker)).toBe(true);
+      const branch = originRef(r, "refs/heads/panel/tailnet-d2d2d3d4e5");
+      expect(branch).toMatch(/^[0-9a-f]{40}$/);
+      expect(result(r)).toBe(`branch panel/tailnet-d2d2d3d4e5 ${branch}\n`);
+      expect(originHead(r)).toBe(r.base);
+      expect(originFile(r, "main", "infra/tailnet/hosts.yml")).toBe(REAL_HOSTS);
+      expect(git(r.dir, "--git-dir", r.origin, "rev-parse", `${branch}^`)).toBe(r.base);
+      expect(git(r.dir, "--git-dir", r.origin, "diff", "--name-only", r.base, branch)).toBe("infra/tailnet/hosts.yml");
+      expect(originFile(r, branch, "infra/tailnet/hosts.yml")).toContain("        mode: tailscale\n");
+      const message = git(r.dir, "--git-dir", r.origin, "log", "-1", "--format=%B", branch);
+      expect(message.split("\n")[0]).toBe("panel: tailnet proposal d2d2d3d4e5 (w1 prefs.ssh.mode,key.warn_days)");
+      expect(message).toContain("requested-by: operator-a");
+      expect(message).not.toContain("45");
+      expect(originBranches(r)).toEqual(["refs/heads/main", "refs/heads/panel/tailnet-d2d2d3d4e5"]);
+    });
+
+    test("a failing check pushes nothing and says so", () => {
+      const res = run(r, hostsReq("w1", { name: "w1b" }, { ...PROPOSAL, lockout_ack: true }), { GATE_CMD: "echo stage 2 failed; exit 1" });
+      expect(res.code).toBe(1);
+      expect(res.err).toMatch(/^gate failed/);
+      expect(res.err).toContain("stage 2 failed");
+      expect(originBranches(r)).toEqual(["refs/heads/main"]);
+      expect(result(r)).toBeNull();
+    });
+
+    test("it must carry a routed key; direct keys alone belong on the direct path", () => {
+      for (const set of [{ "key.warn_days": 45 }, { "prefs.accept_dns": false }]) {
+        const res = run(r, hostsReq("w1", set, { ...PROPOSAL, kind: "hosts_proposal", lockout_ack: true }));
+        expect(res.code).toBe(1);
+        expect(res.err).toMatch(/^refused: /);
+        expect(originBranches(r)).toEqual(["refs/heads/main"]);
+      }
+    });
+
+    test("lockout-prone routed keys need lockout_ack", () => {
+      const res = run(r, hostsReq("w1", { "prefs.shields_up": true }, PROPOSAL));
+      expect(res.code).toBe(1);
+      expect(res.err).toContain("lockout_ack must be true");
+      expect(originBranches(r)).toEqual(["refs/heads/main"]);
+    });
+
+    test("tags outside the catalog or the replacement workflow are refused", () => {
+      for (const tags of [["tag:nope"], ["tag:candidate"], ["tag:retired"], ["tag:production"]]) {
+        const res = run(r, hostsReq("w1", { tags }, PROPOSAL));
+        expect(res.code).toBe(1);
+        expect(res.err).toMatch(/^refused: /);
+      }
+      expect(originBranches(r)).toEqual(["refs/heads/main"]);
+    });
+
+    test("an existing proposal branch is never overwritten and a proposal is never pushed to main", () => {
+      ok(run(r, hostsReq("w1", { name: "w1b" }, { ...PROPOSAL, lockout_ack: true })));
+      const again = run(r, hostsReq("w1", { name: "w1c" }, { ...PROPOSAL, lockout_ack: true }));
+      expect(again.code).toBe(1);
+      expect(again.err).toContain("already exists");
+      const onMain = run(r, hostsReq("w1", { name: "w1d" }, { id: "d6d6d3d4e5", lockout_ack: true }), { BRANCH: "panel/tailnet-d6d6d3d4e5" });
+      expect(onMain.code).toBe(1);
+      expect(onMain.err).toMatch(/^refused: a proposal is never pushed/);
+      expect(originHead(r)).toBe(r.base);
+    });
+
+    test("stale bases are refused like any other request", () => {
+      ok(run(r, hostsReq("w1", { "key.warn_days": 45 })));
+      const res = sh(r.dir, ["bash", SCRIPT], { EDIT: JSON.stringify({ base: r.base, ...hostsReq("w1", { name: "w1b" }, { ...PROPOSAL, lockout_ack: true }) }), WORK_DIR: r.work, OUTPUT_FILE: r.out, GATE_CMD: "true", TMPDIR: r.tmp, PUSH_RETRY_SLEEP: "0" });
+      expect(res.code).toBe(1);
+      expect(res.err).toMatch(/^stale: /);
     });
   });
 
@@ -252,7 +336,7 @@ suite("panel-tailnet job script", () => {
       const res = run(r, accessReq([GRANT]), { GATE_CMD: undefined });
       ok(res);
       expect(originRef(r, "refs/heads/panel/tailnet-b1b2c3d4e5")).toMatch(/^[0-9a-f]{40}$/);
-      expect(readFileSync(SCRIPT, "utf8")).toContain("GATE_CMD:-bash tests/tailnet-policy-gate.sh");
+      expect(readFileSync(SCRIPT, "utf8")).toContain("GATE_CMD:-bash tests/tailnet-policy-offline.sh");
     });
 
     test("an invalid proposal never reaches the gate", () => {

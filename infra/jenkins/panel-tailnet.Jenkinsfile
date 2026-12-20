@@ -4,7 +4,7 @@ pipeline {
     // Concurrency, build retention and the EDIT parameter are job properties set by Job DSL in
     // casc.yml.j2. Declaring any of them here would make Declarative rewrite them.
     options {
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 10, unit: 'MINUTES')
     }
 
     stages {

@@ -43,8 +43,15 @@ def request(kind, **fields):
     return base
 
 
-def hosts_request(host="s1", set_=None, ack=False, **extra):
-    return request("hosts", host=host, set=set_ if set_ is not None else {}, lockout_ack=ack, **extra)
+ROUTED = ("name", "tags", "prefs.ssh.mode", "prefs.shields_up")
+DIRECT = ("prefs.accept_dns", "key.warn_days", "key.critical_days")
+
+
+def hosts_request(host="s1", set_=None, ack=False, kind=None, **extra):
+    set_ = set_ if set_ is not None else {}
+    if kind is None:
+        kind = "hosts_proposal" if any(k in set_ for k in ROUTED) else "hosts"
+    return request(kind, host=host, set=set_, lockout_ack=ack, **extra)
 
 
 def access_request(ops, reason="why this is needed", **extra):
@@ -215,7 +222,11 @@ class HostsEdits(unittest.TestCase):
 
     def test_commit_subject_names_only_the_changed_keys_in_a_fixed_order(self):
         _, _, subject, _, _ = self.edit({"key.warn_days": 60, "name": "s1", "tags": ["tag:production"], "key.critical_days": 7}, ack=True)
-        self.assertEqual(subject, "panel: tailnet s1 tags,key.warn_days (a1b2c3d4e5)")
+        self.assertEqual(subject, "panel: tailnet proposal a1b2c3d4e5 (s1 tags,key.warn_days)")
+
+    def test_a_direct_edit_keeps_the_commit_subject_that_names_the_host_first(self):
+        _, _, subject, _, _ = self.edit({"key.warn_days": 60, "prefs.accept_dns": False}, ack=True)
+        self.assertEqual(subject, "panel: tailnet s1 prefs.accept_dns,key.warn_days (a1b2c3d4e5)")
 
     def test_comments_quotes_and_untouched_lines_survive(self):
         text = REAL_HOSTS
@@ -331,6 +342,63 @@ class HostsEdits(unittest.TestCase):
 
     def test_a_stale_or_missing_catalog_is_an_error(self):
         self.refused({"key.warn_days": 31}, "no tag catalog", access_text="schema_version: 1\n")
+
+
+class Routing(unittest.TestCase):
+    """Which path a host key takes is the job's decision, made from the key set alone."""
+
+    def test_a_routed_key_on_the_direct_path_is_refused_whatever_the_panel_sent(self):
+        values = {"name": "s1b", "tags": ["tag:production"], "prefs.ssh.mode": "openssh", "prefs.shields_up": True}
+        for key, value in values.items():
+            with self.subTest(key=key):
+                for ack in (True, False):
+                    with self.assertRaises(pte.EditError) as caught:
+                        parse(hosts_request("s1", {key: value}, ack, kind="hosts"))
+                    self.assertTrue(str(caught.exception).startswith("refused:"), str(caught.exception))
+                    self.assertIn(key, str(caught.exception))
+                    self.assertIn("hosts_proposal", str(caught.exception))
+        with self.assertRaises(pte.EditError):
+            parse(hosts_request("s1", {"key.warn_days": 40, "name": "s1b"}, True, kind="hosts"))
+        with self.assertRaises(pte.EditError):
+            run_hosts(hosts_request("s1", {"name": "s1"}, False, kind="hosts"))
+
+    def test_a_routed_key_that_does_not_change_still_decides_the_path(self):
+        with self.assertRaises(pte.EditError):
+            parse(hosts_request("s1", {"name": "s1", "key.warn_days": 40}, False, kind="hosts"))
+        self.assertEqual(parse(hosts_request("s1", {"name": "s1", "key.warn_days": 40}))["kind"], "hosts_proposal")
+
+    def test_a_proposal_must_carry_a_routed_key(self):
+        for set_ in ({"prefs.accept_dns": False}, {"key.warn_days": 40}, {"key.warn_days": 40, "key.critical_days": 5, "prefs.accept_dns": True}):
+            with self.subTest(set=set_):
+                with self.assertRaises(pte.EditError) as caught:
+                    parse(hosts_request("s1", set_, True, kind="hosts_proposal"))
+                self.assertTrue(str(caught.exception).startswith("refused:"), str(caught.exception))
+                self.assertIn("kind hosts", str(caught.exception))
+
+    def test_direct_keys_go_straight_through_and_routed_keys_never_do(self):
+        for key in DIRECT:
+            self.assertNotIn(key, ROUTED)
+        self.assertEqual(set(DIRECT) | set(ROUTED), set(pte.EDITABLE))
+        self.assertEqual(tuple(pte.ROUTED_KEYS), ROUTED)
+        self.assertEqual(tuple(pte.DIRECT_KEYS), DIRECT)
+        for key in DIRECT:
+            self.assertEqual(parse(hosts_request("s1", {key: 40 if "days" in key else False}, True))["kind"], "hosts")
+
+    def test_a_proposal_carries_direct_keys_along_in_the_same_commit(self):
+        file, new, subject, body, summary = run_hosts(hosts_request("w1", {"prefs.shields_up": True, "key.warn_days": 45, "prefs.accept_dns": False}, True))
+        self.assertEqual(file, "infra/tailnet/hosts.yml")
+        self.assertEqual(subject, "panel: tailnet proposal a1b2c3d4e5 (w1 prefs.accept_dns,prefs.shields_up,key.warn_days)")
+        self.assertEqual(summary, "host w1 keys prefs.accept_dns,prefs.shields_up,key.warn_days")
+        doc = yaml.safe_load(new)["hosts"]["w1"]
+        self.assertEqual((doc["prefs"]["shields_up"], doc["prefs"]["accept_dns"], doc["key"]["warn_days"]), (True, False, 45))
+
+    def test_the_lockout_acknowledgement_still_applies_on_both_paths(self):
+        with self.assertRaises(pte.EditError) as caught:
+            run_hosts(hosts_request("w1", {"prefs.shields_up": True}, False))
+        self.assertIn("lockout_ack must be true", str(caught.exception))
+        with self.assertRaises(pte.EditError) as caught:
+            run_hosts(hosts_request("w1", {"prefs.accept_dns": False}, False))
+        self.assertIn("lockout_ack must be true", str(caught.exception))
 
 
 class AccessEdits(unittest.TestCase):
@@ -654,9 +722,12 @@ class CommandLine(unittest.TestCase):
         return d
 
     def test_parse_writes_the_fields_the_script_needs(self):
-        done, files = self.run_cli("parse", hosts_request(set_={"name": "s1"}))
+        done, files = self.run_cli("parse", hosts_request(set_={"key.warn_days": 40}))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual({k: v.strip() for k, v in files.items()}, {"kind": "hosts", "id": "a1b2c3d4e5", "base": "a3f9c1e", "actor": "operator-a"})
+        done, files = self.run_cli("parse", hosts_request(set_={"name": "s1"}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(files["kind"].strip(), "hosts_proposal")
 
     def test_apply_edits_the_file_in_place_and_writes_the_commit_text(self):
         repo = self.repo()
@@ -802,15 +873,55 @@ class ScriptWithTheRealEvaluator(unittest.TestCase):
         self.assertIsNone(self.origin_ref("refs/heads/panel/tailnet-c1c2c3d4e5"))
         self.assertEqual(self.origin_ref("refs/heads/main"), self.base)
 
-    def test_a_hosts_edit_passes_the_real_checker_and_commits_to_main(self):
-        done, result = self.run_job(hosts_request("w1", {"prefs.ssh.mode": "tailscale", "key.warn_days": 45}, ack=True, id="d1d2d3d4e5"))
+    def test_a_direct_hosts_edit_passes_the_real_checker_and_commits_to_main(self):
+        done, result = self.run_job(hosts_request("w1", {"prefs.accept_dns": False, "key.warn_days": 45}, ack=True, id="d1d2d3d4e5"))
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
         head = self.origin_ref("refs/heads/main")
         self.assertEqual(result, "commit %s" % head)
         self.assertNotEqual(head, self.base)
         new = self.origin_file("main", "infra/tailnet/hosts.yml")
         self.assertEqual(desired_check(new, REAL_ACCESS)[0], 0)
-        self.assertEqual(self.git(self.work, "log", "-1", "--format=%s", "main").strip(), "panel: tailnet w1 prefs.ssh.mode,key.warn_days (d1d2d3d4e5)")
+        self.assertEqual(self.git(self.work, "log", "-1", "--format=%s", "main").strip(), "panel: tailnet w1 prefs.accept_dns,key.warn_days (d1d2d3d4e5)")
+
+    def test_a_routed_host_edit_is_a_proposal_branch_and_never_touches_main(self):
+        done, result = self.run_job(hosts_request("w1", {"prefs.ssh.mode": "tailscale", "key.warn_days": 45}, ack=True, id="d2d2d3d4e5"))
+        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
+        branch = self.origin_ref("refs/heads/panel/tailnet-d2d2d3d4e5")
+        self.assertEqual(result, "branch panel/tailnet-d2d2d3d4e5 %s" % branch)
+        self.assertEqual(self.origin_ref("refs/heads/main"), self.base)
+        self.assertEqual(self.origin_file("main", "infra/tailnet/hosts.yml"), REAL_HOSTS)
+        new = self.origin_file(branch, "infra/tailnet/hosts.yml")
+        self.assertEqual(desired_check(new, REAL_ACCESS)[0], 0)
+        self.assertEqual(yaml.safe_load(new)["hosts"]["w1"]["prefs"]["ssh"]["mode"], "tailscale")
+        self.assertEqual(self.git(self.work, "diff", "--name-only", self.base, branch).strip(), "infra/tailnet/hosts.yml")
+        message = self.git(self.work, "log", "-1", "--format=%B", branch)
+        self.assertEqual(message.splitlines()[0], "panel: tailnet proposal d2d2d3d4e5 (w1 prefs.ssh.mode,key.warn_days)")
+        self.assertIn("requested-by: operator-a", message)
+
+    def test_the_direct_path_refuses_a_routed_key_and_pushes_nothing(self):
+        for key, value in (("name", "w1b"), ("tags", ["tag:agent"]), ("prefs.ssh.mode", "tailscale"), ("prefs.shields_up", True)):
+            with self.subTest(key=key):
+                done, result = self.run_job(hosts_request("w1", {key: value}, ack=True, kind="hosts", id="d3d3d3d4e5"))
+                self.assertEqual(done.returncode, 1)
+                self.assertTrue(done.stderr.startswith("refused:"), done.stderr)
+                self.assertIsNone(result)
+                self.assertEqual(self.origin_ref("refs/heads/main"), self.base)
+                self.assertIsNone(self.origin_ref("refs/heads/panel/tailnet-d3d3d3d4e5"))
+
+    def test_a_proposal_for_a_host_edit_the_gate_rejects_pushes_nothing(self):
+        done, result = self.run_job(hosts_request("w1", {"name": "w1b"}, ack=True, id="d4d4d3d4e5"), GATE_CMD="echo stage 2 failed; exit 1")
+        self.assertEqual(done.returncode, 1)
+        self.assertTrue(done.stderr.startswith("gate failed"), done.stderr)
+        self.assertIsNone(result)
+        self.assertIsNone(self.origin_ref("refs/heads/panel/tailnet-d4d4d3d4e5"))
+
+    def test_a_proposal_branch_that_already_exists_is_refused(self):
+        done, _ = self.run_job(hosts_request("w1", {"name": "w1b"}, ack=True, id="d5d5d3d4e5"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        done, result = self.run_job(hosts_request("w1", {"name": "w1c"}, ack=True, id="d5d5d3d4e5"))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("already exists", done.stderr)
+        self.assertIsNone(result)
 
     def test_a_hosts_edit_the_real_checker_rejects_is_not_pushed(self):
         (pathlib.Path(self.work) / "inventory.yml").write_text("all:\n  hosts:\n    w1: {}\n")
@@ -824,6 +935,60 @@ class ScriptWithTheRealEvaluator(unittest.TestCase):
         self.assertIn("not an inventory host", done.stderr)
         self.assertIsNone(result)
         self.assertEqual(self.origin_ref("refs/heads/main"), self.base)
+
+
+class OfflineGate(unittest.TestCase):
+    """tests/tailnet-policy-offline.sh is what Jenkins runs: it must pass without terraform on the PATH and
+    must still fail an edit that breaks a policy test."""
+
+    def setUp(self):
+        if not (shutil.which("git") and shutil.which("bash") and script_interpreter_ready()):
+            self.skipTest("needs git, bash and an interpreter with PyYAML")
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        repo = self.dir / "repo"
+        for rel in ("infra/tailnet", "tests/fixtures/tailnet-policy", ".github"):
+            shutil.copytree(ROOT / rel, repo / rel, ignore=shutil.ignore_patterns(".terraform", "*.tfstate*", "__pycache__"))
+        for rel in ("tests/tailnet-policy-gate.sh", "tests/tailnet-policy-offline.sh", "tests/tailnet-desired-check.py", "inventory.yml", ".gitignore"):
+            shutil.copy(ROOT / rel, repo / pathlib.Path(rel).parent)
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        self.repo = repo
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        wrapper = bin_dir / "python3"
+        wrapper.write_text('#!/bin/sh\nexec %s "$@"\n' % shlex.quote(sys.executable))
+        wrapper.chmod(0o755)
+        self.bin = bin_dir
+
+    def run_offline(self):
+        env = {"PATH": "%s:/usr/local/bin:/usr/bin:/bin" % self.bin, "HOME": str(self.dir), "PYTHONPATH": ""}
+        return subprocess.run(["bash", "tests/tailnet-policy-offline.sh"], cwd=self.repo, env=env, capture_output=True, text=True)
+
+    def test_it_passes_on_the_real_files_with_no_terraform_available(self):
+        self.assertIsNone(shutil.which("terraform", path="%s:/usr/local/bin:/usr/bin:/bin" % self.bin))
+        done = self.run_offline()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("PASS evaluator on access.yml, both rollout stages", done.stdout)
+        self.assertIn("offline policy checks failed: 0", done.stdout)
+        self.assertNotIn("terraform", done.stdout.lower().replace("no terraform", ""))
+
+    def test_it_fails_an_edit_that_leaves_a_rule_without_its_test_and_one_that_breaks_hosts_yml(self):
+        access = self.repo / "infra/tailnet/access.yml"
+        text = access.read_text()
+        line = '    - {src: "tag:capy", dst: "tag:production", proto: tcp, port: 22}\n'
+        self.assertIn(line, text)
+        access.write_text(text.replace(line, "", 1))
+        done = self.run_offline()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("FAIL evaluator on access.yml, both rollout stages", done.stdout)
+        self.assertIn("untested-rule", done.stdout)
+        access.write_text(text)
+        hosts = self.repo / "infra/tailnet/hosts.yml"
+        hosts.write_text(hosts.read_text().replace("tags: [tag:agent]", "tags: [tag:made-up]", 1))
+        done = self.run_offline()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("FAIL desired-state check", done.stdout)
 
 
 if __name__ == "__main__":

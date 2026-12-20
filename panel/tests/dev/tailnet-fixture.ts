@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { applyAccessEdit, applyHostEdit, parseEdit } from "../../src/tailnet/edit";
+import type { FakeJenkins } from "./jenkins-fixture";
 import type { PromSample } from "../../src/tailnet/observed";
 import { accessSchema, hostsSchema, projectionSchema, type Projection } from "../../src/tailnet/types";
 import { checkSamples, hostSamples, sample } from "../tailnet-helpers";
@@ -63,6 +64,7 @@ export class FakeTailnet {
   applied: { revision: string; at: number; sha: string };
   operatorCheckAt: number | null = null;
   private counter = 1;
+  private jenkins: FakeJenkins | null = null;
   private mergedAtCounter: number | null = null;
   private device: Record<string, Device> = {};
   private github: ReturnType<typeof Bun.serve>;
@@ -85,6 +87,10 @@ export class FakeTailnet {
     this.controlUrl = `http://127.0.0.1:${this.control.port}`;
   }
 
+  bindJenkins(j: FakeJenkins): void {
+    this.jenkins = j;
+  }
+
   setScenario(s: Scenario): void {
     this.scenario = s;
     this.operatorCheckAt = null;
@@ -97,7 +103,9 @@ export class FakeTailnet {
 
   private guard(edit: Record<string, unknown>): { ok: true } | { ok: false; message: string } {
     if (edit.base !== this.projection.source_revision) return { ok: false, message: "stale: infra/tailnet files changed on main since the review; review the change again" };
-    if (edit.kind === "hosts" && !Object.hasOwn(this.projection.hosts.hosts, String(edit.host))) return { ok: false, message: "refused: not a managed host" };
+    if ((edit.kind === "hosts" || edit.kind === "hosts_proposal") && !Object.hasOwn(this.projection.hosts.hosts, String(edit.host))) return { ok: false, message: "refused: not a managed host" };
+    const routed = ["name", "tags", "prefs.ssh.mode", "prefs.shields_up"].some((k) => k in ((edit.set as Record<string, unknown> | undefined) ?? {}));
+    if (edit.kind === "hosts" && routed) return { ok: false, message: "refused: a routed key needs a proposal (kind hosts_proposal)" };
     const text = JSON.stringify(edit);
     if (text.includes("FAILGATE")) return { ok: false, message: "gate failed: stage 2: a policy test would fail" };
     return { ok: true };
@@ -115,34 +123,46 @@ export class FakeTailnet {
   }
 
   private deploy(edit: Record<string, unknown>): void {
-    const parsed = parseEdit({ kind: edit.kind, host: edit.host, set: edit.set, lockout_ack: edit.lockout_ack });
+    if (this.proposals.some((p) => p.edit === edit)) return this.converge(edit);
+    const parsed = parseEdit({ kind: "hosts", host: edit.host, set: edit.set, lockout_ack: edit.lockout_ack });
     if (!parsed.ok || parsed.value.kind !== "hosts") return;
     this.projection = applyHostEdit(this.projection, parsed.value);
-    const h = this.projection.hosts.hosts[parsed.value.host]!;
-    if (h.apply === "adopt") {
-      const d = this.device[parsed.value.host]!;
-      Object.assign(d, { hostname: h.name, tags: [...h.tags], ssh_mode: h.prefs.ssh.mode, accept_dns: h.prefs.accept_dns ?? false, shields_up: h.prefs.shields_up ?? false, warn: h.key.warn_days, crit: h.key.critical_days });
-    }
     this.render();
+    this.converge(edit);
     this.log.push(`deploy ${String(edit.host)}`);
+  }
+
+  private converge(edit: Record<string, unknown>): void {
+    const host = String(edit.host);
+    const h = this.projection.hosts.hosts[host];
+    if (!h || h.apply !== "adopt") return;
+    const d = this.device[host]!;
+    Object.assign(d, { hostname: h.name, tags: [...h.tags], ssh_mode: h.prefs.ssh.mode, accept_dns: h.prefs.accept_dns ?? false, shields_up: h.prefs.shields_up ?? false, warn: h.key.warn_days, crit: h.key.critical_days });
   }
 
   merge(): boolean {
     const p = this.proposals.find((x) => !x.merged);
     if (!p) return false;
-    const parsed = parseEdit({ kind: "access", reason: p.edit.reason, ops: p.edit.ops });
-    if (!parsed.ok || parsed.value.kind !== "access") return false;
-    this.projection = applyAccessEdit(this.projection, parsed.value);
+    if (p.edit.kind === "hosts_proposal") {
+      const parsed = parseEdit({ kind: "hosts", host: p.edit.host, set: p.edit.set, lockout_ack: p.edit.lockout_ack });
+      if (!parsed.ok || parsed.value.kind !== "hosts") return false;
+      this.projection = applyHostEdit(this.projection, parsed.value);
+    } else {
+      const parsed = parseEdit({ kind: "access", reason: p.edit.reason, ops: p.edit.ops });
+      if (!parsed.ok || parsed.value.kind !== "access") return false;
+      this.projection = applyAccessEdit(this.projection, parsed.value);
+    }
     p.merged = true;
     this.render();
     this.mergedAtCounter = this.counter;
+    if (p.edit.kind === "hosts_proposal") this.jenkins?.runApply(this.projection.source_revision, p.edit);
     this.log.push(`merge ${p.branch}`);
     return true;
   }
 
   apply(): void {
     this.applied = { revision: this.projection.source_revision, at: Math.floor(this.now() / 1000), sha: accessHash(this.projection) };
-    for (const p of this.proposals) if (p.merged) p.applied = true;
+    for (const p of this.proposals) if (p.merged && p.edit.kind === "access") p.applied = true;
     this.log.push("apply");
   }
 

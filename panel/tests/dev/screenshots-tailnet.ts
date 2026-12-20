@@ -126,7 +126,7 @@ async function submitFrom(from: string, fields: Record<string, string | string[]
   await page.goto(`${base}${from}`, 1440);
   await page.eval(post("/tailnet/review", fields));
   await settle(1200);
-  await page.eval(`document.querySelector('form[action="/tailnet/submit"]').requestSubmit()`);
+  await page.eval(`(() => { const a = document.querySelector('input[name="ack"]'); if (a) a.checked = true; document.querySelector('form[action="/tailnet/submit"]').requestSubmit(); })()`);
   await settle(1500);
 }
 
@@ -164,6 +164,23 @@ if (!only || only.test("30-")) {
   await submitFrom("/tailnet/hosts/jenkins/settings", { ...keys, warn_days: "24" });
   await settle(16000);
   await shoot("39-changes-applied-not-verified", `${base}/tailnet/changes`);
+}
+
+if (!only || only.test("42-")) {
+  await ctl("/rerender");
+  await ctl("/scenario/clear");
+  for (let i = 0; i < 3; i++) {
+    await page.goto(`${base}/tailnet`, 1440);
+    await settle(3500);
+  }
+  await submitFrom("/tailnet/hosts/jenkins/settings", { ...keys, warn_days: "30", shields_up: "on", lockout_ack: "on" });
+  await settle(7000);
+  await shoot("42-changes-host-proposal-waiting-for-github", `${base}/tailnet/changes`);
+  await ctl("/merge");
+  await settle(2500);
+  await shoot("43-changes-host-proposal-merged-waiting-for-deploy", `${base}/tailnet/changes`, undefined, 200);
+  await settle(9000);
+  await shoot("44-changes-host-proposal-verified", `${base}/tailnet/changes`);
 }
 
 await browser.close();

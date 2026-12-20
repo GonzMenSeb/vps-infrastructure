@@ -279,6 +279,39 @@ describe("the full flow against disposable infrastructure", () => {
     expect(changes).toContain("jenkins");
   });
 
+  test("a shields-up change on an adopted host is a proposal: nothing changes until the merge, then the deploy applies it and it is verified", async () => {
+    const h = await boot({ TAILNET_WRITES: "1" });
+    const fields = { ...jenkinsEdit, warn_days: "30", shields_up: "on", lockout_ack: "on", route: "main", kind: "hosts" };
+    const r = await reviewAndSubmit(h, fields);
+    expect(r.html).toContain("Proposal on GitHub");
+    expect(r.html).toContain("needs your approval on GitHub");
+    expect((await r.submit()).status).toBe(303);
+    expect(await h.until(() => h.rows().at(-1)?.stage === "proposed")).toBe(true);
+    expect(h.rows().at(-1)).toMatchObject({ kind: "hosts" });
+    expect(up.tailnet.proposals).toHaveLength(1);
+    expect(up.tailnet.proposals[0]!.edit.kind).toBe("hosts_proposal");
+    expect(up.tailnet.projection.hosts.hosts.jenkins!.prefs.shields_up).toBe(false);
+    await Bun.sleep(1500);
+    expect(h.rows().at(-1)!.stage).toBe("proposed");
+    const waiting = await (await h.get("/tailnet/changes")).text();
+    expect(waiting).toContain("Waiting for your approval on GitHub");
+    up.tailnet.merge();
+    expect(await h.until(() => ["merged", "applied", "verified"].includes(h.rows().at(-1)?.stage ?? ""))).toBe(true);
+    expect(await h.until(() => h.rows().at(-1)?.stage === "verified", 20_000)).toBe(true);
+    expect(up.tailnet.projection.hosts.hosts.jenkins!.prefs.shields_up).toBe(true);
+    expect(h.audit().map((a) => a.outcome)).toEqual(["requested", "queued", "merged", "applied", "verified"]);
+    expect(up.tailnet.log.filter((l) => l.startsWith("deploy"))).toEqual([]);
+  });
+
+  test("a name change is a proposal too: main keeps the old name until the merge, and no direct deploy happens", async () => {
+    const h = await boot({ TAILNET_WRITES: "1" });
+    const r = await reviewAndSubmit(h, { ...jenkinsEdit, warn_days: "30", name: "jenkins-ci", lockout_ack: "on" });
+    await r.submit();
+    expect(await h.until(() => h.rows().at(-1)?.stage === "proposed")).toBe(true);
+    expect(up.tailnet.projection.hosts.hosts.jenkins!.name).toBe("jenkins");
+    expect(up.tailnet.log.some((l) => l.startsWith("deploy"))).toBe(false);
+  });
+
   test("a host in observe mode ends as applied with an observe-mode note, never verified", async () => {
     const h = await boot({ TAILNET_WRITES: "1" });
     const r = await reviewAndSubmit(h, { kind: "hosts", host: "w1", warn_days: "21", critical_days: "7", ssh_mode: "openssh", accept_dns: "on", name: "w1", tags: ["tag:agent"] });

@@ -56,7 +56,7 @@ export function buildSettings(c: TailnetCtx, host: string, error: string | null)
         { key: "key.warn_days / critical_days", value: `${h.key.warn_days} / ${h.key.critical_days}` },
       ],
       applyNote: h.apply === "observe" ? `${host} is in observe mode: a change updates what the panel shows as desired and nothing changes on the host until it is adopted.` : `${host} is adopted: the next deploy converges the settings above.`,
-      fileNote: `infra/tailnet/hosts.yml at ${p.source_revision.slice(0, 7)}. Lockout-prone settings (name, Tailscale SSH, tailnet DNS, shields up) need an acknowledgement.`,
+      fileNote: `infra/tailnet/hosts.yml at ${p.source_revision.slice(0, 7)}. Name, tags, Tailscale SSH and shields up can change who reaches the host, so a change to them is sent as a proposal that you approve on GitHub; tailnet DNS and the key-expiry thresholds are committed straight to main. Name, Tailscale SSH, tailnet DNS and shields up can also cut the route an operator uses, so they need an acknowledgement.`,
     },
   };
 }
@@ -82,7 +82,7 @@ export function buildReview(c: TailnetCtx, r: Review, x: ReviewCtx): VM.ReviewVM
     title: x.revertOf ? `Revert change #${x.revertOf}` : "Review change",
     headline: r.headline,
     route: r.route,
-    routeNote: r.route === "main" ? "Sent to the panel-tailnet job, which commits it to main. The next deploy applies it; a host in observe mode only changes what is shown as desired." : "Sent as a proposal branch that the policy tests ran on. You approve and merge it on GitHub, outside the panel, and the controller applies it. A panel session alone can never apply an access change.",
+    routeNote: r.route === "main" ? "Sent to the panel-tailnet job, which commits it to main. The next deploy applies it; a host in observe mode only changes what is shown as desired." : edit.kind === "hosts" ? "Sent as a proposal branch that the offline policy checks ran on. You approve and merge it on GitHub, outside the panel, and the deploy applies it after the merge. A panel session alone can never apply it." : "Sent as a proposal branch that the offline policy checks ran on. You approve and merge it on GitHub, outside the panel, and the controller applies it after its own terraform test, plan and preflight. A panel session alone can never apply an access change.",
     summary: r.summary,
     effects: r.effects,
     warnings: r.warnings,
@@ -91,7 +91,7 @@ export function buildReview(c: TailnetCtx, r: Review, x: ReviewCtx): VM.ReviewVM
     tests: { before: r.tests.before, after: r.tests.after, findings: failing, text: failing.length ? `${failing.length} would fail` : `${r.tests.after} policy tests pass (${r.tests.before} before)` },
     pinned: { revision: r.revision.slice(0, 7), hosts: Object.entries(r.bind).map(([host, fp]) => ({ host, fp })), expiresMinutes: c.reviewMinutes },
     approval: {
-      text: r.route === "proposal" ? "This changes access, so it needs your approval on GitHub after it is submitted." : "Host-scoped preference: it applies after the policy tests, with no GitHub approval.",
+      text: r.route === "main" ? "Host preference that cannot change who reaches the host: it applies on the next deploy, with no GitHub approval." : edit.kind === "hosts" ? "This can change who reaches the host (its name, tags, SSH mode or shields), so it needs your approval on GitHub after it is submitted." : "This changes access, so it needs your approval on GitHub after it is submitted.",
       signedIn: mins === null ? "Signed in a while ago" : `Signed in ${mins} min ago`,
       fresh: c.fresh,
       reauthHref: c.reauthHref,
@@ -124,15 +124,14 @@ function pillsOf(v: ChangeView): VM.ChangeVM["pills"] {
 }
 
 function stepsOf(v: ChangeView): VM.ChangeVM["steps"] {
-  const order = v.kind === "hosts" ? ["Sent to the job", "Committed to main", "Deploy applied", "Verified"] : ["Sent to the job", "Proposal pushed", "Merged on GitHub", "Applied by the controller", "Verified"];
+  const order = v.route === "main" ? ["Sent to the job", "Committed to main", "Deploy applied", "Verified"] : v.kind === "hosts" ? ["Sent to the job", "Proposal pushed", "Merged on GitHub", "Deploy applied", "Verified"] : ["Sent to the job", "Proposal pushed", "Merged on GitHub", "Applied by the controller", "Verified"];
+  const applied = order.length - 2;
   const reached = (() => {
     switch (v.stage) {
-      case "starting": case "queued": return 0;
-      case "editing": return 0;
-      case "proposed": return 1;
-      case "deploying": return 1;
+      case "starting": case "queued": case "editing": return 0;
+      case "proposed": case "deploying": return 1;
       case "merged": return 2;
-      case "applied": return v.kind === "hosts" ? 2 : 3;
+      case "applied": return applied;
       case "verified": return order.length - 1;
       default: return -1;
     }
@@ -149,10 +148,11 @@ export function changeVM(r: ChangeRow, c: TailnetCtx): VM.ChangeVM {
   const v = changeView(r);
   const banners: VM.ChangeVM["banners"] = [];
   let waiting: VM.ChangeVM["waiting"] = null;
-  if (v.stage === "proposed") waiting = { title: "Waiting for your approval on GitHub", text: `${v.branch ?? "The proposal branch"} holds the change and the policy tests passed on it. Review it, open a pull request and merge it. An access change is never applied by the panel.` };
-  else if (v.stage === "merged") waiting = { title: "Merged, waiting for the controller to apply", text: "A merged access change is only a request until the controller applies it and records the revision." };
+  const hostProposal = v.kind === "hosts";
+  if (v.stage === "proposed") waiting = { title: "Waiting for your approval on GitHub", text: hostProposal ? `${v.branch ?? "The proposal branch"} holds the change and the offline policy checks passed on it. It can change who reaches ${v.hosts.join(", ") || "the host"}, so it waits for your approval: open a pull request and merge it. The panel never merges it, and the deploy applies it after the merge.` : `${v.branch ?? "The proposal branch"} holds the change and the offline policy checks passed on it. Review it, open a pull request and merge it. An access change is never applied by the panel; the controller runs the terraform test, the plan and the preflight before it applies.` };
+  else if (v.stage === "merged") waiting = hostProposal ? { title: "Merged, waiting for the deploy", text: "The merge is on main. The panel is waiting for a vps-deploy run that includes it." } : { title: "Merged, waiting for the controller to apply", text: "A merged access change is only a request until the controller applies it and records the revision." };
   else if (v.stage === "deploying") waiting = { title: "Waiting for the deploy", text: `The change is committed${v.ref ? ` (${v.ref.slice(0, 7)})` : ""}. The deploy applies it to the hosts.` };
-  else if (v.stage === "queued" || v.stage === "editing" || v.stage === "starting") waiting = { title: "Running policy tests", text: "The job checks the change against the repository before it commits anything." };
+  else if (v.stage === "queued" || v.stage === "editing" || v.stage === "starting") waiting = { title: "Running the checks", text: "The job checks the change against the repository before it commits or pushes anything." };
   if (v.stage === "applied" && v.verification === "failed") banners.push({ tone: "warn", title: "Applied, but not verified.", text: `${v.message ?? ""} The change is not counted as a success until a check after the apply passes.` });
   else if (v.stage === "applied" && v.message) banners.push({ tone: "info", title: v.verification === "observe_only" ? "Observe mode." : "Applied.", text: v.message });
   if (v.stage === "failed" || v.stage === "unverified") banners.push({ tone: "bad", title: v.stage === "failed" ? "The change did not go through." : "The outcome is not known.", text: v.message ?? "Open the job in Jenkins." });

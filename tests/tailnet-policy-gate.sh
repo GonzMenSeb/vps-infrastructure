@@ -6,7 +6,7 @@ cd "$(dirname "$SELF")/.."
 
 POLICY=infra/tailnet/policy
 PY=$POLICY/scripts/python.sh
-SCOPE=(infra/tailnet tests/tailnet-policy-gate.sh tests/fixtures/tailnet-policy .github/CODEOWNERS tests/tailnet-desired-check.py)
+SCOPE=(infra/tailnet tests/tailnet-policy-gate.sh tests/tailnet-policy-offline.sh tests/fixtures/tailnet-policy .github/CODEOWNERS tests/tailnet-desired-check.py)
 
 IPV4_RE='(?<![0-9.])(?!(?:127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3})(?![0-9.]))(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])'
 EMAIL_RE='[A-Za-z0-9._+-]+@(?!(?:openssh\.com|libssh\.org)(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
@@ -158,7 +158,7 @@ check_syntax() {
     if command -v shellcheck >/dev/null 2>&1; then
       shellcheck -s bash -S warning -e SC2034,SC2155 -x "$f" || return 1
     fi
-  done < <(find "$POLICY/scripts" "$POLICY/tests" tests/tailnet-policy-gate.sh -name '*.sh' | sort)
+  done < <(find "$POLICY/scripts" "$POLICY/tests" tests/tailnet-policy-gate.sh tests/tailnet-policy-offline.sh -name '*.sh' | sort)
   while IFS= read -r f; do pys+=("$f"); done < <(find "$POLICY/tools" "$POLICY/tests" -name '*.py' | sort)
   [ -f tests/tailnet-desired-check.py ] && pys+=(tests/tailnet-desired-check.py)
   "$PY" -c 'import sys

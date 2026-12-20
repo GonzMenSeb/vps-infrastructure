@@ -339,6 +339,121 @@ describe("failure is reported, never claimed as success", () => {
   });
 });
 
+describe("host changes that can change who reaches a host go through GitHub", () => {
+  const routed = { kind: "hosts", host: "w1", set: { "prefs.ssh.mode": "tailscale" }, lockout_ack: true };
+  const MERGED = "4444444444444444444444444444444444444444";
+  const editParam = () => JSON.parse(new URLSearchParams(fake.posts.at(-1)!.body).get("EDIT")!);
+
+  const toProposal = async (a: TailnetActions, id: number) => {
+    fake.queue = { executable: { number: 6 } };
+    await a.tick();
+    fake.build = { building: false, result: "SUCCESS", description: `branch panel/tailnet-abcdef12 ${HEAD}`, timestamp: clock - 4000, duration: 2000 };
+    await a.tick();
+    expect(a.store.get(id)!.stage).toBe("proposed");
+  };
+
+  test("the job kind follows the key set: routed keys are sent as hosts_proposal, direct keys as hosts, and the panel never lets a request choose", async () => {
+    const a = make();
+    await submit(a, routed);
+    expect(editParam()).toMatchObject({ kind: "hosts_proposal", host: "w1", set: { "prefs.ssh.mode": "tailscale" } });
+    expect(a.store.active()[0]).toMatchObject({ kind: "hosts", route: "proposal" });
+    await submit(a, { kind: "hosts", host: "s1", set: { "key.warn_days": 21 }, lockout_ack: false });
+    expect(editParam()).toMatchObject({ kind: "hosts", host: "s1" });
+    await submit(a, { kind: "hosts", host: "jenkins", set: { name: "ci" }, lockout_ack: true }).catch(() => null);
+    const crafted = { ...routed, host: "s1", route: "main" };
+    const r = await a.review("operator-a", crafted);
+    expect(r.ok).toBe(false);
+    const sent = fake.posts.length;
+    expect((await a.submit("operator-a", crafted, "forged")).ok).toBe(false);
+    expect(fake.posts.length).toBe(sent);
+    for (const alt of [{ ...routed, kind: "hosts_proposal" }, { ...routed, kind: "access" }, { ...routed, direct: true }]) {
+      expect((await a.submit("operator-a", alt, "forged")).ok).toBe(false);
+    }
+    expect(fake.posts.length).toBe(sent);
+  });
+
+  test("it waits for the human merge, then for a deploy that includes it, then ends applied in observe mode", async () => {
+    const a = make();
+    const res = await submit(a, routed);
+    await toProposal(a, res.id!);
+    expect(a.store.get(res.id!)).toMatchObject({ branch: "panel/tailnet-abcdef12", ref: HEAD, route: "proposal" });
+    merged = false;
+    await a.tick();
+    expect(a.store.get(res.id!)!.stage).toBe("proposed");
+    merged = true;
+    coversApplied = false;
+    fake.apply = { builds: [{ number: 8, timestamp: clock - 1000, duration: 300, building: false, result: "SUCCESS", actions: [{ lastBuiltRevision: { SHA1: "5".repeat(40) } }] }] };
+    await a.tick();
+    expect(a.store.get(res.id!)!.stage).toBe("merged");
+    await a.tick();
+    expect(a.store.get(res.id!)!.stage).toBe("merged");
+    expect(a.store.get(res.id!)!.deploy_build).toBeNull();
+    coversApplied = true;
+    fake.apply = { builds: [{ number: 9, timestamp: clock - 500, duration: 0, building: true, result: null, actions: [{ lastBuiltRevision: { SHA1: MERGED } }] }] };
+    await a.tick();
+    expect(a.store.get(res.id!)).toMatchObject({ stage: "merged", deploy_build: 9 });
+    fake.apply = { builds: [{ number: 9, timestamp: clock - 500, duration: 700, building: false, result: "SUCCESS", actions: [{ lastBuiltRevision: { SHA1: MERGED } }] }] };
+    await a.tick();
+    const row = a.store.get(res.id!)!;
+    expect(row).toMatchObject({ stage: "applied", verification: "observe_only", deploy_build: 9 });
+    expect(row.message).toContain("observe mode");
+    expect(audits().map((r) => r.outcome)).toEqual(["requested", "queued", "merged", "applied"]);
+  });
+
+  test("a deploy that includes the merge and fails leaves the change failed, not applied", async () => {
+    const a = make();
+    const res = await submit(a, routed);
+    await toProposal(a, res.id!);
+    merged = true;
+    coversApplied = true;
+    fake.apply = { builds: [{ number: 9, timestamp: clock, duration: 100, building: false, result: "FAILURE", actions: [{ lastBuiltRevision: { SHA1: MERGED } }] }] };
+    await a.tick();
+    expect(a.store.get(res.id!)).toMatchObject({ stage: "failed" });
+    expect(a.store.get(res.id!)!.message).toContain("not applied yet");
+  });
+
+  test("an adopted host is verified only by an observation after the deploy that followed the merge", async () => {
+    const adopt = realProjection();
+    adopt.hosts.hosts.w1!.apply = "adopt";
+    writeFileSync(join(dir, "adopt2.json"), JSON.stringify(adopt));
+    const a = make({ desired: new DesiredSource(join(dir, "adopt2.json")) });
+    const res = await submit(a, { kind: "hosts", host: "w1", set: { "prefs.shields_up": true }, lockout_ack: true });
+    await toProposal(a, res.id!);
+    merged = true;
+    coversApplied = true;
+    const deployAt = clock - 1900;
+    fake.apply = { builds: [{ number: 9, timestamp: deployAt, duration: 100, building: false, result: "SUCCESS", actions: [{ lastBuiltRevision: { SHA1: MERGED } }] }] };
+    await a.tick();
+    expect(a.store.get(res.id!)).toMatchObject({ stage: "applied", verification: "pending" });
+    const nowSec = Math.floor(clock / 1000);
+    obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { shields_up: { ok: true, desired: "true", observed: "true" } } }));
+    await a.tick();
+    expect(a.store.get(res.id!)!.stage).toBe("verified");
+  });
+
+  test("a proposal that the job refuses (stale base) ends failed with the job's reason and nothing was pushed", async () => {
+    const a = make();
+    const res = await submit(a, routed);
+    fake.queue = { executable: { number: 6 } };
+    await a.tick();
+    fake.build = { building: false, result: "FAILURE" };
+    fake.log = "stale: infra/tailnet files changed on main since the review\n";
+    await a.tick();
+    expect(a.store.get(res.id!)).toMatchObject({ stage: "failed" });
+    expect(a.store.get(res.id!)!.message).toContain("stale");
+  });
+
+  test("a job that reports a commit for a proposal, or a branch for a direct change, is not believed", async () => {
+    const a = make();
+    const res = await submit(a, routed);
+    fake.queue = { executable: { number: 6 } };
+    await a.tick();
+    fake.build = { building: false, result: "SUCCESS", description: `commit ${COMMIT}`, timestamp: clock - 4000, duration: 2000 };
+    await a.tick();
+    expect(a.store.get(res.id!)!.stage).toBe("unverified");
+  });
+});
+
 describe("queued, applied, verified and failed are separate states", () => {
   const driveToDeploying = async (a: TailnetActions, id: number) => {
     fake.queue = { executable: { number: 6 } };
@@ -378,7 +493,7 @@ describe("queued, applied, verified and failed are separate states", () => {
     adopt.hosts.hosts.w1!.apply = "adopt";
     writeFileSync(join(dir, "adopt.json"), JSON.stringify(adopt));
     const a = make({ desired: new DesiredSource(join(dir, "adopt.json")) });
-    const edit = { kind: "hosts", host: "w1", set: { "prefs.shields_up": true }, lockout_ack: true };
+    const edit = { kind: "hosts", host: "w1", set: { "prefs.accept_dns": false }, lockout_ack: true };
     const res = await submit(a, edit);
     await driveToDeploying(a, res.id!);
     const doneAt = clock - 2000;
@@ -386,15 +501,15 @@ describe("queued, applied, verified and failed are separate states", () => {
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("applied");
     expect(a.store.get(res.id!)!.verification).toBe("pending");
-    obs = observed(hostSamples("s1"), hostSamples("w1", { at: Math.floor(doneAt / 1000) - 120, settings: { shields_up: { ok: true, desired: "true", observed: "true" } } }));
+    obs = observed(hostSamples("s1"), hostSamples("w1", { at: Math.floor(doneAt / 1000) - 120, settings: { accept_dns: { ok: true, desired: "false", observed: "false" } } }));
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("applied");
     const nowSec = Math.floor(clock / 1000);
-    obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { shields_up: { ok: false, desired: "true", observed: "false" } } }));
+    obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { accept_dns: { ok: false, desired: "false", observed: "true" } } }));
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("applied");
-    expect(a.store.get(res.id!)!.message).toContain("still reports shields up as false");
-    obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { shields_up: { ok: true, desired: "true", observed: "true" } } }));
+    expect(a.store.get(res.id!)!.message).toContain("still reports accept dns as true");
+    obs = observed(hostSamples("s1"), hostSamples("w1", { at: nowSec - 1, settings: { accept_dns: { ok: true, desired: "false", observed: "false" } } }));
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("verified");
     expect(audits().map((r) => r.outcome)).toContain("verified");

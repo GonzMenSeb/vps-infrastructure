@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { applyAccessEdit, applyHostEdit, affectedHosts, canonical, parseEdit, PROTECTED_SOURCES, validateAccessEdit, validateHostEdit, LOCKOUT_KEYS, type AccessEdit, type Edit, type HostEdit, type HostKey } from "./edit";
+import { applyAccessEdit, applyHostEdit, affectedHosts, canonical, parseEdit, PROTECTED_SOURCES, routeOf, validateAccessEdit, validateHostEdit, LOCKOUT_KEYS, ROUTED_KEYS, type AccessEdit, type Edit, type HostEdit, type HostKey } from "./edit";
 import { evaluate, explain, hostTags } from "./evaluate";
 import type { TailnetObserved } from "./observed";
 import type { Finding, Projection, Stage } from "./types";
@@ -201,8 +201,10 @@ export function reviewEdit(p: Projection, observed: TailnetObserved | null, raw:
       needsAck = true;
       warnings.push({ code: "potential_lockout", severity: "ack", text: `Potential lockout: ${prone.join(", ")} can cut the route an operator uses to ${edit.host}. Keep a second route open before you apply.` });
     }
+    const proposal = routeOf(edit) === "proposal";
+    if (proposal) warnings.push({ code: "needs_approval", severity: "info", text: `${keys.filter((k) => (ROUTED_KEYS as readonly string[]).includes(k)).join(", ")} can change who reaches ${edit.host}, so this is sent as a proposal. Nothing applies until you approve and merge it on GitHub and the deploy runs.` });
     if (host.apply === "observe") warnings.push({ code: "observe_only", severity: "info", text: `${edit.host} is in observe mode: this changes what the panel shows as desired. Nothing changes on the host until it is adopted by hand.` });
-    else warnings.push({ code: "applies_on_deploy", severity: "info", text: `${edit.host} is adopted: the next deploy converges the setting on the host.` });
+    else warnings.push({ code: "applies_on_deploy", severity: "info", text: `${edit.host} is adopted: ${proposal ? "after the merge, " : ""}the next deploy converges the setting on the host.` });
     if (keys.includes("tags")) warnings.push({ code: "tags_controller", severity: "info", text: "Tags are applied from the controller. This only changes the desired tags; the page shows drift until the device is promoted." });
   } else {
     const v = validateAccessEdit(p, edit, { today });
@@ -233,7 +235,7 @@ export function reviewEdit(p: Projection, observed: TailnetObserved | null, raw:
       edit,
       editHash: editHash(edit),
       kind: edit.kind,
-      route: edit.kind === "hosts" ? "main" : "proposal",
+      route: routeOf(edit),
       revision: p.source_revision,
       bind,
       headline,

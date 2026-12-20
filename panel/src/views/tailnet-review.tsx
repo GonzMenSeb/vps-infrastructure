@@ -71,7 +71,7 @@ export function ReviewPage({ chrome, vm }: { chrome: Chrome; vm: ReviewVM }) {
                 <h2>{vm.title}</h2>
                 <span class="vp-state info">
                   <i></i>
-                  {vm.route === "proposal" ? "Proposal on GitHub" : "Applied from the panel"}
+                  {vm.route === "proposal" ? "Proposal on GitHub" : "Committed to main"}
                 </span>
               </div>
               <p class="vp-help tn-route">{vm.routeNote}</p>

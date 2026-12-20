@@ -25,6 +25,7 @@ export interface ChangeRow {
   updated_at: number;
   actor: string;
   kind: "hosts" | "access";
+  route: "main" | "proposal";
   token: string;
   headline: string;
   revision: string;
@@ -67,6 +68,7 @@ export class ChangeStore {
         updated_at INTEGER NOT NULL,
         actor TEXT NOT NULL,
         kind TEXT NOT NULL,
+        route TEXT NOT NULL DEFAULT 'main',
         token TEXT NOT NULL,
         headline TEXT NOT NULL,
         revision TEXT NOT NULL,
@@ -94,11 +96,11 @@ export class ChangeStore {
     `);
   }
 
-  insert(r: Pick<ChangeRow, "actor" | "kind" | "token" | "headline" | "revision" | "hosts" | "edit" | "diff" | "revert" | "reverts" | "observe">, now: number): number {
+  insert(r: Pick<ChangeRow, "actor" | "kind" | "route" | "token" | "headline" | "revision" | "hosts" | "edit" | "diff" | "revert" | "reverts" | "observe">, now: number): number {
     return Number(
       this.db
-        .query("INSERT INTO tailnet_changes (created_at, updated_at, actor, kind, token, headline, revision, hosts, edit, diff, revert, reverts, observe, stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting')")
-        .run(now, now, r.actor, r.kind, r.token, r.headline, r.revision, r.hosts, r.edit, r.diff, r.revert, r.reverts, r.observe).lastInsertRowid,
+        .query("INSERT INTO tailnet_changes (created_at, updated_at, actor, kind, route, token, headline, revision, hosts, edit, diff, revert, reverts, observe, stage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'starting')")
+        .run(now, now, r.actor, r.kind, r.route, r.token, r.headline, r.revision, r.hosts, r.edit, r.diff, r.revert, r.reverts, r.observe).lastInsertRowid,
     );
   }
 
@@ -240,7 +242,7 @@ export class TailnetActions {
     if (busy) return reject("busy", review.kind === "access" ? "Another access proposal is still open. Merge or close it first." : `Another change to ${hosts.join(", ")} is still pending.`, target);
     const observe = review.edit.kind === "hosts" && read.projection.hosts.hosts[review.edit.host]?.apply === "observe";
     const id = this.store.insert(
-      { actor, kind: review.kind, token: randomBytes(10).toString("hex"), headline: review.headline, revision: review.revision, hosts: hosts.join(","), edit: JSON.stringify(review.edit), diff: JSON.stringify(review.diff), revert: review.revert ? JSON.stringify(review.revert) : null, reverts: opts.reverts ?? null, observe: observe ? 1 : 0 },
+      { actor, kind: review.kind, route: review.route, token: randomBytes(10).toString("hex"), headline: review.headline, revision: review.revision, hosts: hosts.join(","), edit: JSON.stringify(review.edit), diff: JSON.stringify(review.diff), revert: review.revert ? JSON.stringify(review.revert) : null, reverts: opts.reverts ?? null, observe: observe ? 1 : 0 },
       this.now(),
     );
     const row = this.store.get(id)!;
@@ -260,7 +262,7 @@ export class TailnetActions {
 
   editParam(row: ChangeRow, edit: Edit): string {
     const common = { schema: 1, id: row.token, actor: row.actor.slice(0, 64), base: row.revision };
-    return JSON.stringify(edit.kind === "hosts" ? { ...common, kind: "hosts", host: edit.host, set: edit.set, lockout_ack: edit.lockout_ack } : { ...common, kind: "access", reason: edit.reason, ops: edit.ops });
+    return JSON.stringify(edit.kind === "hosts" ? { ...common, kind: row.route === "proposal" ? "hosts_proposal" : "hosts", host: edit.host, set: edit.set, lockout_ack: edit.lockout_ack } : { ...common, kind: "access", reason: edit.reason, ops: edit.ops });
   }
 
   private async trigger(edit: string): Promise<number> {
@@ -343,10 +345,10 @@ export class TailnetActions {
       const doneAt = (b.timestamp ?? now) + (b.duration ?? 0);
       const commit = COMMIT_DESCRIPTION.exec(desc)?.[1];
       const branch = BRANCH_DESCRIPTION.exec(desc);
-      if (row.kind === "hosts" && commit) this.store.update(row.id, { stage: "deploying", ref: commit, done_at: doneAt }, now);
-      else if (row.kind === "access" && branch) this.store.update(row.id, { stage: "proposed", branch: branch[1]!, ref: branch[2]!, done_at: doneAt, message: null }, now);
+      if (row.route === "main" && commit) this.store.update(row.id, { stage: "deploying", ref: commit, done_at: doneAt }, now);
+      else if (row.route === "proposal" && branch) this.store.update(row.id, { stage: "proposed", branch: branch[1]!, ref: branch[2]!, done_at: doneAt, message: null }, now);
       else if (desc === "unchanged") this.fail(row, "unchanged", "The files already hold these values, so nothing was committed.");
-      else this.fail(row, "unverified", `${this.deps.job} #${row.build} succeeded but did not report ${row.kind === "hosts" ? "a commit" : "a proposal branch"}.`);
+      else this.fail(row, "unverified", `${this.deps.job} #${row.build} succeeded but did not report ${row.route === "main" ? "a commit" : "a proposal branch"}.`);
       return;
     }
     if (row.stage === "deploying") {
@@ -359,14 +361,35 @@ export class TailnetActions {
         if (row.deploy_build !== build.number) this.store.update(row.id, { deploy_build: build.number }, now);
         return;
       }
-      if (build.result === "SUCCESS") {
-        const at = (build.timestamp ?? now) + (build.duration ?? 0);
-        this.store.update(row.id, { stage: "applied", deploy_build: build.number, applied_at: at, applied_revision: row.ref, message: row.observe ? "Recorded as desired state. The host is in observe mode, so nothing changed on it." : null, verification: row.observe ? "observe_only" : "pending" }, now);
-        audit(this.deps.db, { actor: row.actor, action: "tailnet.change", target: row.hosts, outcome: "applied", detail: `${row.headline}; change=${row.id}; ${this.deps.applyJob} #${build.number}` });
-      } else this.fail(row, "failed", `The change is committed (${row.ref?.slice(0, 7)}) but ${this.deps.applyJob} #${build.number} finished as ${build.result ?? "unknown"}, so it is not applied yet.`, { deploy_build: build.number });
+      if (build.result === "SUCCESS") this.markApplied(row, build, now);
+      else this.fail(row, "failed", `The change is committed (${row.ref?.slice(0, 7)}) but ${this.deps.applyJob} #${build.number} finished as ${build.result ?? "unknown"}, so it is not applied yet.`, { deploy_build: build.number });
       return;
     }
     if (row.stage === "proposed" || row.stage === "merged") await this.followProposal(row, now);
+  }
+
+  private markApplied(row: ChangeRow, build: { number: number; timestamp?: number; duration?: number }, now: number): void {
+    const at = (build.timestamp ?? now) + (build.duration ?? 0);
+    this.store.update(row.id, { stage: "applied", deploy_build: build.number, applied_at: at, applied_revision: row.ref, message: row.observe ? "Recorded as desired state. The host is in observe mode, so nothing changed on it." : null, verification: row.observe ? "observe_only" : "pending" }, now);
+    audit(this.deps.db, { actor: row.actor, action: row.reverts ? "tailnet.revert" : "tailnet.change", target: row.hosts, outcome: "applied", detail: `${row.headline}; change=${row.id}; ${this.deps.applyJob} #${build.number}` });
+  }
+
+  private async followDeploy(row: ChangeRow, now: number): Promise<void> {
+    const gh = this.deps.github;
+    const ref = row.ref;
+    if (!gh || !ref) return;
+    const apply = applySchema.parse(await this.deps.client!.getJson(`/job/${encodeURIComponent(this.deps.applyJob)}/api/json?tree=${APPLY_TREE}`));
+    const since = row.done_at ?? 0;
+    const candidates = apply.builds.filter((b) => b.timestamp !== undefined && b.timestamp >= since).sort((a, b) => a.number - b.number).slice(0, 10);
+    for (const b of candidates) {
+      const sha = (b.actions ?? []).map((a) => a.lastBuiltRevision?.SHA1).find((x): x is string => Boolean(x));
+      if (!sha || (await gh.contains(ref, sha)) !== true) continue;
+      if (b.building) {
+        if (row.deploy_build !== b.number) this.store.update(row.id, { deploy_build: b.number }, now);
+      } else if (b.result === "SUCCESS") this.markApplied(row, b, now);
+      else this.fail(row, "failed", `The proposal is merged (${ref.slice(0, 7)}) but ${this.deps.applyJob} #${b.number} finished as ${b.result ?? "unknown"}, so it is not applied yet.`, { deploy_build: b.number });
+      return;
+    }
   }
 
   private async followProposal(row: ChangeRow, now: number): Promise<void> {
@@ -381,10 +404,11 @@ export class TailnetActions {
       const merged = await gh.contains(ref, "main");
       if (merged === true) {
         this.store.update(row.id, { stage: "merged", merged_at: now, message: null }, now);
-        audit(this.deps.db, { actor: row.actor, action: "tailnet.change", target: "access", outcome: "merged", detail: `${row.headline}; change=${row.id}; ${row.branch ?? ""}` });
+        audit(this.deps.db, { actor: row.actor, action: "tailnet.change", target: row.kind === "hosts" ? row.hosts : "access", outcome: "merged", detail: `${row.headline}; change=${row.id}; ${row.branch ?? ""}` });
         row = this.store.get(row.id)!;
       } else return;
     }
+    if (row.kind === "hosts") return this.followDeploy(row, now);
     const read = await this.deps.desired.read();
     const applied = obs?.applied;
     if (!read.ok || !applied || !read.projection.access_sha256) return;
@@ -472,6 +496,7 @@ export function verification(p: Projection, obs: TailnetObserved, row: ChangeRow
 export interface ChangeView {
   id: number;
   kind: ChangeRow["kind"];
+  route: ChangeRow["route"];
   headline: string;
   actor: string;
   state: UiState;
@@ -498,6 +523,7 @@ export function changeView(r: ChangeRow): ChangeView {
   return {
     id: r.id,
     kind: r.kind,
+    route: r.route,
     headline: r.headline,
     actor: r.actor,
     state: uiState(r),

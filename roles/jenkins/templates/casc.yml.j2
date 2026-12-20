@@ -359,7 +359,7 @@ jobs:
   # Tailscale credential; its only secret-like input is the github-write-ssh-key SSH key.
   - script: |
       pipelineJob('panel-tailnet') {
-        description('Edit infra/tailnet/hosts.yml (commit to main) or infra/tailnet/access.yml (push a proposal branch, never main) from one JSON request. Started by the admin panel.')
+        description('Edit infra/tailnet/hosts.yml or access.yml from one JSON request: a host preference that cannot change who reaches the host is committed to main, everything else is a proposal branch (panel/tailnet-<id>, never main) for a person to merge. Started by the admin panel.')
         definition {
           cpsScm {
             scm {

@@ -478,7 +478,7 @@ describe("review", () => {
     expect(html).toContain("I understand w1 stops accepting SSH from the tailnet.");
     expect(html).toContain("Needs your acknowledgement.");
     expect(html).toContain("Shields up also refuses SSH from an operator.");
-    expect(html).toContain('<span class="vp-state info"><i></i>Applied from the panel</span>');
+    expect(html).toContain('<span class="vp-state info"><i></i>Committed to main</span>');
     expect(html.indexOf('name="ack"')).toBeLessThan(html.indexOf("tn-sheet-foot"));
   });
 
