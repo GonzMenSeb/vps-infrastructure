@@ -29,6 +29,7 @@ export function Mark({ size, label }: { size: number; label?: string }) {
 const NAV = [
   { id: "overview", label: "Overview", href: "/", count: null },
   { id: "hosts", label: "Hosts", href: "/hosts/s1", count: null },
+  { id: "tailnet", label: "Tailnet", href: "/tailnet", count: null },
   { id: "services", label: "Services", href: "/services", count: "services" },
   { id: "jobs", label: "Jobs", href: "/jobs", count: "jobs" },
   { id: "logs", label: "Logs", href: "/logs", count: null },
@@ -97,6 +98,7 @@ export function Layout({ title, login, csrf, current, up, refresh, noCache, chil
         <script src="/public/controllers/secret.js" defer></script>
         <script src="/public/controllers/settings-diff.js" defer></script>
         <script src="/public/controllers/settings.js" defer></script>
+        <script src="/public/controllers/autosubmit.js" defer></script>
         <script src="/public/app.js" defer></script>
       </head>
       <body>
