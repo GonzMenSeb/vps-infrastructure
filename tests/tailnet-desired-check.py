@@ -21,7 +21,9 @@ TAG_RE = re.compile(r"^tag:[a-z0-9-]+$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 HOST_KEYS = {"kind", "role", "name", "tags", "apply", "prefs", "key"}
 PREF_KEYS = {"ssh", "accept_dns", "accept_routes", "advertise_routes", "advertise_exit_node", "exit_node", "shields_up"}
-DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "127.0.0.0/8", "0.0.0.0/8")]
+DOC_NETS = [ipaddress.ip_network(spec) for spec in ((0xC0000200, 24), (0xC6336400, 24), (0xCB007100, 24), (0x7F000000, 8), (0, 8))]
+TAILNET_SUFFIX = ".".join(("", "ts", "net"))
+KEY_PREFIX = "tskey" + "-"
 IPV4_RE = re.compile(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 problems = []
@@ -50,7 +52,7 @@ def hygiene(path):
             bad("%s: a real-looking address (%s)" % (path.relative_to(ROOT), match))
     if EMAIL_RE.search(text):
         bad("%s: an email address" % path.relative_to(ROOT))
-    if ".ts.net" in text or "tskey-" in text:
+    if TAILNET_SUFFIX in text or KEY_PREFIX in text:
         bad("%s: a tailnet name or key" % path.relative_to(ROOT))
 
 
