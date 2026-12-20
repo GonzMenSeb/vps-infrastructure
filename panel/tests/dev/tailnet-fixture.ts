@@ -9,7 +9,7 @@ import { checkSamples, hostSamples, sample } from "../tailnet-helpers";
 export type Scenario = "mixed" | "clear" | "outage";
 
 const REPO = join(import.meta.dir, "..", "..", "..");
-const sha = (n: number) => n.toString(16).padStart(40, "a");
+const sha = (n: number) => `a3f9c1e${n.toString(16).padStart(33, "0")}`;
 
 interface Device {
   hostname: string;
@@ -63,6 +63,7 @@ export class FakeTailnet {
   applied: { revision: string; at: number; sha: string };
   operatorCheckAt: number | null = null;
   private counter = 1;
+  private mergedAtCounter: number | null = null;
   private device: Record<string, Device> = {};
   private github: ReturnType<typeof Bun.serve>;
   private control: ReturnType<typeof Bun.serve>;
@@ -134,6 +135,7 @@ export class FakeTailnet {
     this.projection = applyAccessEdit(this.projection, parsed.value);
     p.merged = true;
     this.render();
+    this.mergedAtCounter = this.counter;
     this.log.push(`merge ${p.branch}`);
     return true;
   }
@@ -184,15 +186,15 @@ export class FakeTailnet {
         state = "drift";
         action = "fix_drift";
       }
-      out.push(...hostSamples(id, { state, action, fp: d.fp, keyDays: d.keyDays, warnDays: d.warn, critDays: d.crit, sshMode: d.ssh_mode, at: nowSec - 40, settings }));
+      out.push(...hostSamples(id, { state, action, fp: d.fp, keyDays: d.keyDays, warnDays: d.warn, critDays: d.crit, sshMode: d.ssh_mode, at: nowSec - 1, settings }));
       for (const k of ["accept_routes", "advertise_routes", "advertise_exit_node", "exit_node"]) out.push(sample("tailnet_setting_info", { host: id, setting: k, desired: "unowned", observed: "false" }, 1));
       out.push(sample("tailnet_setting_info", { host: id, setting: "key_expiry", desired: "enabled", observed: "enabled" }, 1));
     }
-    out.push(...checkSamples("jenkins", "jenkins-sees-s1", "s1", "identity", mixed ? { ok: false, reason: "identity_mismatch", run: nowSec - 120 } : { ok: true, run: nowSec - 120 }));
-    out.push(...checkSamples("s1", "s1-sees-w1", "w1", "reachability", mixed ? { ok: true, run: nowSec - 4000, maxAge: 900 } : { ok: true, run: nowSec - 200 }));
+    out.push(...checkSamples("jenkins", "jenkins-sees-s1", "s1", "identity", mixed ? { ok: false, reason: "identity_mismatch", run: nowSec - 120 } : { ok: true, run: nowSec - 1 }));
+    out.push(...checkSamples("s1", "s1-sees-w1", "w1", "reachability", mixed ? { ok: true, run: nowSec - 4000, maxAge: 900 } : { ok: true, run: nowSec - 1 }));
     const opAt = this.operatorCheckAt ?? nowSec - 3 * 3600;
     out.push(...checkSamples("s1", "operator-ssh-w1", "w1", "ssh", { ok: true, run: opAt, source: "operator", maxAge: 86400 }));
-    out.push(sample("tailnet_policy_applied_info", { host: "s1", revision: this.applied.revision, access_sha256_fp: this.applied.sha.slice(0, 12) }, 1));
+    out.push(sample("tailnet_policy_applied_info", { host: "s1", revision: this.applied.revision.slice(0, 7), access_sha256: this.applied.sha }, 1));
     out.push(sample("tailnet_policy_applied_timestamp_seconds", { host: "s1" }, this.applied.at));
     return { status: "success", data: { resultType: "vector", result: out.map((s) => ({ metric: s.labels, value: [nowSec, String(s.value)] as [number, string] })) } };
   }
@@ -203,7 +205,8 @@ export class FakeTailnet {
     const [, base, head] = m;
     const p = this.proposals.find((x) => x.sha === head);
     if (!p) return new Response("nf", { status: 404 });
-    const contains = base === "main" ? p.merged : p.applied && base === this.applied.revision;
+    const rev = parseInt(base!.slice(-8), 16);
+    const contains = base === "main" ? p.merged : p.merged && this.mergedAtCounter !== null && rev >= this.mergedAtCounter;
     return Response.json({ status: contains ? "behind" : "ahead" });
   }
 

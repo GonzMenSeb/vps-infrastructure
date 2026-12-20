@@ -169,15 +169,20 @@ export function attentionList(p: Projection, obs: TailnetObserved | null, nowSec
   if (unexpected.length) out.push({ id: "unexpected", severity: "warn", title: `${unexpected.length} unexpected host${unexpected.length > 1 ? "s" : ""} reporting`, why: "Not in hosts.yml, so the panel cannot administer it.", detail: `${unexpected.join(", ")} send tailnet series but are not managed hosts. Add them to the repository or stop their reporting.`, evidence: null, action: null, alt: null });
   const ready = stage2Readiness(p.access, hostTags(p.hosts));
   if (ready.length) out.push({ id: "stage2", severity: "info", title: "Legacy access removal is blocked", why: `${ready.map(([h]) => h).join(", ")} still carries a legacy tag.`, detail: "The broad legacy allow-all can only be retired once every managed host carries only non-legacy tags and the peer checks passed.", evidence: ready.map(([h, t]) => `${h}: ${t.join(", ")}`).join(" · "), action: null, alt: null });
-  if (!obs.applied) out.push({ id: "applied:none", severity: "info", title: "No policy apply is recorded", why: "The panel cannot tell which revision of the access rules is live.", detail: "The controller records every apply. Until the first record arrives, merged access changes show as waiting for the apply.", evidence: null, action: null, alt: null });
-  else if (policyBehind(p, obs.applied)) out.push({ id: "applied:behind", severity: "info", title: "Merged, not applied", why: `main is at ${p.source_revision.slice(0, 7)}; the applied policy is ${obs.applied.revision.slice(0, 7)}.`, detail: "A merged change to the access rules is only a request. The controller applies it and records the revision.", evidence: null, action: { label: "Open Changes", href: "/tailnet/changes" }, alt: null });
+  if (!obs.applied) out.push({ id: "applied:none", severity: "info", title: "No policy apply recorded", why: "The panel cannot tell which revision of the access rules is live.", detail: "The controller records every normal apply with make record-applied. Until the first record arrives the panel shows no verdict about the live policy, and never calls it not applied.", evidence: null, action: null, alt: null });
+  else if (policyBehind(p, obs.applied)) out.push({ id: "applied:behind", severity: "info", title: "Merged, not applied", why: `The access rules at main differ from the last recorded apply (${obs.applied.revision.slice(0, 7)}).`, detail: "A merged change to the access rules is only a request. Run a normal apply on the controller and record it. A rollback apply is not recorded, so after one the panel keeps showing the last recorded apply.", evidence: null, action: { label: "Open Changes", href: "/tailnet/changes" }, alt: null });
   return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }
 
-export function policyBehind(p: Projection, applied: PolicyApplied): boolean {
-  if (p.access_sha256 && applied.accessSha) return !p.access_sha256.startsWith(applied.accessSha);
-  return !(p.source_revision.startsWith(applied.revision.slice(0, 7)) || applied.revision.startsWith(p.source_revision.slice(0, 7)));
+export type PolicyState = "applied" | "merged_not_applied" | "no_record" | "unknown";
+
+export function policyState(p: Projection, applied: PolicyApplied | null): PolicyState {
+  if (!applied) return "no_record";
+  if (!p.access_sha256) return "unknown";
+  return p.access_sha256 === applied.accessSha ? "applied" : "merged_not_applied";
 }
+
+export const policyBehind = (p: Projection, applied: PolicyApplied) => policyState(p, applied) === "merged_not_applied";
 
 export const checkLabel: Record<CheckState, { tone: Tone; label: string }> = {
   verified: { tone: "ok", label: "Verified" },

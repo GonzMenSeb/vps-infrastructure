@@ -428,7 +428,11 @@ describe("queued, applied, verified and failed are separate states", () => {
     const appliedAt = Math.floor(clock / 1000) + 10;
     clock += 60_000;
     obs = observed(hostSamples("s1"), hostSamples("w1"));
-    obs.applied = { revision: APPLIED, appliedAt, accessSha: "abababababab" };
+    obs.applied = { revision: APPLIED, appliedAt, accessSha: "cd".repeat(32) };
+    coversApplied = true;
+    await a.tick();
+    expect(a.store.get(res.id!)!.stage).toBe("merged");
+    obs.applied = { revision: APPLIED, appliedAt, accessSha: "ab".repeat(32) };
     coversApplied = false;
     await a.tick();
     expect(a.store.get(res.id!)!.stage).toBe("merged");
@@ -460,7 +464,7 @@ describe("queued, applied, verified and failed are separate states", () => {
     await a.tick();
     merged = true;
     await a.tick();
-    obs!.applied = { revision: APPLIED, appliedAt: Math.floor(clock / 1000) + 5, accessSha: "abababababab" };
+    obs!.applied = { revision: APPLIED, appliedAt: Math.floor(clock / 1000) + 5, accessSha: "ab".repeat(32) };
     coversApplied = true;
     await a.tick();
     await a.tick();

@@ -52,7 +52,7 @@ export interface CheckObs {
 export interface PolicyApplied {
   revision: string;
   appliedAt: number | null;
-  accessSha: string | null;
+  accessSha: string;
 }
 
 export interface TailnetObserved {
@@ -119,7 +119,7 @@ export function parseObserved(samples: PromSample[]): TailnetObserved {
       continue;
     }
     if (name === "tailnet_policy_applied_info") {
-      if (l.revision && /^[0-9a-f]{7,40}$/.test(l.revision) && s.value >= 1) applied = { revision: l.revision, appliedAt: appliedAt ? num(appliedAt.value) : null, accessSha: l.access_sha256_fp ?? null };
+      if (l.revision && /^[0-9a-f]{7,40}$/.test(l.revision) && /^[0-9a-f]{64}$/.test(l.access_sha256 ?? "") && s.value >= 1) applied = { revision: l.revision, appliedAt: appliedAt ? num(appliedAt.value) : null, accessSha: l.access_sha256! };
       continue;
     }
     const host = l.host ?? "";

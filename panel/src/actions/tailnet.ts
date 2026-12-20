@@ -385,13 +385,14 @@ export class TailnetActions {
         row = this.store.get(row.id)!;
       } else return;
     }
+    const read = await this.deps.desired.read();
     const applied = obs?.applied;
-    if (!applied) return;
-    const covers = await gh.contains(ref, applied.revision);
-    if (covers === true) {
-      this.store.update(row.id, { stage: "applied", applied_at: (applied.appliedAt ?? now / 1000) * 1000, applied_revision: applied.revision, verification: "pending", message: null }, now);
-      audit(this.deps.db, { actor: row.actor, action: "tailnet.change", target: "access", outcome: "applied", detail: `${row.headline}; change=${row.id}; applied revision ${applied.revision.slice(0, 7)}` });
-    }
+    if (!read.ok || !applied || !read.projection.access_sha256) return;
+    const included = await gh.contains(ref, read.projection.source_revision);
+    if (included !== true) return;
+    if (applied.accessSha !== read.projection.access_sha256) return;
+    this.store.update(row.id, { stage: "applied", applied_at: (applied.appliedAt ?? now / 1000) * 1000, applied_revision: applied.revision, verification: "pending", message: null }, now);
+    audit(this.deps.db, { actor: row.actor, action: "tailnet.change", target: "access", outcome: "applied", detail: `${row.headline}; change=${row.id}; applied revision ${applied.revision.slice(0, 7)}` });
   }
 
   private async verify(row: ChangeRow, now: number): Promise<void> {
@@ -453,8 +454,8 @@ export function verification(p: Projection, obs: TailnetObserved, row: ChangeRow
       }
     }
   }
-  const checks = (p.hosts.checks ?? []).filter((c) => hosts.includes(c.source) || (c.target !== undefined && hosts.includes(c.target)));
-  for (const c of checks) {
+  const defined = (p.hosts.checks ?? []).filter((c) => (row.kind === "access" ? c.source === "operator" : hosts.includes(c.source) || (c.target !== undefined && hosts.includes(c.target))));
+  for (const c of defined) {
     const seen = obs.checks.find((x) => x.id === c.id);
     const st = checkState(seen, nowSec);
     if (!seen || (seen.lastRun ?? 0) < since) waiting++;
