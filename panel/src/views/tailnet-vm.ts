@@ -1,4 +1,5 @@
 import type { DiffLine, Effect, Warning } from "../tailnet/review";
+import type { Up } from "./layout";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "unknown" | "untested" | "stale" | "off" | "lock";
 
@@ -13,14 +14,10 @@ export interface Crumb {
   href?: string;
 }
 
-export interface Chrome {
-  login: string;
-  csrf: string;
-}
-
 export type Tab = "devices" | "access" | "changes";
 
 export interface FrameVM {
+  up: Up;
   tab: Tab;
   crumbs: Crumb[];
   env: Badge | null;
