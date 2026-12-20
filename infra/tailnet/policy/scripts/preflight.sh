@@ -34,7 +34,7 @@ fi
 jq -e . "$policy_file" >/dev/null || die "the rendered policy is not valid JSON"
 
 token=$(api_token)
-code=$(api_call POST /acl/validate "$token" "$tmp/response.json" "$policy_file")
+code=$(api_call POST /acl/validate "$token" "$tmp/response.json" "$policy_file") || die "the API request failed"
 
 case $code in
   2??) ;;

@@ -53,6 +53,13 @@ for s in export-current plan apply rollback import record-applied preflight rend
   fi
 done
 
+out=$(bash "$scripts/tf.sh" apply 2>&1) && rc=0 || rc=$?
+expect "tf.sh refuses a plain terraform apply" bash -c "[ $rc -ne 0 ]"
+grep -qF 'without If-Match' <<<"$out" && ok "and says why" || bad "and says why"
+expect_not "tf.sh refuses terraform destroy" bash "$scripts/tf.sh" destroy
+: >"$FAKE_TF_LOG"
+expect "tf.sh allows a refresh-only apply" bash "$scripts/tf.sh" apply -refresh-only -auto-approve
+expect "tf.sh passes other commands through" bash "$scripts/tf.sh" plan -input=false
 out=$(bash "$scripts/init.sh" 2>&1)
 expect "init points the local backend at the private state file" grep -q -- "init -input=false -backend-config=path=$T/state/terraform.tfstate" "$FAKE_TF_LOG"
 

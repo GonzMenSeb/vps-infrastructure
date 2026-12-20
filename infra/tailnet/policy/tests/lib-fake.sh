@@ -4,7 +4,7 @@ POLICY=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 FIXTURES=$(cd "$POLICY/../../../tests/fixtures/tailnet-policy" && pwd)
 TESTS=$POLICY/tests
 FAKE_SECRET='fake-secret-value-123'
-FAKE_TOKEN=fake-access-token-0001
+FAKE_TOKEN=fake-access-token
 
 PASS=0
 FAILS=0
@@ -60,6 +60,18 @@ start_api() {
   done
   [ -s "$T/api.port" ] || { echo "fake API did not start"; exit 1; }
   export TAILSCALE_BASE_URL=http://127.0.0.1:$(cat "$T/api.port")
+}
+
+api_ctl() {
+  curl --silent --max-time 10 -X POST --data "${2:-}" "$TAILSCALE_BASE_URL/__control/$1" >/dev/null
+}
+
+api_state() {
+  curl --silent --max-time 10 "$TAILSCALE_BASE_URL/__control/state"
+}
+
+api_policy() {
+  curl --silent --max-time 10 "$TAILSCALE_BASE_URL/__control/policy"
 }
 
 stop_api() {
@@ -138,18 +150,29 @@ case "${1:-}" in
   state)
     if [ "${2:-}" = pull ]; then echo '{"version":4,"serial":7}'; else echo "${FAKE_TF_STATE_LIST:-}"; fi
     ;;
-  apply|import) exit 0 ;;
+  apply) [ -z "${FAKE_TF_REFRESH_FAIL:-}" ] ;;
+  import) exit 0 ;;
   *) echo "fake terraform: $*" >&2; exit 1 ;;
 esac
 SH
   chmod +x "$T/fakebin/git" "$T/fakebin/terraform"
+  FAKE_POLICY=$T/desired-policy.json
+  echo '{"groups":{"group:x":["member-leak-1","member-leak-2"]},"grants":[{"src":["tag:a"],"dst":["tag:b"],"ip":["tcp:22"]}],"acls":[]}' >"$FAKE_POLICY"
   FAKE_TF_SHOW_OK=$T/show-ok.json
   FAKE_TF_SHOW_DELETE=$T/show-delete.json
   FAKE_TF_SHOW_REPLACE=$T/show-replace.json
+  FAKE_TF_SHOW_NOOP=$T/show-noop.json
+  FAKE_TF_SHOW_BAD=$T/show-bad.json
   export FAKE_TF_SHOW_OK
-  echo '{"variables":{"rollout_stage":{"value":1}},"resource_changes":[{"type":"tailscale_acl","change":{"actions":["update"]}}]}' >"$FAKE_TF_SHOW_OK"
-  echo '{"resource_changes":[{"type":"tailscale_acl","change":{"actions":["delete"]}}]}' >"$FAKE_TF_SHOW_DELETE"
-  echo '{"resource_changes":[{"type":"tailscale_acl","change":{"actions":["create","delete"]}}]}' >"$FAKE_TF_SHOW_REPLACE"
+  show_json() {
+    jq -n --argjson actions "$1" --arg acl "$2" \
+      '{variables: {rollout_stage: {value: 1}}, resource_changes: [{address: "tailscale_acl.this", type: "tailscale_acl", change: {actions: $actions, after: {acl: $acl}}}]}'
+  }
+  show_json '["update"]' "$(cat "$FAKE_POLICY")" >"$FAKE_TF_SHOW_OK"
+  show_json '["delete"]' "$(cat "$FAKE_POLICY")" >"$FAKE_TF_SHOW_DELETE"
+  show_json '["create","delete"]' "$(cat "$FAKE_POLICY")" >"$FAKE_TF_SHOW_REPLACE"
+  show_json '["no-op"]' "$(cat "$FAKE_POLICY")" >"$FAKE_TF_SHOW_NOOP"
+  show_json '["update"]' 'not json' >"$FAKE_TF_SHOW_BAD"
   export PATH=$T/fakebin:$PATH
 }
 
@@ -158,15 +181,48 @@ in_pty() {
 }
 
 fresh_plan() {
+  local out
   mkdir -p "$T/state"
   chmod 700 "$T/state"
-  printf 'plan-bytes-%s' "$RANDOM$RANDOM" >"$T/state/plan.tfplan"
-  PLAN_SHA=$(sha256_file "$T/state/plan.tfplan")
-  jq -n --arg r "$FAKE_GIT_HEAD" --arg a "$(sha256_file "$REPO/infra/tailnet/access.yml")" \
-    '{revision: $r, access_sha256: $a, kind: "policy", stage: 1, rollback_source: "", rollback_sha256: "", created_at: 0}' \
-    >"$T/state/plan.tfplan.meta"
+  out=$(bash "$TREE_POLICY/scripts/plan.sh" 2>&1 </dev/null) || { echo "fresh_plan failed"; printf '%s\n' "$out"; return 1; }
+  PLAN_SHA=$(sed -n 's/^plan sha256: //p' <<<"$out")
+  PLAN_OUT=$out
 }
 
 sha256_file() {
   sha256sum "$1" | cut -d' ' -f1
+}
+
+make_real_tree() {
+  REPO=$T/repo
+  TREE_POLICY=$REPO/infra/tailnet/policy
+  mkdir -p "$REPO/infra/tailnet" "$REPO/tests/fixtures" "$T/fakebin" "$T/state"
+  cp "$POLICY/../access.yml" "$REPO/infra/tailnet/access.yml"
+  cp -R "$POLICY" "$TREE_POLICY"
+  rm -rf "$TREE_POLICY/.terraform" "$TREE_POLICY/.terraform-offline" "$TREE_POLICY/private.auto.tfvars" "$TREE_POLICY/backend_override.tf"
+  cp -R "$FIXTURES" "$REPO/tests/fixtures/tailnet-policy"
+  export FAKE_REPO=$REPO
+  export FAKE_GIT_HEAD=1111111111111111111111111111111111111111
+  export FAKE_GIT_MAIN=$FAKE_GIT_HEAD
+  unset FAKE_GIT_STATUS FAKE_GIT_FETCH_FAIL
+  cat >"$T/fakebin/git" <<'SH'
+#!/usr/bin/env bash
+while [ "${1:-}" = -C ]; do shift 2; done
+case "${1:-}" in
+  rev-parse)
+    case "${2:-}" in
+      --show-toplevel) echo "$FAKE_REPO" ;;
+      --short=7) printf '%s\n' "${FAKE_GIT_HEAD:0:7}" ;;
+      HEAD) echo "$FAKE_GIT_HEAD" ;;
+      origin/main) echo "$FAKE_GIT_MAIN" ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  status) printf '%s' "${FAKE_GIT_STATUS:-}" ;;
+  fetch) exit 0 ;;
+  *) echo "fake git: $*" >&2; exit 1 ;;
+esac
+SH
+  chmod +x "$T/fakebin/git"
+  export PATH=$T/fakebin:$PATH
 }

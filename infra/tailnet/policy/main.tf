@@ -107,6 +107,8 @@ resource "tailscale_acl" "this" {
   reset_acl_on_destroy       = false
 
   lifecycle {
+    ignore_changes = [overwrite_existing_content, reset_acl_on_destroy]
+
     precondition {
       condition     = local.rollback_mode || length(local.undeclared_selectors) == 0
       error_message = "access.yml uses selectors that are not declared: ${join(", ", sort(tolist(local.undeclared_selectors)))}."

@@ -8,9 +8,26 @@ umask 077
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-token=$(api_token)
-code=$(api_call GET /acl "$token" "$tmp/live.json")
-[ "$code" = 200 ] || die "GET /acl returned HTTP $code"
-"$POLICY_DIR/scripts/render.sh" "$@" >"$tmp/desired.json"
+live=
+desired=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --live) live=$2; shift 2 ;;
+    --desired) desired=$2; shift 2 ;;
+    *) die "usage: diff-live.sh [--live FILE] [--desired FILE]" ;;
+  esac
+done
+
+if [ -z "$live" ]; then
+  token=$(api_token)
+  read_live "$token" "$tmp/live.json" || die "cannot read the live policy"
+  live=$tmp/live.json
+fi
+if [ -z "$desired" ]; then
+  "$POLICY_DIR/scripts/render.sh" >"$tmp/desired.json"
+  desired=$tmp/desired.json
+fi
 echo "PRIVATE: this diff compares the live policy with the desired one and contains real identifiers."
-"$PYTHON" "$POLICY_DIR/tools/diff_policy.py" "$tmp/live.json" "$tmp/desired.json" || [ $? -eq 1 ]
+rc=0
+"$PYTHON" "$POLICY_DIR/tools/diff_policy.py" "$live" "$desired" || rc=$?
+[ "$rc" -le 1 ] || die "the diff could not be computed"

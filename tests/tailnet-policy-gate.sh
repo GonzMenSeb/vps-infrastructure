@@ -62,6 +62,10 @@ check_scripts() {
   bash "$POLICY/tests/test-scripts.sh" | tail -n 1
 }
 
+check_integration() {
+  bash "$POLICY/tests/test-integration.sh" | tail -n 1
+}
+
 check_isolation() {
   bash "$POLICY/tests/test-isolation.sh" | tail -n 1
 }
@@ -78,6 +82,10 @@ check_lock() {
   grep -q 'backend "local" {}' "$POLICY/versions.tf" || { echo "the root must use the partial local backend"; return 1; }
   grep -q 'overwrite_existing_content *= *false' "$POLICY/main.tf" || { echo "overwrite_existing_content must be false"; return 1; }
   grep -q 'reset_acl_on_destroy *= *false' "$POLICY/main.tf" || { echo "reset_acl_on_destroy must be false"; return 1; }
+  if grep -rnE '(terraform|tf_online|tf\.sh)( -chdir=[^ ]+)? apply' "$POLICY/scripts" "$POLICY/Makefile" | grep -v 'refresh-only' | grep -v '/tf\.sh:'; then
+    echo "a script applies a Terraform plan; the provider writes without If-Match"
+    return 1
+  fi
   grep -q 'default *= *1$' "$POLICY/variables.tf" || { echo "rollout_stage must default to 1"; return 1; }
   for p in 'private.auto.tfvars' '*.private.tfvars' '*.tfplan' '*.tfstate'; do
     git check-ignore -q "$POLICY/${p/\*/x}" || { echo "$p is not gitignored"; return 1; }
@@ -205,11 +213,12 @@ run_check "07 terraform and python render the same policy" check_parity
 run_check "08 apply guard refusals and happy path" check_guard
 run_check "09 preflight against a fake API" check_preflight
 run_check "10 export, snapshot, rollback, record and state scripts" check_scripts
-run_check "11 no CI path references the policy root" check_isolation
-run_check "12 lock file and safety defaults" check_lock
-run_check "13 public-repo hygiene greps" check_hygiene
-run_check "14 shell and python syntax" check_syntax
-run_check "15 desired-state check (when present)" check_desired
+run_check "11 real terraform and provider against the fake API" check_integration
+run_check "12 no CI path references the policy root" check_isolation
+run_check "13 lock file, safety defaults and no Terraform write path" check_lock
+run_check "14 public-repo hygiene greps" check_hygiene
+run_check "15 shell and python syntax" check_syntax
+run_check "16 desired-state check (when present)" check_desired
 
 echo "gate failures: $FAILS"
 [ "$FAILS" -eq 0 ]

@@ -1,6 +1,6 @@
 # Tailnet policy root
 
-This directory manages the Tailscale tailnet policy: tag owners, network grants, Tailscale SSH rules, and the policy tests that the control plane runs before it accepts a change. The desired access is one file, `../access.yml`. Terraform renders it into the policy and applies it with the `tailscale_acl` resource.
+This directory manages the Tailscale tailnet policy: tag owners, network grants, Tailscale SSH rules, and the policy tests that the control plane runs before it accepts a change. The desired access is one file, `../access.yml`. Terraform renders it into the policy and validates it; `make apply` writes it with a conditional API call (see "Why the write does not go through Terraform").
 
 It is a separate root on purpose. Host provisioning and routine deployments must never be able to change who can reach what, so nothing in CI, Jenkins, the playbooks, the roles or the panel references this directory. `tests/test-isolation.sh` greps for that and fails if one appears. The only things the panel and CI may do are read `access.yml` and push a proposal branch that a person reviews and merges. Merging does not apply anything.
 
@@ -9,13 +9,13 @@ It is a separate root on purpose. Host provisioning and routine deployments must
 | Path | What it is |
 | --- | --- |
 | `../access.yml` | The single desired-access source: groups (no members), tag catalog, grants, SSH rules, legacy rules, exceptions and policy tests |
-| `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf` | The Terraform root. One `tailscale_acl`, generated from `access.yml`. Provider pinned and `.terraform.lock.hcl` committed |
+| `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf` | The Terraform root. One `tailscale_acl`, generated from `access.yml`, used for render, validation, the plan and the imported state (never for the write). Provider pinned and `.terraform.lock.hcl` committed |
 | `tools/tailnet_policy.py` | The one normalizer behind `evaluate.py`, `explain.py` and `render_policy.py` |
 | `tools/evaluate.py` | Offline evaluator: runs every test case and the structural checks. Exit 1 on any failure |
 | `tools/explain.py` | Which rules permit a connection, as JSON (the panel's semantics) |
 | `tools/render_policy.py` | Prints the policy JSON from `access.yml` and a members file |
-| `scripts/` | Guarded apply, preflight, snapshot, export, rollback and record scripts. Python goes through `scripts/python.sh` (the Ansible interpreter, falling back to `python3`; PyYAML is the only dependency) |
-| `tests/` | `terraform test` files (mocked provider), unit tests, the guard and preflight tests with a fake API |
+| `scripts/` | Plan binding, guarded conditional apply, preflight, snapshot, export, rollback and record scripts. Python goes through `scripts/python.sh` (the Ansible interpreter, falling back to `python3`; PyYAML is the only dependency) |
+| `tests/` | `terraform test` files (mocked provider), unit tests, the guard, plan and preflight tests and a real-provider integration test, all against a fake API that enforces ETag and `If-Match` |
 | `private.auto.tfvars.example` | Shape of the private variables. The real file is gitignored |
 | `backend_override.tf.example` | Optional remote state backend |
 
@@ -67,7 +67,7 @@ Create it under Settings, Trust credentials, Generate credential, OAuth in the a
 | Devices Core: Read (`devices:core:read`) | Required by the policy file scope |
 | Device Posture Attributes: Write (`devices:posture_attributes`) | Required by `policy_file`. The read-only variant needs `devices:posture_attributes:read` |
 
-Nothing else. In particular no auth-keys scope, no tags (tags are only needed for `devices:core` write), and no `all`. A second, read-only client (`policy_file:read` plus `devices:core:read` and `devices:posture_attributes:read`) is enough for `make export-current`, `make diff` and `make preflight`, and is a sensible way to keep the write credential out of daily use. The provider's token carries every scope the client has; `make preflight`, `make export-current` and the snapshot ask for `policy_file:read` only (override with `TAILNET_OAUTH_SCOPE`).
+Nothing else. In particular no auth-keys scope, no tags (tags are only needed for `devices:core` write), and no `all`. Only the write itself needs the write scope: `make apply` requests a `policy_file` token for the one conditional `POST`. The guard's re-read, the snapshot, `make export-current`, `make diff` and `make preflight` request `policy_file:read` only (override with `TAILNET_OAUTH_SCOPE`). A second, read-only client (`policy_file:read` plus `devices:core:read` and `devices:posture_attributes:read`) is enough for `make init`, `make import`, `make plan`, `make diff`, `make preflight` and `make export-current`, and is a sensible way to keep the write credential out of daily use: point `TAILNET_POLICY_ENV` at the write client's file only for `make apply`. The provider itself uses every scope its client has.
 
 Keep the credentials in `~/.config/tailnet/policy.env`, mode 0600, owned by you (the scripts refuse any other mode):
 
@@ -87,7 +87,7 @@ State is private and never committed. By default it lives in `${XDG_STATE_HOME:-
 
 ## First run: import, review, adopt, narrow
 
-Nothing here is automated, and the first apply must never overwrite a live policy that has not been reviewed. `overwrite_existing_content = false` makes the provider refuse a first apply on a root that has not imported the policy.
+Nothing here is automated, and an apply must never overwrite a live policy that has not been reviewed. Two things enforce that: every plan is bound to the live policy it was reviewed against (below), and the write itself is conditional on it. `overwrite_existing_content = false` and `reset_acl_on_destroy = false` stay set as a second line of defence for any run that bypasses the scripts.
 
 1. `make init`
 2. `make export-current` saves the live policy privately. Point `adopted_live_policy_file` in `private.auto.tfvars` at that file (stage 0: adopt the live policy verbatim, so stage 1 only adds). Fill `group_members` and `tailnet`.
@@ -103,22 +103,37 @@ Nothing here is automated, and the first apply must never overwrite a live polic
 2. Review and merge. CODEOWNERS covers `infra/tailnet/`.
 3. On the controller: pull `main`, `make plan`, review the masked diff, `make preflight`, `make apply APPROVE_PLAN_SHA256=<hash>`, `make record-applied`.
 
+## Why the write does not go through Terraform
+
+The provider's `tailscale_acl` update calls the policy API with an empty ETag (`PolicyFile().Set(ctx, acl, "")` in `resource_acl.go` of v0.30.0, the pinned version). It sends no `If-Match`, so a `terraform apply` of a saved plan overwrites whatever is live, including a change someone made in the admin console between plan and apply. Only the create path uses an ETag (`ts-default`), which does not help an update. `tests/test-integration.sh` proves this with the real provider against the fake API: a plan applied after the live policy drifted writes with an empty `If-Match`.
+
+So Terraform does not own the write:
+
+- Terraform renders the policy, validates it (the provider also validates the planned policy against the control plane during `plan`), runs the mocked tests, and holds the imported state.
+- `make apply` writes with its own conditional `POST /api/v2/tailnet/-/acl` carrying `If-Match: <ETag recorded at plan time>`, through `curl --config -` (no secret or token in argv), with exactly the policy that the saved plan renders (`resource_changes[].change.after.acl` from `terraform show -json`, hash-checked against the hash recorded at plan time).
+- A 412 or any other non-2xx leaves the live policy untouched, removes the stale plan and tells the operator to plan again. A request that fails without an answer has an unknown outcome: plan again, and if the live policy now matches the plan will report no difference.
+- State: `make import` imports the live policy once so plans have a baseline, and `make plan` refreshes the state from the live policy every time. After a successful write `make apply` runs `terraform apply -refresh-only`, which only reads the live policy back into the state, so the state never describes a policy that is no longer live. If that refresh fails the policy is still written; the next plan refreshes it.
+- `terraform apply` of a plan, and `terraform destroy`, are refused by `scripts/tf.sh`, never called by any script, and the gate greps for it. Do not run them by hand. The plan will keep showing `acl` as a sensitive change even when the live policy already matches, because the provider compares its own formatting; the masked diff and the "nothing to write" message are the authority.
+
 ## The apply guard
 
-`make apply` runs `scripts/guard-apply.sh` before `terraform apply`. It refuses when:
+`make plan` binds the plan to the live policy it was reviewed against. It reads `GET /acl` first and records the `ETag` header and the sha256 of the normalized body in `plan.tfplan.meta`; it shows the masked diff of that same body against the planned policy; and it reads the live policy again at the end. If the live policy cannot be read (network error, non-2xx, no ETag, unparsable body), if the diff cannot be computed, or if the live policy changed while planning, `make plan` fails, keeps no plan file and prints no hash. A rollback plan is bound the same way, to the live policy at the time of the rollback plan.
+
+`make apply` runs `scripts/guard-apply.sh` before the write. It refuses when:
 
 - `CI`, `JENKINS_URL`, `BUILD_ID`, `BUILD_NUMBER` or `GITHUB_ACTIONS` is set, even empty.
 - stdin or stdout is not a terminal.
 - the git tree is dirty, `git fetch origin main` fails, or `HEAD` is not `origin/main`.
-- the saved plan or its metadata is missing, its sha256 differs from `APPROVE_PLAN_SHA256`, it was made at another revision, or `access.yml` changed since.
+- the saved plan or its metadata is missing, its sha256 differs from `APPROVE_PLAN_SHA256`, it was made at another revision, `access.yml` changed since, or the policy inside the plan differs from the hash recorded when it was made.
 - `tools/evaluate.py` or `terraform test` fails.
 - the plan destroys or replaces `tailscale_acl`.
+- the live policy cannot be read now, or its ETag or normalized body hash differs from the base recorded in the plan: someone changed it since the review, so run `make plan` again and re-review.
 
-Then it snapshots the live policy (`GET /acl`) and the state into `history/<timestamp>/`. `make plan` prints the hash to type; the plan is single use and removed after a successful apply. `reset_acl_on_destroy` is false, so a destroy never resets the live policy.
+Then it snapshots exactly the live policy it just read, with its ETag and body hash, and the state into `history/<timestamp>/` (mode 0600), and `make apply` writes with `If-Match` set to the recorded ETag. If the policy changes in the instant between the guard's read and the write, the control plane answers 412. `make plan` prints the hash to type; the plan is single use and removed after the write. `reset_acl_on_destroy` is false, so a destroy never resets the live policy.
 
 ## Rollback
 
-`make rollback` plans the policy that was live before the last apply (`ROLLBACK_TO=<history entry>` picks an older one) through the same plan, guard, hash and snapshot path. A rollback apply is not recorded for the panel, which keeps showing the last recorded revision as not current until the next normal apply. Recovery that does not depend on Tailscale, the panel or the deployment pipeline is in `../../../tailnet-runbook.md`.
+`make rollback` plans the policy that was live before the last apply (`ROLLBACK_TO=<history entry>` picks an older one) through the same plan, base binding, guard, hash, snapshot and conditional write. A rollback apply is not recorded for the panel, which keeps showing the last recorded revision as not current until the next normal apply. Recovery that does not depend on Tailscale, the panel or the deployment pipeline is in `../../../tailnet-runbook.md`.
 
 ## Recording an apply for the panel
 
@@ -134,8 +149,8 @@ prints `{"allowed", "network", "ssh", "exceptions", "uncertain"}`. A selector th
 
 ## What the offline tests prove, and what they do not
 
-They prove that `access.yml` is internally consistent, that Terraform and Python render the same policy, that the guard and preflight behave against fakes, and that no CI path references this root. They do not prove how the live control plane evaluates the embedded tests (group sources in particular), the OAuth scopes, the import and plan against a real tailnet, or a real apply. `make preflight` against the real validate endpoint is the first live proof, and it changes nothing.
+They prove that `access.yml` is internally consistent, that Terraform and Python render the same policy, that the guard, the plan binding and the conditional write behave against a fake API that enforces ETag and `If-Match` (including every refusal), that the real provider and real Terraform work end to end against that fake, and that no CI path references this root. They do not prove how the live control plane evaluates the embedded tests (group sources in particular), the real ETag and 412 behaviour, the OAuth scopes, or the import, plan and write against a real tailnet. `make preflight` against the real validate endpoint is the first live proof, and it changes nothing.
 
 ## Notes for CLAUDE.md
 
-Tailnet policy root (`infra/tailnet/policy/`): a separate, protected Terraform root that manages the tailnet policy from `infra/tailnet/access.yml`. State, plans, exports and snapshots live outside the working tree under `$XDG_STATE_HOME/tailnet-policy/`; the OAuth client (policy file scope only) lives in the controller's `~/.config/tailnet/policy.env` and nowhere else. No Jenkinsfile, JCasC, playbook, role or panel allowlist may reference it (`tests/test-isolation.sh`). Apply only through `make apply` after `make plan` and `make preflight`: it refuses from CI or without a terminal, on a dirty tree or a `HEAD` that is not `origin/main`, on a plan whose sha256 was not typed, and on any plan that replaces the ACL. `bash tests/tailnet-policy-gate.sh` is the offline pre-merge bar.
+Tailnet policy root (`infra/tailnet/policy/`): a separate, protected Terraform root that manages the tailnet policy from `infra/tailnet/access.yml`. State, plans, exports and snapshots live outside the working tree under `$XDG_STATE_HOME/tailnet-policy/`; the OAuth client (policy file scope only) lives in the controller's `~/.config/tailnet/policy.env` and nowhere else. No Jenkinsfile, JCasC, playbook, role or panel allowlist may reference it (`tests/test-isolation.sh`). Apply only through `make apply` after `make plan` and `make preflight`, never `terraform apply`: the provider writes without `If-Match`, so `make plan` records the live policy's ETag and body hash and fails closed if it cannot read them, and `make apply` refuses from CI or without a terminal, on a dirty tree or a `HEAD` that is not `origin/main`, on a plan whose sha256 was not typed, on any plan that replaces the ACL, and when the live policy changed since the plan, then writes with its own `If-Match` POST (a 412 leaves the live policy untouched). `bash tests/tailnet-policy-gate.sh` is the offline pre-merge bar.

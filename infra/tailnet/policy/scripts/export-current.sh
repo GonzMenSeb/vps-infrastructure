@@ -9,7 +9,7 @@ umask 077
 token=$(api_token)
 tmp=$(mktemp "$state/.live-policy.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-code=$(api_call GET /acl "$token" "$tmp")
+code=$(api_call GET /acl "$token" "$tmp") || die "the API request failed"
 [ "$code" = 200 ] || die "GET /acl returned HTTP $code"
 jq -e . "$tmp" >/dev/null || die "the live policy is not valid JSON"
 chmod 600 "$tmp"

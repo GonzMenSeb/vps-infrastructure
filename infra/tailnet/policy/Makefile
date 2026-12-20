@@ -38,13 +38,13 @@ import: init ## Import the live policy into the state (once)
 export-current: ## Save the live policy privately, mode 0600, under the state directory
 	scripts/export-current.sh
 
-plan: init ## Plan, print the masked diff against the live policy and the plan hash
+plan: init ## Plan against the live policy: masked diff, its ETag as the base, and the plan hash
 	scripts/plan.sh
 
 diff: ## Masked diff between the live policy and the desired one (private output)
 	scripts/diff-live.sh
 
-apply: ## Guarded apply of the saved plan; needs APPROVE_PLAN_SHA256=<hash printed by make plan>
+apply: ## Guarded conditional write of the saved plan; needs APPROVE_PLAN_SHA256=<hash printed by make plan>
 	scripts/apply.sh
 
 rollback: init ## Plan the policy that was live before the last apply (ROLLBACK_TO=<history entry> optional)

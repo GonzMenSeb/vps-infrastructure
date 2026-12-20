@@ -90,7 +90,7 @@ api_tailnet() {
 }
 
 api_token() {
-  local scope=${TAILNET_OAUTH_SCOPE-policy_file:read} resp token
+  local scope=${1-${TAILNET_OAUTH_SCOPE-policy_file:read}} resp token
   require_env TAILSCALE_OAUTH_CLIENT_ID TAILSCALE_OAUTH_CLIENT_SECRET
   resp=$(
     {
@@ -106,7 +106,7 @@ api_token() {
 }
 
 api_call() {
-  local method=$1 path=$2 token=$3 out=$4 body=${5:-} code
+  local method=$1 path=$2 token=$3 out=$4 body=${5:-} headers_out=${6:-} if_match=${7:-} code
   code=$(
     {
       printf 'url = "%s"\n' "$(curl_quote "$(api_base)/api/v2/tailnet/$(api_tailnet)$path")"
@@ -114,14 +114,70 @@ api_call() {
       printf 'header = "Authorization: Bearer %s"\n' "$(curl_quote "$token")"
       printf 'header = "Accept: application/json"\n'
       if [ -n "$body" ]; then
-        printf 'header = "Content-Type: application/json"\n'
+        if jq -e . "$body" >/dev/null 2>&1; then
+          printf 'header = "Content-Type: application/json"\n'
+        else
+          printf 'header = "Content-Type: application/hujson"\n'
+        fi
         printf 'data-binary = "@%s"\n' "$(curl_quote "$body")"
       fi
+      [ -z "$if_match" ] || printf 'header = "If-Match: %s"\n' "$(curl_quote "$if_match")"
+      [ -z "$headers_out" ] || printf 'dump-header = "%s"\n' "$(curl_quote "$headers_out")"
       printf 'output = "%s"\n' "$(curl_quote "$out")"
       printf 'write-out = "%%{http_code}"\n'
     } | curl --config - --silent --show-error --max-time 60
-  ) || die "the API request failed"
+  ) || return 1
   printf '%s' "$code"
+}
+
+header_value() {
+  tr -d '\r' <"$2" | awk -v name="$1" 'BEGIN { name = tolower(name) } { i = index($0, ":"); if (i > 0 && tolower(substr($0, 1, i - 1)) == name) { v = substr($0, i + 1); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); last = v } } END { print last }'
+}
+
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | cut -d' ' -f1
+  else
+    shasum -a 256 | cut -d' ' -f1
+  fi
+}
+
+normalized_sha256() {
+  jq -S -c . "$1" | sha256_stdin
+}
+
+LIVE_ETAG=
+LIVE_SHA256=
+
+read_live() {
+  local token=$1 out=$2 headers code
+  LIVE_ETAG=
+  LIVE_SHA256=
+  headers=$(mktemp "${TMPDIR:-/tmp}/tailnet-headers.XXXXXX")
+  code=$(api_call GET /acl "$token" "$out" "" "$headers") || { rm -f "$headers"; echo "the live policy could not be read (request failed)" >&2; return 1; }
+  if [ "$code" != 200 ]; then
+    rm -f "$headers"
+    echo "the live policy could not be read (HTTP $code)" >&2
+    return 1
+  fi
+  LIVE_ETAG=$(header_value etag "$headers")
+  rm -f "$headers"
+  if [ -z "$LIVE_ETAG" ]; then
+    echo "the live policy was read without an ETag" >&2
+    return 1
+  fi
+  if ! jq -e . "$out" >/dev/null 2>&1; then
+    echo "the live policy is not valid JSON" >&2
+    return 1
+  fi
+  LIVE_SHA256=$(normalized_sha256 "$out")
+}
+
+plan_policy() {
+  local plan=$1 out=$2
+  tf_online show -json "$plan" | jq -ej '[.resource_changes[]? | select(.type == "tailscale_acl")][0].change.after.acl' >"$out" || return 1
+  [ -s "$out" ] || return 1
+  jq -e . "$out" >/dev/null 2>&1
 }
 
 tf_online() {

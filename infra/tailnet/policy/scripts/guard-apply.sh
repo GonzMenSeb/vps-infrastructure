@@ -41,8 +41,24 @@ fi
   terraform -chdir="$POLICY_DIR" test >/dev/null
 ) || die "refusing to apply: terraform test fails (run make test)"
 
-changes=$(tf_online show -json "$plan" | jq -r '[.resource_changes[]? | select(.type == "tailscale_acl") | select(.change.actions | index("delete"))] | length')
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tf_online show -json "$plan" >"$tmp/plan.json" || die "refusing to apply: the saved plan cannot be read"
+changes=$(jq -r '[.resource_changes[]? | select(.type == "tailscale_acl") | select(.change.actions | index("delete"))] | length' "$tmp/plan.json")
 [ "$changes" = 0 ] || die "refusing to apply: the plan destroys or replaces the tailscale_acl resource"
 
-"$POLICY_DIR/scripts/snapshot.sh"
+plan_policy "$plan" "$tmp/policy.json" || die "refusing to apply: the saved plan does not carry a valid policy"
+[ "$(sha256_of "$tmp/policy.json")" = "$(jq -r .policy_sha256 "$meta")" ] || die "refusing to apply: the policy in the plan differs from the one recorded when it was made"
+
+token=$(api_token)
+read_live "$token" "$tmp/live.json" || die "refusing to apply: cannot read the live policy, so its state is unknown (run make plan again)"
+if [ "$LIVE_ETAG" != "$(jq -r .base_etag "$meta")" ] || [ "$LIVE_SHA256" != "$(jq -r .base_sha256 "$meta")" ]; then
+  die "refusing to apply: the live policy changed since the plan was made. Run make plan again and re-review the diff."
+fi
+
+snapshot=$("$POLICY_DIR/scripts/snapshot.sh" --body "$tmp/live.json" --etag "$LIVE_ETAG" --sha256 "$LIVE_SHA256" | sed -n 's/^snapshot: //p')
+[ -n "$snapshot" ] || die "refusing to apply: the snapshot failed"
+jq -n --arg etag "$LIVE_ETAG" --arg snapshot "$snapshot" '{etag: $etag, snapshot: $snapshot}' >"$plan.guard"
+chmod 600 "$plan.guard"
+echo "snapshot: $snapshot"
 echo "guard: all checks passed"
