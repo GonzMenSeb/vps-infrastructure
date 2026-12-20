@@ -288,6 +288,7 @@ run_check "the enrollment controller play reads a private key file and nothing e
 run_check "the dead-man timer is disarmed only after the peer check" check_peer_confirmation_order
 run_check "public-repo hygiene of the added lines" check_hygiene
 run_check "helper scripts parse" check_helpers
+[ ! -f tests/tailnet-enroll-gate.sh ] || run_check "enrollment and replacement tooling gate" bash tests/tailnet-enroll-gate.sh
 
 echo
 echo "tailnet gate: $FAILS failure(s)"
