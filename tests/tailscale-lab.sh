@@ -257,7 +257,7 @@ check "adoption did not restart tailscaled" eq "$(daemon_start_time s1)" "$S1_ST
 check "adoption left every preference alone" eq "$(prefs_digest s1)" "$S1_PREFS"
 check "adoption created no duplicate device" eq "$(node_count)" "$COUNT0"
 dx s1 sh -c 'echo after-role >/tmp/ff'
-sleep 1
+for _ in $(seq 1 15); do dx w1 grep -q after-role /tmp/recv.txt && break; sleep 1; done
 check "the TCP session survived the role runs" dx w1 grep -q after-role /tmp/recv.txt
 
 S1_SHA=$(dx s1 tailscale status --json | field '__import__("hashlib").sha256(d["Self"]["ID"].encode()).hexdigest()')
@@ -369,6 +369,7 @@ check "the node recovers on its own" wait_state s1 Running/online
 role -l s1 -e '{"tailscale_unlocked_settings": ["ssh_mode"]}'
 check "after the outage the host is healthy again" state_is healthy ok
 check "and it is the same device" eq "$(ident s1)" "$S1_IDENT"
+check "a daemon restart needed no new device and no new login" test "$(node_count)" = "$COUNT1"
 
 K1_ID=$(nodes_json | "$PY" -c 'import json,sys; print([n["id"] for n in json.load(sys.stdin) if n["given_name"] == "k1"][0])')
 wait_state k1 Running/online
