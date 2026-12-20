@@ -1,0 +1,38 @@
+---
+- name: Read the desired tailnet state from the repository checkout this play runs from
+  set_fact:
+    panel_tailnet_revision: "{{ lookup('pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' rev-parse HEAD') | trim }}"
+    panel_tailnet_hosts: "{{ lookup('file', playbook_dir ~ '/infra/tailnet/hosts.yml') | from_yaml }}"
+    panel_tailnet_access: "{{ lookup('file', playbook_dir ~ '/infra/tailnet/access.yml') | from_yaml }}"
+
+- name: Hash the access rules file byte for byte, as the policy apply records it
+  stat:
+    path: "{{ playbook_dir }}/infra/tailnet/access.yml"
+    checksum_algorithm: sha256
+  register: panel_tailnet_access_stat
+  delegate_to: localhost
+  become: false
+  check_mode: false
+
+- name: Keep the access rules hash for the projection
+  set_fact:
+    panel_tailnet_access_sha256: "{{ panel_tailnet_access_stat.stat.checksum }}"
+
+- name: Refuse to render a projection without a git revision
+  assert:
+    that:
+      - panel_tailnet_revision is match('^[0-9a-f]{7,40}$')
+      - panel_tailnet_hosts.schema_version == 1
+      - panel_tailnet_access.schema_version == 1
+    fail_msg: >-
+      The tailnet projection needs the play to run from a git checkout (git rev-parse HEAD) and
+      infra/tailnet/hosts.yml and access.yml to be schema_version 1. The panel keeps no copy of the desired state:
+      this file is rendered from them on every run and carries the revision it was rendered from.
+
+- name: Render the read-only tailnet projection the panel reads
+  template:
+    src: tailnet.json.j2
+    dest: "{{ panel_dir }}/tailnet.json"
+    owner: root
+    group: "{{ ssh_allowed_users }}"
+    mode: "0644"

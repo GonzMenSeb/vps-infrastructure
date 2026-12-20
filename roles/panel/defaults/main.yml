@@ -18,3 +18,11 @@ panel_secrets_apply_job: vps-deploy
 panel_secrets_reauth_seconds: 900
 panel_secrets_reveal_seconds: 20
 panel_secrets_track_timeout_seconds: 2400
+panel_tailnet_job: panel-tailnet
+panel_tailnet_writes: 0
+panel_tailnet_repo: GonzMenSeb/vps-infrastructure
+panel_tailnet_label: ""
+panel_tailnet_review_seconds: 900
+panel_tailnet_track_timeout_seconds: 2400
+panel_tailnet_proposal_days: 14
+panel_tailnet_github_poll_seconds: 300
