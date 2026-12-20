@@ -71,7 +71,7 @@ function toggleFor(sv: ServiceView, svc: Service, rows: ContainerRow[], csrf: st
           action,
           csrf,
           title: `Switch off ${svc.name}?`,
-          body: `${svc.hostname ? `https://${svc.hostname} will stop answering until you switch it back on. ` : ""}Its data and configuration stay in place. Ansible and every push to main (vps-deploy) start it again, so a manual switch-off does not survive the next deploy.`,
+          body: `${svc.hostname ? `https://${svc.hostname} will stop answering until you switch it back on. ` : ""}Its data and configuration stay in place. Ansible and every push to main (s1-deploy) start it again, so a manual switch-off does not survive the next deploy.`,
           request: `cd ${svc.dir} && docker compose stop`,
           ok: off,
           danger: true,
@@ -84,7 +84,7 @@ function toggleFor(sv: ServiceView, svc: Service, rows: ContainerRow[], csrf: st
   }
   if (rows.some((r) => r.found)) {
     return {
-      note: "Switched off. vps-deploy starts it again on the next push to main.",
+      note: "Switched off. s1-deploy starts it again on the next push to main.",
       toggle: {
         kind: "form",
         form: {

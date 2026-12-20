@@ -1,5 +1,5 @@
 ---
-# Explicit enrollment of one new host. Never part of vps-deploy: run it from a trusted controller, one host at a
+# Explicit enrollment of one new host. Never part of s1-deploy: run it from a trusted controller, one host at a
 # time. The single-use key is either read from a private file (mode 0600, outside the repo) that something else
 # minted, or minted here by infra/tailnet/enroll/mint_key.py through the tag-restricted OAuth client in the
 # controller's private environment (see infra/tailnet/enroll/README.md). Either way it is held in memory for the

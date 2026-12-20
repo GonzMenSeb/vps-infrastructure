@@ -27,12 +27,12 @@ const b = (o: Partial<JenkinsBuildData> & { job: string; number: number }): Jenk
 });
 
 const data = (o: Partial<JenkinsData> = {}): JenkinsData => ({
-  jobs: ["vps-deploy", "miplata-deploy", "judicabot-deploy", "categorizer-deploy"],
+  jobs: ["s1-deploy", "miplata-deploy", "judicabot-deploy", "categorizer-deploy"],
   executors: { busy: 1, total: 2 },
   queue: [{ id: 9, job: "categorizer-deploy", why: "Waiting for next available executor", since: NOW - 75_000 }],
   builds: [
-    b({ job: "vps-deploy", number: 38, timestamp: NOW - 3 * 86400_000, duration: 422_000 }),
-    b({ job: "vps-deploy", number: 37, result: "FAILURE", timestamp: NOW - 4 * 86400_000, cause: "Started by GitHub push" }),
+    b({ job: "s1-deploy", number: 38, timestamp: NOW - 3 * 86400_000, duration: 422_000 }),
+    b({ job: "s1-deploy", number: 37, result: "FAILURE", timestamp: NOW - 4 * 86400_000, cause: "Started by GitHub push" }),
     b({ job: "miplata-deploy", number: 5, result: null, building: true, timestamp: NOW - 40_000, estimatedDuration: 100_000, duration: 0 }),
     b({ job: "judicabot-deploy", number: 7, result: "ABORTED", timestamp: NOW - 86400_000 }),
     b({ job: "judicabot-deploy", number: 6, result: "UNSTABLE", timestamp: NOW - 2 * 86400_000 }),
@@ -88,8 +88,8 @@ describe("jobs view", () => {
     expect(html).toContain("Unstable");
     expect(html).toContain(">Stopped<");
     expect(html).toContain("Not built");
-    expect(html).toContain('href="/jobs?job=vps-deploy&amp;build=38"');
-    expect(html).toContain(`href="${BASE}/job/vps-deploy/38/"`);
+    expect(html).toContain('href="/jobs?job=s1-deploy&amp;build=38"');
+    expect(html).toContain(`href="${BASE}/job/s1-deploy/38/"`);
     expect(styleAttrs(html)).toEqual([]);
   });
 
@@ -97,8 +97,8 @@ describe("jobs view", () => {
     const html = await jobsPage(view());
     expect(html).toContain('action="/jobs/miplata-deploy/5/stop"');
     expect(html).toContain('data-confirm-request-value="POST /job/miplata-deploy/5/stop\nHost: jenkins.web.example.test"');
-    expect(html).toContain('action="/jobs/vps-deploy/build"');
-    expect(html).toContain('data-confirm-request-value="POST /job/vps-deploy/build\nHost: jenkins.web.example.test"');
+    expect(html).toContain('action="/jobs/s1-deploy/build"');
+    expect(html).toContain('data-confirm-request-value="POST /job/s1-deploy/build\nHost: jenkins.web.example.test"');
     expect(html).toContain('<input type="hidden" name="_csrf" value="tok-123"/>');
     expect(html).toContain('data-confirm-danger-value="true"');
     expect(html).toContain("A run is already in progress.");
@@ -112,14 +112,14 @@ describe("jobs view", () => {
   });
 
   test("progress has no bar without an estimate and never reaches 100", () => {
-    const noEst = data({ builds: [b({ job: "vps-deploy", number: 1, building: true, result: null, estimatedDuration: 0 })] });
+    const noEst = data({ builds: [b({ job: "s1-deploy", number: 1, building: true, result: null, estimatedDuration: 0 })] });
     expect(buildJobs(withJenkins(view(noEst))).running[0]!.progressPct).toBeNull();
-    const over = data({ builds: [b({ job: "vps-deploy", number: 1, building: true, result: null, timestamp: NOW - 900_000, estimatedDuration: 100_000 })] });
+    const over = data({ builds: [b({ job: "s1-deploy", number: 1, building: true, result: null, timestamp: NOW - 900_000, estimatedDuration: 100_000 })] });
     expect(buildJobs(withJenkins(view(over))).running[0]!.progressPct).toBe(99);
   });
 
   test("lists manifest jobs that Jenkins does not have", async () => {
-    const html = await jobsPage(view(data({ jobs: ["vps-deploy"] })));
+    const html = await jobsPage(view(data({ jobs: ["s1-deploy"] })));
     expect(html).toContain("Jenkins does not have yet");
     expect(html).toContain("judicabot-deploy, miplata-deploy");
   });
@@ -132,9 +132,9 @@ describe("jobs view", () => {
     expect(html).toContain("Stop following");
     expect(buildJobs(withJenkins(view()), { job: "nope", build: "1" }).console).toBeNull();
     expect(buildJobs(withJenkins(view()), { job: "nope", build: "1" }).consoleNote).toContain("no job called nope");
-    expect(buildJobs(withJenkins(view()), { job: "vps-deploy", build: "../x" }).console).toBeNull();
-    expect(buildJobs(withJenkins(view()), { job: "vps-deploy", build: "0" }).console).toBeNull();
-    const done = buildJobs(withJenkins(view()), { job: "vps-deploy", build: "38" }).console!;
+    expect(buildJobs(withJenkins(view()), { job: "s1-deploy", build: "../x" }).console).toBeNull();
+    expect(buildJobs(withJenkins(view()), { job: "s1-deploy", build: "0" }).console).toBeNull();
+    const done = buildJobs(withJenkins(view()), { job: "s1-deploy", build: "38" }).console!;
     expect(done.running).toBe(false);
     expect(done.result?.label).toBe("Passed");
   });
@@ -176,7 +176,7 @@ describe("jobs view", () => {
   test("service builds tab edge states", async () => {
     const none = await render(<ServiceFrame vm={buildService(withJenkins(view()), "jenkins", "builds")!} />);
     expect(none).toContain("The manifest lists no Jenkins job for this service.");
-    const missing = await render(<ServiceFrame vm={buildService(withJenkins(view(data({ jobs: ["vps-deploy"] }))), "judicabot", "builds")!} />);
+    const missing = await render(<ServiceFrame vm={buildService(withJenkins(view(data({ jobs: ["s1-deploy"] }))), "judicabot", "builds")!} />);
     expect(missing).toContain("Jenkins has no job called judicabot-deploy yet.");
     const fresh = await render(<ServiceFrame vm={buildService(withJenkins(view(data({ builds: [] }))), "judicabot", "builds")!} />);
     expect(fresh).toContain("judicabot-deploy has not run yet.");

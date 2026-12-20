@@ -14,7 +14,7 @@ const svc = (o: Record<string, unknown>) => ({
   dir: `/opt/${o.id}`,
   images: [],
   hostname: null,
-  jenkins_job: "vps-deploy",
+  jenkins_job: "s1-deploy",
   db: [],
   core: false,
   auth: { kind: "none", vault_vars: [], env_keys: [] },

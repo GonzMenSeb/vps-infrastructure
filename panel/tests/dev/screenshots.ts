@@ -23,7 +23,7 @@ const PANEL: Shot[] = [
   { name: "service-judicabot", url: `${base}/services/judicabot` },
   { name: "service-builds", url: `${base}/services/judicabot?tab=builds` },
   { name: "jobs", url: `${base}/jobs` },
-  { name: "jobs-console", url: `${base}/jobs?job=vps-deploy&build=39`, wait: 2500 },
+  { name: "jobs-console", url: `${base}/jobs?job=s1-deploy&build=39`, wait: 2500 },
   { name: "logs", url: `${base}/logs`, wait: 3000 },
   { name: "logs-traefik", url: `${base}/logs?host=s1&container=traefik`, wait: 3000 },
   { name: "registry", url: `${base}/registry` },

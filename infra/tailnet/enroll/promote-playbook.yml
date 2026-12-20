@@ -1,7 +1,7 @@
 ---
 # Explicit, by hand, one host: adopt a promoted host through the tailscale role (hostname unlocked) and verify
 # it healthy against the pin of its new device. Run by `replace.py promote` after the control plane has the
-# production tags and the canonical name. Never part of vps-deploy and never run by CI.
+# production tags and the canonical name. Never part of s1-deploy and never run by CI.
 - name: Adopt the promoted host through the tailscale role
   hosts: "{{ tailscale_promote_host }}"
   become: true

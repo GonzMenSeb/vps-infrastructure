@@ -96,12 +96,12 @@ export async function startFixtureUpstreams(opts: { healthDelayMs?: number; tail
   const jenkins = startFakeJenkins({
     secrets: {
       job: "panel-secrets",
-      applyJob: "vps-deploy",
+      applyJob: "s1-deploy",
       secretRunMs: Number(process.env.FAKE_SECRET_RUN_MS ?? 4000),
       deployRunMs: Number(process.env.FAKE_DEPLOY_RUN_MS ?? 8000),
       onApply: (name, value) => opt.applyVar(name, value),
     },
-    tailnet: { job: "panel-tailnet", applyJob: "vps-deploy", runMs: opts.tailnet?.runMs ?? 3000, deployRunMs: opts.tailnet?.deployRunMs ?? 4000, ...tailnet.hooks() },
+    tailnet: { job: "panel-tailnet", applyJob: "s1-deploy", runMs: opts.tailnet?.runMs ?? 3000, deployRunMs: opts.tailnet?.deployRunMs ?? 4000, ...tailnet.hooks() },
   });
   tailnet.bindJenkins(jenkins);
   const loki = startFakeLoki();

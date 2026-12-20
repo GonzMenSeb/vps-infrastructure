@@ -4,7 +4,7 @@
       "id": "traefik", "name": "Traefik", "role": "traefik", "tags": ["traefik"], "playbook": "playbook.yml",
       "host": "s1", "dir": "/opt/traefik", "containers": ["traefik", "docker-proxy"],
       "images": ["traefik:v3.1", "nginx:alpine"], "hostname": "traefik.web.example.test",
-      "jenkins_job": "vps-deploy", "db": [], "core": true,
+      "jenkins_job": "s1-deploy", "db": [], "core": true,
       "auth": { "kind": "basic-auth-hash", "vault_vars": [], "env_keys": [] }
     },
     {

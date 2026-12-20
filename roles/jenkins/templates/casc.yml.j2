@@ -118,7 +118,7 @@ credentials:
 # more, which is why the restart handler is followed by a reload. Observed on decabot-deploy, 29 Jul 2026.
 jobs:
   - script: |
-      pipelineJob('vps-deploy') {
+      pipelineJob('s1-deploy') {
         description('Deploy VPS infrastructure via Ansible')
         definition {
           cpsScm {
@@ -385,7 +385,7 @@ jobs:
   # Applies this very file to the running Jenkins with a JCasC reload, no restart (jenkins-config-playbook.yml,
   # run by infra/jenkins/jenkins-config.sh). Git's path restriction decides whether a push starts it at all, from
   # jenkins_config_input_regions, so a push that touches no Jenkins input never creates a build. The 30 s quiet
-  # period lets the vps-deploy that the same push starts get queued first; the job then waits for it to finish.
+  # period lets the s1-deploy that the same push starts get queued first; the job then waits for it to finish.
   # It is not declared in the Jenkinsfile: casc owns concurrency and retention, as for panel-secrets.
   - script: |
       pipelineJob('jenkins-config') {

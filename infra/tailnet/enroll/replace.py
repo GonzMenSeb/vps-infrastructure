@@ -7,7 +7,7 @@
     replace.py candidate|verify-candidate|retire|promote|verify-canonical --run-id ID
     replace.py abort|recover --run-id ID          replace.py status [--run-id ID]
 
-Run by hand from the operator's controller, never by CI, vps-deploy, the panel or a role. Every command that
+Run by hand from the operator's controller, never by CI, s1-deploy, the panel or a role. Every command that
 changes anything needs a typed confirmation, supports --dry-run (prints the exact plan and changes nothing) and
 refuses in a CI environment and without a terminal unless --yes-i-am-the-operator (lab runs). The state file
 (0600, in a 0700 directory) holds device IDs, names and tags and never a key or a token: keep it private.

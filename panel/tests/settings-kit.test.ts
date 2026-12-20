@@ -196,7 +196,7 @@ describe("what applying restarts", () => {
 
 describe("the page's own diff in the browser reaches the same answer as the server's", () => {
   const view = (deployed: Record<string, Deployed>): SecretsView => ({
-    enabled: true, disabledReason: null, fresh: true, reauthHref: "/x", revealSeconds: 20, reauthMinutes: 15, signedInMinutes: 1, job: "panel-secrets", applyJob: "vps-deploy", edits: [], deployed, now: 1,
+    enabled: true, disabledReason: null, fresh: true, reauthHref: "/x", revealSeconds: 20, reauthMinutes: 15, signedInMinutes: 1, job: "panel-secrets", applyJob: "s1-deploy", edits: [], deployed, now: 1,
   });
 
   test("for every combination of the five controls, over several deployed states", () => {

@@ -53,6 +53,6 @@ jenkins_loopback_url: "http://127.0.0.1:8080"
 # and container were built from. The job compares it with the repository and refuses to apply
 # anything while they differ, because that needs a restart.
 jenkins_restart_stamp: .ansible-restart-fingerprint
-# How long the job waits for a running or queued vps-deploy before it applies, in 20 s steps (40 minutes,
-# inside the job's 45 minute timeout; vps-deploy's own timeout is 25).
+# How long the job waits for a running or queued s1-deploy before it applies, in 20 s steps (40 minutes,
+# inside the job's 45 minute timeout; s1-deploy's own timeout is 25).
 jenkins_config_idle_retries: 120

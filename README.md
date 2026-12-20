@@ -103,7 +103,7 @@ Compose projects treat the ingress bridge as external, so service recreation
 does not replace it. If it is removed, rerun the infrastructure roles in
 playbook order before running the app deploy job.
 
-`vps-deploy` must finish with the previous Judicabot image still deployed before
+`s1-deploy` must finish with the previous Judicabot image still deployed before
 shipping an app image that requires explicit proxy trust. The Traefik Compose
 change recreates Traefik, briefly interrupting all routes. Verify Docker supports
 isolated bridge gateway mode and has a free address pool before scheduling the

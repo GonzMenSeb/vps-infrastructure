@@ -29,7 +29,7 @@ try {
   const confirmOk = async () => {
     check(await wait(`document.querySelector("dialog#confirm-dialog[open]")`), "confirmation dialog opens");
     const dialog = await page.eval<string>(`document.querySelector("dialog#confirm-dialog").innerText`);
-    check(dialog.includes("POST /job/panel-secrets/buildWithParameters") && dialog.includes("VAR_VALUE=(hidden)") && dialog.includes("vps-deploy"), "dialog states the exact request and the vps-deploy follow-up");
+    check(dialog.includes("POST /job/panel-secrets/buildWithParameters") && dialog.includes("VAR_VALUE=(hidden)") && dialog.includes("s1-deploy"), "dialog states the exact request and the s1-deploy follow-up");
     await page.eval(`document.querySelector('dialog#confirm-dialog button[value="ok"]').click()`);
   };
 
@@ -73,12 +73,12 @@ try {
   await shot("auth-decabot-pending", 1440);
   await shot("auth-decabot-pending", 390);
 
-  const applied = await wait(`document.body.innerText.includes("Applied by vps-deploy")`, 60_000);
-  check(applied, "the change reaches 'Applied by vps-deploy' without a manual reload");
+  const applied = await wait(`document.body.innerText.includes("Applied by s1-deploy")`, 60_000);
+  check(applied, "the change reaches 'Applied by s1-deploy' without a manual reload");
   await shot("auth-decabot-applied", 1440);
   await shot("auth-decabot-applied", 390);
 
-  // The fake vps-deploy rewrote the .env, so revealing shows the new value.
+  // The fake s1-deploy rewrote the .env, so revealing shows the new value.
   await page.eval(`document.querySelector('[data-secret-url-value$="DECABOT_PASSWORD/reveal"] [data-action="secret#show"]').click()`);
   await wait(`document.querySelector('[data-secret-url-value$="DECABOT_PASSWORD/reveal"] code:not([hidden])')`);
   check((await page.eval<string>(`document.querySelector('[data-secret-url-value$="DECABOT_PASSWORD/reveal"] code').textContent`)) === generated, "after apply, the .env holds the value that was saved");

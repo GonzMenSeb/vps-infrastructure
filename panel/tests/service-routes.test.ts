@@ -103,7 +103,7 @@ describe("service page controls", () => {
     expect(html).toContain('<input type="hidden" name="to" value="off"/>');
     expect(attr(html, "data-confirm-request-value")).toContain("cd /opt/vaultwarden && docker compose stop");
     const body = attr(html, "data-confirm-body-value").join(" ");
-    expect(body).toContain("vps-deploy");
+    expect(body).toContain("s1-deploy");
     expect(body).toContain("https://vault.web.example.test");
     expect(html).toContain(">Switch off</button>");
   });
@@ -178,7 +178,7 @@ describe("switch route", () => {
     const html = await page("/services/vaultwarden", withFlash(res));
     expect(html).toContain("Vaultwarden switched off");
     expect(html).toContain(">Switch on</button>");
-    expect(html).toContain("vps-deploy starts it again");
+    expect(html).toContain("s1-deploy starts it again");
     expect(attr(html, "data-confirm-request-value")).toContain("cd /opt/vaultwarden && docker compose up -d");
     const on = await post("/services/vaultwarden/switch", { to: "on" });
     expect(flashOf(on)).toMatchObject({ ok: true });

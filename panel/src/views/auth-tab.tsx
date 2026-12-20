@@ -233,7 +233,7 @@ export function AuthTab({ vm }: { vm: AuthTabVM }) {
       <div class="body">
         <p class="hint">
           Showing a value reads it from the service's .env and hides it again after {s?.revealSeconds ?? 20} seconds. A change is written to the repo by {s?.job ?? "panel-secrets"} and
-          applied by {s?.applyJob ?? "vps-deploy"}, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.
+          applied by {s?.applyJob ?? "s1-deploy"}, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.
         </p>
       </div>
     </section>

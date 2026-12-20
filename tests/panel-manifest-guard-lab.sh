@@ -19,7 +19,7 @@
 #   3. a good change is checked, installed and picked up by a restart;
 #   4. the 2026-12-19 incident (a bare `label: Off`, which YAML 1.1 renders as false) fails the
 #      play with the panel's own parser error BEFORE the file is installed or the panel touched,
-#      in a real run and in --check (the vps-deploy Dry Run stage), and the panel keeps serving the
+#      in a real run and in --check (the s1-deploy Dry Run stage), and the panel keeps serving the
 #      previous manifest;
 #   5. control: the pre-change tasks (render, then `docker restart panel`) on the same manifest
 #      put the panel in a crash loop with exactly that error, and the guarded role recovers it;

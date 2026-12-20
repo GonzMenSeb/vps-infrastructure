@@ -23,7 +23,7 @@
 #      role, a panel field in group_vars, panel code) does not start jenkins-config at all, and does not reload;
 #   4. a Jenkins merge (a global env var, a Job DSL parameter) applies by reload while another job's
 #      build is running: that build finishes green, Jenkins' StartedAt is unchanged, the env var and
-#      the parameter are live; and an apply that finds vps-deploy running waits for it first;
+#      the parameter are live; and an apply that finds s1-deploy running waits for it first;
 #   5. re-runs change nothing: a no-op edit and an unrelated vault edit start the job, find the
 #      rendered file identical to what Jenkins runs, and neither reload nor touch the file; a vault
 #      value the template embeds is applied by reload;
@@ -136,10 +136,10 @@ git -C "$WORK" config user.name lab && git -C "$WORK" config user.email lab@exam
 (cd "$NEW" && tar -cf - .) | tar -xf - -C "$WORK"
 encrypt_vault "$WORK/vault.yml"
 lab_paths
-# vps-deploy and panel-secrets cannot run for real (no VPS, no GitHub): their pipelines become sleeps
+# s1-deploy and panel-secrets cannot run for real (no VPS, no GitHub): their pipelines become sleeps
 # whose length the lab sets in /var/jenkins_home/lab/. The jobs themselves are the real ones from casc.yml.j2.
 cat >"$WORK/Jenkinsfile" <<'EOF'
-pipeline { agent any; stages { stage('Deploy stand-in') { steps { sh 'echo vps-deploy stand-in; s=$(cat /var/jenkins_home/lab/deploy-sleep 2>/dev/null || echo 0); sleep "$s"; echo vps-deploy done' } } } }
+pipeline { agent any; stages { stage('Deploy stand-in') { steps { sh 'echo s1-deploy stand-in; s=$(cat /var/jenkins_home/lab/deploy-sleep 2>/dev/null || echo 0); sleep "$s"; echo s1-deploy done' } } } }
 EOF
 cat >"$WORK/infra/jenkins/panel-secrets.Jenkinsfile" <<'EOF'
 pipeline { agent any; stages { stage('Long build stand-in') { steps { sh 'echo "start LAB_ENV=${LAB_ENV:-unset} PANEL_SECRET_VARS=${PANEL_SECRET_VARS:-unset}"; s=$(cat /var/jenkins_home/lab/secrets-sleep 2>/dev/null || echo 1); sleep "$s"; echo finished-ok' } } } }
@@ -191,7 +191,7 @@ last_build() { J "$URL/job/$1/api/json?tree=lastBuild[number]" | python3 -c 'imp
 build_result() { J "$URL/job/$1/$2/api/json?tree=result,building" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("BUILDING" if d["building"] else d["result"])'; }
 build_time() { J "$URL/job/$1/$2/api/json?tree=timestamp,duration" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["timestamp"], d["timestamp"]+d["duration"])'; }
 console() { J "$URL/job/$1/$2/consoleText"; }
-reloads() { docker logs jenkins 2>&1 | grep -c 'createOrUpdateConfig for vps-deploy' || true; }
+reloads() { docker logs jenkins 2>&1 | grep -c 'createOrUpdateConfig for s1-deploy' || true; }
 live_sha() { sha256sum "$DATA/casc.yml" | cut -d' ' -f1; }
 wait_for() { local t=$1; shift; local end=$((SECONDS + t)); until "$@" >/dev/null 2>&1; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 3; done; }
 jenkins_up() { [ "$(code "$URL/login")" = 200 ]; }
@@ -253,7 +253,7 @@ check "Jenkins answers and the admin from the vault can sign in" [ "$(code "$URL
 check "the live casc carries the old PANEL_SECRET_VARS global env var" grep -q 'key: "PANEL_SECRET_VARS"' "$DATA/casc.yml"
 check "there is no jenkins-config job yet" [ "$(code "$URL/job/jenkins-config/api/json")" = 404 ]
 check "there is no restart stamp yet" [ ! -e "$DATA/.ansible-restart-fingerprint" ]
-for j in vps-deploy panel-secrets panel-deploy; do check "$j is defined by casc" [ "$(code "$URL/job/$j/api/json")" = 200 ]; done
+for j in s1-deploy panel-secrets panel-deploy; do check "$j is defined by casc" [ "$(code "$URL/job/$j/api/json")" = 200 ]; done
 stop_after 1
 
 # =============================================================================================
@@ -300,11 +300,11 @@ PY
 echo "// lab: unrelated edit" >>"$WORK/panel/src/server.ts"
 commit "lab: unrelated merge"
 jc_before=$(last_build jenkins-config)
-dep_before=$(last_build vps-deploy)
+dep_before=$(last_build s1-deploy)
 publish
-d=$(wait_build_after vps-deploy "$dep_before" 120) || die "the webhook did not start vps-deploy (it has no path filter)"
-ok "the same push did start vps-deploy ($d), so the webhook reached Jenkins and every job polled"
-wait_done vps-deploy "$d" 120 || die "vps-deploy stand-in did not finish"
+d=$(wait_build_after s1-deploy "$dep_before" 120) || die "the webhook did not start s1-deploy (it has no path filter)"
+ok "the same push did start s1-deploy ($d), so the webhook reached Jenkins and every job polled"
+wait_done s1-deploy "$d" 120 || die "s1-deploy stand-in did not finish"
 sleep 50
 check "jenkins-config was not queued" not_queued jenkins-config
 check "jenkins-config has no new build, after longer than its 30 s quiet period" [ "$(last_build jenkins-config)" = "$jc_before" ]
@@ -325,13 +325,13 @@ casc_edit "stringParam('VAR_NAME'" "stringParam('LAB_PARAM', 'x', 'added by the 
           stringParam('VAR_NAME'"
 commit "lab: a global env var and a Job DSL parameter"
 jc_before=$(last_build jenkins-config)
-dep_before=$(last_build vps-deploy)
+dep_before=$(last_build s1-deploy)
 publish
-d=$(wait_build_after vps-deploy "$dep_before" 120) || die "vps-deploy was not started"
+d=$(wait_build_after s1-deploy "$dep_before" 120) || die "s1-deploy was not started"
 n=$(jc_run "$jc_before") || die "jenkins-config did not start and finish"
 check "jenkins-config succeeded" [ "$(build_result jenkins-config "$n")" = SUCCESS ]
 check "it reloaded the configuration" grep -q 'Jenkins reloaded its configuration' <(jc_text "$n")
-check "vps-deploy was idle, so it did not wait" grep -q 'vps-deploy was already idle' <(jc_text "$n")
+check "s1-deploy was idle, so it did not wait" grep -q 's1-deploy was already idle' <(jc_text "$n")
 wait_done panel-secrets "$long" 300 || die "the long build never finished"
 check "the running build finished successfully" [ "$(build_result panel-secrets "$long")" = SUCCESS ]
 check "and ran to the end" grep -q finished-ok <(console panel-secrets "$long")
@@ -344,21 +344,21 @@ wait_done panel-secrets "$b" 120 || die "the new build did not finish"
 check "a build started after the reload sees the new global env var" grep -q 'start LAB_ENV=two PANEL_SECRET_VARS=unset' <(console panel-secrets "$b")
 check "the file on disk is the one Jenkins runs" grep -q 'key: "LAB_ENV"' "$DATA/casc.yml"
 
-step "5b. the apply waits for a running vps-deploy and then applies"
+step "5b. the apply waits for a running s1-deploy and then applies"
 set_sleep deploy-sleep 70
 casc_edit "'added by the lab'" "'added by the lab, edited'"
 commit "lab: a Job DSL parameter description"
 jc_before=$(last_build jenkins-config)
-dep_before=$(last_build vps-deploy)
+dep_before=$(last_build s1-deploy)
 publish
-d=$(wait_build_after vps-deploy "$dep_before" 120) || die "vps-deploy was not started"
+d=$(wait_build_after s1-deploy "$dep_before" 120) || die "s1-deploy was not started"
 n=$(jc_run "$jc_before") || die "jenkins-config did not start and finish"
 check "jenkins-config succeeded" [ "$(build_result jenkins-config "$n")" = SUCCESS ]
-check "it saw vps-deploy running and waited for it" grep -q 'Waited for vps-deploy' <(jc_text "$n")
-check "it kept retrying while vps-deploy ran" grep -q 'RETRYING.*Wait until vps-deploy' <(jc_text "$n")
-read -r _ dep_end <<<"$(build_time vps-deploy "$d")"
+check "it saw s1-deploy running and waited for it" grep -q 'Waited for s1-deploy' <(jc_text "$n")
+check "it kept retrying while s1-deploy ran" grep -q 'RETRYING.*Wait until s1-deploy' <(jc_text "$n")
+read -r _ dep_end <<<"$(build_time s1-deploy "$d")"
 read -r _ jc_end <<<"$(build_time jenkins-config "$n")"
-check "and finished after vps-deploy did" [ "$jc_end" -gt "$dep_end" ]
+check "and finished after s1-deploy did" [ "$jc_end" -gt "$dep_end" ]
 check "the edited Job DSL parameter description is live" bash -c "curl -gsS -u admin:$ADMIN_PW '$URL/job/panel-secrets/api/json?tree=property[parameterDefinitions[name,description]]' | grep -q 'added by the lab, edited'"
 check "Jenkins has been reloaded exactly twice so far" [ "$(reloads)" = "$((RELOADS0 + 2))" ]
 check "and never restarted: StartedAt is unchanged" [ "$(started_at)" = "$START0" ]

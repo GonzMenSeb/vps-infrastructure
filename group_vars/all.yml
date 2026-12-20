@@ -181,7 +181,7 @@ panel_services:
     containers: [traefik, docker-proxy]
     images: ["traefik:{{ traefik_version }}", "nginx:alpine"]
     hostname: "{{ traefik_dashboard_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db: []
     core: true
     auth: "{{ panel_service_auth['traefik'] }}"
@@ -195,7 +195,7 @@ panel_services:
     containers: [pdns, pdns-db, pdns-admin, pdns-auth]
     images: ["{{ pdns_image }}", "{{ pdns_mariadb_image }}", "{{ pdns_admin_image }}", "{{ oauth2_proxy_image }}"]
     hostname: "{{ pdns_admin_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db:
       - { kind: mariadb, container: pdns-db }
     core: true
@@ -210,7 +210,7 @@ panel_services:
     containers: [vaultwarden]
     images: ["{{ vaultwarden_image }}"]
     hostname: "{{ vaultwarden_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db: []
     core: false
     auth: "{{ panel_service_auth['vaultwarden'] }}"
@@ -224,7 +224,7 @@ panel_services:
     containers: [prometheus, loki, grafana, alloy, process-exporter, cadvisor, blackbox-exporter, tempo, alertmanager]
     images: ["{{ prometheus_image }}", "{{ loki_image }}", "{{ grafana_image }}", "{{ alloy_image }}", "{{ process_exporter_image }}", "{{ cadvisor_image }}", "{{ blackbox_exporter_image }}", "{{ tempo_image }}", "{{ alertmanager_image }}"]
     hostname: "{{ grafana_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db: []
     core: false
     auth: "{{ panel_service_auth['monitoring'] }}"
@@ -238,7 +238,7 @@ panel_services:
     containers: [zot]
     images: ["{{ zot_image }}"]
     hostname: "{{ zot_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db: []
     core: true
     auth: "{{ panel_service_auth['zot'] }}"
@@ -268,7 +268,7 @@ panel_services:
     containers: [metabase, metabase-db]
     images: ["{{ metabase_image }}", "{{ metabase_postgres_image }}"]
     hostname: "{{ metabase_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db:
       - { kind: postgres, container: metabase-db }
     core: false
@@ -283,7 +283,7 @@ panel_services:
     containers: [llama-server]
     images: ["{{ llm_inference_image }}"]
     hostname: null
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db: []
     core: false
     auth: "{{ panel_service_auth['llm_inference'] }}"
@@ -368,7 +368,7 @@ panel_services:
     containers: [forgejo]
     images: ["{{ forgejo_image }}"]
     hostname: "{{ forgejo_host }}"
-    jenkins_job: vps-deploy
+    jenkins_job: s1-deploy
     db: []
     core: false
     auth: "{{ panel_service_auth['forgejo'] }}"
@@ -415,7 +415,7 @@ panel_service_auth:
     hash:
       var: traefik_dashboard_auth
       user: admin
-      note: "The same login protects the Prometheus UI. vps-deploy does not update the Jenkins host's dashboard; run jenkins-playbook.yml for that."
+      note: "The same login protects the Prometheus UI. s1-deploy does not update the Jenkins host's dashboard; run jenkins-playbook.yml for that."
   dns:
     kind: env
     vault_vars: [vault_pdns_db_root_password, vault_pdns_db_password, vault_pdns_admin_secret_key, vault_pdns_api_key, vault_github_oauth_client_id, vault_github_oauth_client_secret]
@@ -661,10 +661,10 @@ panel_secret_editable:
   - vault_vaultwarden_admin_token
 
 panel_secret_locked:
-  vault_zot_registry_password: "It must change together with vault_zot_htpasswd_hash, the Jenkins registry credential and every docker login, and vps-deploy does not update the Jenkins host."
+  vault_zot_registry_password: "It must change together with vault_zot_htpasswd_hash, the Jenkins registry credential and every docker login, and s1-deploy does not update the Jenkins host."
   vault_zot_htpasswd_hash: "It must change together with vault_zot_registry_password."
-  vault_categorizer_api_token: "The Jenkins host keeps a copy as the categorizer-api-token credential, and vps-deploy does not update that host."
-  vault_observability_push_token: "The agent on the Jenkins host sends with it and vps-deploy does not update that host, so metrics and logs would stop arriving."
+  vault_categorizer_api_token: "The Jenkins host keeps a copy as the categorizer-api-token credential, and s1-deploy does not update that host."
+  vault_observability_push_token: "The agent on the Jenkins host sends with it and s1-deploy does not update that host, so metrics and logs would stop arriving."
   vault_pdns_api_key: "PowerDNS-Admin may keep its own copy of the API key, so changing it here could update PowerDNS and leave the DNS admin UI talking with the old one; check that before unlocking."
   vault_pdns_admin_secret_key: "PowerDNS-Admin signs its sessions and may store data encrypted with it; changing it can lock the DNS admin UI out of its own data; check that before unlocking."
   vault_pdns_db_root_password: "MariaDB reads it only when it first creates its database, and nothing in the playbook changes it inside the running database."

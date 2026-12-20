@@ -19,14 +19,14 @@
 </span>
 <details class="acct-edit" data-k="edit:JUDICABOT_PASSWORD">
 <summary class="btn sm">Change</summary>
-<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Judicabot restarts if its configuration changed.
+<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Judicabot restarts if its configuration changed.
 
 A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
 VAR_NAME=vault_judicabot_password
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <label class="small sec" for="v-JUDICABOT_PASSWORD">New value (12-512 characters)</label>
 <p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
@@ -37,7 +37,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data
 </div>
 </form>
 </details>
-<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Judicabot restarts if its configuration changed.
+<form method="post" action="/services/judicabot/auth/JUDICABOT_PASSWORD/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate JUDICABOT_PASSWORD for Judicabot?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Judicabot restarts if its configuration changed.
 
 A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too.
 
@@ -46,7 +46,7 @@ VAR_NAME=vault_judicabot_password
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <button type="submit" class="btn sm">Rotate</button>
 </form>
@@ -293,7 +293,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 <h3>Set Anthropic key</h3>
 <p class="vp-help">Paste the key. It is saved in the vault and never shown again, not even here.</p>
 <p class="vp-help">If no key is set yet, Judicabot restarts once; replacing a key that is already set needs no restart.</p>
-<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and s1-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
 <input class="vp-in mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New key" placeholder="Paste key"/>
 <p class="vp-help">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The key is never echoed back, even in an error.</p>
 <p class="vp-warn" hidden="" data-settings-target="note">
@@ -312,7 +312,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 <input type="hidden" name="_csrf" value=""/>
 <h3>Remove Anthropic key?</h3>
 <p class="vp-help">Removing the key restarts Judicabot once.</p>
-<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and s1-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
 <p class="vp-help">Until a new key is set there is no administration key for this provider.</p>
 <p class="vp-warn" hidden="" data-settings-target="note">
 <span aria-hidden="true">⚠</span>
@@ -331,7 +331,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 <h3>Set Gemini key</h3>
 <p class="vp-help">Paste the key. It is saved in the vault and never shown again, not even here.</p>
 <p class="vp-help">If no key is set yet, Judicabot restarts once; replacing a key that is already set needs no restart.</p>
-<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and s1-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
 <input class="vp-in mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New key" placeholder="Paste key"/>
 <p class="vp-help">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The key is never echoed back, even in an error.</p>
 <p class="vp-warn" hidden="" data-settings-target="note">
@@ -350,7 +350,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 <input type="hidden" name="_csrf" value=""/>
 <h3>Remove Gemini key?</h3>
 <p class="vp-help">Removing the key restarts Judicabot once.</p>
-<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and s1-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
 <p class="vp-help">Until a new key is set there is no administration key for this provider.</p>
 <p class="vp-warn" hidden="" data-settings-target="note">
 <span aria-hidden="true">⚠</span>
@@ -369,7 +369,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 <h3>Set Jev key</h3>
 <p class="vp-help">Paste the key. It is saved in the vault and never shown again, not even here.</p>
 <p class="vp-help">If no key is set yet, Judicabot restarts once; replacing a key that is already set needs no restart.</p>
-<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and s1-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
 <input class="vp-in mono" type="password" name="value" required="" minlength="1" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New key" placeholder="Paste key"/>
 <p class="vp-help">One line, 1-512 characters, only letters, digits and . _ ~ + = : @ % ^ * ! ? , / -. The key is never echoed back, even in an error.</p>
 <p class="vp-warn" hidden="" data-settings-target="note">
@@ -388,7 +388,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 <input type="hidden" name="_csrf" value=""/>
 <h3>Remove Jev key?</h3>
 <p class="vp-help">Removing the key restarts Judicabot once.</p>
-<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and vps-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
+<p class="vp-help">Applies on its own: panel-secrets writes it to the vault and s1-deploy deploys it, which takes a few minutes. Nothing else on this page is part of that deploy.</p>
 <p class="vp-help">Until a new key is set there is no administration key for this provider.</p>
 <p class="vp-warn" hidden="" data-settings-target="note">
 <span aria-hidden="true">⚠</span>

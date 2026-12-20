@@ -32,7 +32,7 @@
 <span class="chip info">
 <span class="lamp pulse">
 </span>Pending</span>
-<span class="sec">Pushed. Waiting for vps-deploy to apply it</span>
+<span class="sec">Pushed. Waiting for s1-deploy to apply it</span>
 <a href="/jobs?job=panel-secrets&amp;build=7">Edit build</a>
 <span class="muted">1 min ago</span>
 </div>
@@ -56,7 +56,7 @@
 </div>
 <details class="acct-edit" data-k="edit:GEMINI_API_KEY">
 <summary class="btn sm">Change</summary>
-<form method="post" action="/services/huella/auth/GEMINI_API_KEY" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change GEMINI_API_KEY for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+<form method="post" action="/services/huella/auth/GEMINI_API_KEY" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change GEMINI_API_KEY for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Huella restarts if its configuration changed.
 
 vault_decabot_gemini_api_key also feeds DecaBot, Brujula, which restart too.
 
@@ -65,7 +65,7 @@ VAR_NAME=vault_decabot_gemini_api_key
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <label class="small sec" for="v-GEMINI_API_KEY">New value (1-512 characters)</label>
 <p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
@@ -96,14 +96,14 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data
 </div>
 <details class="acct-edit" data-k="edit:STRAVA_CLIENT_ID">
 <summary class="btn sm">Change</summary>
-<form method="post" action="/services/huella/auth/STRAVA_CLIENT_ID" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change STRAVA_CLIENT_ID for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+<form method="post" action="/services/huella/auth/STRAVA_CLIENT_ID" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change STRAVA_CLIENT_ID for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Huella restarts if its configuration changed.
 
 A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
 VAR_NAME=vault_strava_client_id
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <label class="small sec" for="v-STRAVA_CLIENT_ID">New value (1-512 characters)</label>
 <p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
@@ -134,14 +134,14 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data
 </div>
 <details class="acct-edit" data-k="edit:STRAVA_CLIENT_SECRET">
 <summary class="btn sm">Change</summary>
-<form method="post" action="/services/huella/auth/STRAVA_CLIENT_SECRET" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change STRAVA_CLIENT_SECRET for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Huella restarts if its configuration changed.
+<form method="post" action="/services/huella/auth/STRAVA_CLIENT_SECRET" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change STRAVA_CLIENT_SECRET for Huella?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Huella restarts if its configuration changed.
 
 A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
 VAR_NAME=vault_strava_client_secret
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <label class="small sec" for="v-STRAVA_CLIENT_SECRET">New value (1-512 characters)</label>
 <p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
@@ -156,6 +156,6 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data
 </div>
 </div>
 <div class="body">
-<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by s1-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
 </div>
 </section>

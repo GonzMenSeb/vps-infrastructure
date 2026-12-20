@@ -42,7 +42,7 @@ export interface Credential {
   user: string | null;
 }
 
-export const HOST_READ_ONLY = "This service runs on the Jenkins host. vps-deploy never applies changes there, so the panel does not edit it.";
+export const HOST_READ_ONLY = "This service runs on the Jenkins host. s1-deploy never applies changes there, so the panel does not edit it.";
 export const NOT_MAPPED = "The manifest does not say which variable renders this key, so the panel cannot edit it.";
 export const NOT_ALLOWLISTED = "The variable is not in the edit allowlist.";
 

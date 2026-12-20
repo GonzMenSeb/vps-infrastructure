@@ -74,12 +74,12 @@ describe("jobs routes", () => {
   test("pages render the running build, queue and rail count from Jenkins", async () => {
     const { app, cookie } = await rig();
     const jobs = await (await app.request("/jobs", { headers: { cookie } })).text();
-    expect(jobs).toContain("vps-deploy");
+    expect(jobs).toContain("s1-deploy");
     expect(jobs).toContain("Waiting for next available executor");
     expect(jobs).toContain('data-rail="jobs">1<');
     const overview = await (await app.request("/", { headers: { cookie } })).text();
     expect(overview).toContain("Building now");
-    expect(overview).toContain("vps-deploy");
+    expect(overview).toContain("s1-deploy");
     const builds = await (await app.request("/services/judicabot?tab=builds", { headers: { cookie } })).text();
     expect(builds).toContain("Run now");
   });
@@ -111,23 +111,23 @@ describe("jobs routes", () => {
 
   test("stop aborts a running build and verifies it", async () => {
     const { post, db } = await rig();
-    const res = await post("/jobs/vps-deploy/39/stop");
+    const res = await post("/jobs/s1-deploy/39/stop");
     expect(res.status).toBe(303);
     const last = db.query<{ outcome: string }, []>("SELECT outcome FROM audit WHERE action = 'jenkins.stop' ORDER BY id DESC").get();
     expect(last?.outcome).toBe("verified");
-    expect((await post("/jobs/vps-deploy/abc/stop")).status).toBe(400);
+    expect((await post("/jobs/s1-deploy/abc/stop")).status).toBe(400);
   });
 
   test("console proxies bounded chunks with the offset headers and needs a session", async () => {
     const { app, cookie } = await rig();
-    expect((await app.request("/jobs/vps-deploy/38/console")).status).toBe(401);
-    const res = await app.request("/jobs/vps-deploy/38/console?start=0", { headers: { cookie } });
+    expect((await app.request("/jobs/s1-deploy/38/console")).status).toBe(401);
+    const res = await app.request("/jobs/s1-deploy/38/console?start=0", { headers: { cookie } });
     expect(res.status).toBe(200);
     expect(Number(res.headers.get("x-text-size"))).toBeGreaterThan(0);
     expect(res.headers.get("x-more-data")).toBeNull();
     expect((await res.text()).includes("Finished:")).toBe(true);
     expect((await app.request("/jobs/nope/1/console", { headers: { cookie } })).status).toBe(404);
-    expect((await app.request("/jobs/vps-deploy/1/console?start=-1", { headers: { cookie } })).status).toBe(400);
+    expect((await app.request("/jobs/s1-deploy/1/console?start=-1", { headers: { cookie } })).status).toBe(400);
   });
 
   test("a dead Jenkins leaves every other page up with a stale or error note", async () => {

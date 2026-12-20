@@ -44,7 +44,7 @@ const schema = z
     HEALTH_MIN_SNAPSHOT_AGE_MS: z.coerce.number().int().positive().default(120000),
     AUDIT_ANON_MAX_ROWS: z.coerce.number().int().positive().default(10_000),
     SECRETS_JOB: z.string().min(1).default("panel-secrets"),
-    SECRETS_APPLY_JOB: z.string().min(1).default("vps-deploy"),
+    SECRETS_APPLY_JOB: z.string().min(1).default("s1-deploy"),
     SECRETS_REAUTH_SECONDS: z.coerce.number().int().positive().default(900),
     SECRETS_REVEAL_SECONDS: z.coerce.number().int().positive().default(20),
     SECRETS_TRACK_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(2400),

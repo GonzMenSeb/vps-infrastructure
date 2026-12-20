@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs jenkins-config-playbook.yml inside the Jenkins controller, from the jenkins-config job. The vault
-# password reaches it in VAULT_PASS (the same ansible-vault-pass credential vps-deploy binds) and is
+# password reaches it in VAULT_PASS (the same ansible-vault-pass credential s1-deploy binds) and is
 # written only to a file in shared memory that is removed on every exit path. Nothing here restarts
 # Jenkins.
 set +x

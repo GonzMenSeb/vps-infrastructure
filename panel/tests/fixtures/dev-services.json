@@ -31,7 +31,7 @@
       "vault_vaultwarden_admin_token"
     ],
     "locked": {
-      "vault_categorizer_api_token": "The Jenkins host keeps a copy as the categorizer-api-token credential, and vps-deploy does not update that host.",
+      "vault_categorizer_api_token": "The Jenkins host keeps a copy as the categorizer-api-token credential, and s1-deploy does not update that host.",
       "vault_categorizer_db_password": "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.",
       "vault_forgejo_admin_password": "The forgejo role creates the administrator with it and signs in to Forgejo's API with it on every run, and nothing changes the account's password, so a new value here fails the deploy.",
       "vault_forgejo_secret_key": "It is an encryption key: Forgejo derives the keys for stored 2FA secrets, webhook headers and mirror credentials from it, and cannot read them after the change.",
@@ -44,7 +44,7 @@
       "vault_miplata_db_password": "Postgres reads it only when it first creates its database, and no role runs ALTER USER for it, so the service would lose access to its database.",
       "vault_miplata_encryption_key": "It is an encryption key: data already encrypted with the old key cannot be read after the change.",
       "vault_miplata_ro_password": "The playbook changes the Postgres role, but Metabase keeps its own copy of the password, written only during its first setup.",
-      "vault_observability_push_token": "The agent on the Jenkins host sends with it and vps-deploy does not update that host, so metrics and logs would stop arriving.",
+      "vault_observability_push_token": "The agent on the Jenkins host sends with it and s1-deploy does not update that host, so metrics and logs would stop arriving.",
       "vault_panel_jenkins_token": "The panel uses it to reach Jenkins, including this edit.",
       "vault_panel_session_secret": "It is the panel's own sign-in, and changing it signs everyone out mid-flow.",
       "vault_pdns_admin_secret_key": "PowerDNS-Admin signs its sessions and may store data encrypted with it; changing it can lock the DNS admin UI out of its own data; check that before unlocking.",
@@ -52,7 +52,7 @@
       "vault_pdns_db_password": "MariaDB reads it only when it first creates its database, and nothing in the playbook changes it inside the running database.",
       "vault_pdns_db_root_password": "MariaDB reads it only when it first creates its database, and nothing in the playbook changes it inside the running database.",
       "vault_zot_htpasswd_hash": "It must change together with vault_zot_registry_password.",
-      "vault_zot_registry_password": "It must change together with vault_zot_htpasswd_hash, the Jenkins registry credential and every docker login, and vps-deploy does not update the Jenkins host."
+      "vault_zot_registry_password": "It must change together with vault_zot_htpasswd_hash, the Jenkins registry credential and every docker login, and s1-deploy does not update the Jenkins host."
     },
     "min_length": {
       "vault_brujula_password": 12,
@@ -76,7 +76,7 @@
       "auth": {
         "env_keys": [],
         "hash": {
-          "note": "The same login protects the Prometheus UI. vps-deploy does not update the Jenkins host's dashboard; run jenkins-playbook.yml for that.",
+          "note": "The same login protects the Prometheus UI. s1-deploy does not update the Jenkins host's dashboard; run jenkins-playbook.yml for that.",
           "user": "admin",
           "var": "traefik_dashboard_auth"
         },
@@ -97,7 +97,7 @@
         "traefik:v3.6.13",
         "nginx:alpine"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "Traefik",
       "playbook": "playbook.yml",
       "role": "traefik",
@@ -151,7 +151,7 @@
         "mariadb:10.11",
         "powerdnsadmin/pda-legacy:0.4.2"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "PowerDNS",
       "playbook": "playbook.yml",
       "role": "dns",
@@ -184,7 +184,7 @@
       "images": [
         "vaultwarden/server:1.35.7"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "Vaultwarden",
       "playbook": "playbook.yml",
       "role": "vaultwarden",
@@ -232,7 +232,7 @@
         "grafana/tempo:2.10.4",
         "prom/alertmanager:v0.32.0"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "Monitoring",
       "playbook": "playbook.yml",
       "role": "monitoring",
@@ -261,7 +261,7 @@
       "images": [
         "ghcr.io/project-zot/zot-linux-amd64:v2.1.16"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "Zot registry",
       "playbook": "playbook.yml",
       "role": "zot",
@@ -365,7 +365,7 @@
         "metabase/metabase:v0.60.1",
         "postgres:16-alpine"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "Metabase",
       "playbook": "playbook.yml",
       "role": "metabase",
@@ -391,7 +391,7 @@
       "images": [
         "ghcr.io/ggml-org/llama.cpp:server"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "LLM inference",
       "playbook": "playbook.yml",
       "role": "llm_inference",
@@ -812,7 +812,7 @@
       "images": [
         "codeberg.org/forgejo/forgejo:15.0.12-rootless"
       ],
-      "jenkins_job": "vps-deploy",
+      "jenkins_job": "s1-deploy",
       "name": "Forgejo",
       "playbook": "playbook.yml",
       "role": "forgejo",

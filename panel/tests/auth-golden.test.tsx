@@ -28,7 +28,7 @@ const secrets = (over: Partial<SecretsView> = {}): SecretsView => ({
   reauthMinutes: 15,
   signedInMinutes: 3,
   job: "panel-secrets",
-  applyJob: "vps-deploy",
+  applyJob: "s1-deploy",
   edits: [],
   deployed: {},
   now: NOW,

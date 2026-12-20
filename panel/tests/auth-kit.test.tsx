@@ -18,7 +18,7 @@ const DEMO = {
   containers: ["demo"],
   images: [],
   hostname: "demo.web.example.test",
-  jenkins_job: "vps-deploy",
+  jenkins_job: "s1-deploy",
   db: [],
   core: false,
   auth: {
@@ -56,7 +56,7 @@ beforeAll(() => {
 });
 
 const secrets = (deployed: Record<string, Deployed>, over: Partial<SecretsView> = {}): SecretsView => ({
-  enabled: true, disabledReason: null, fresh: true, reauthHref: "/x", revealSeconds: 20, reauthMinutes: 15, signedInMinutes: 2, job: "panel-secrets", applyJob: "vps-deploy", edits: [], deployed, now: 1, ...over,
+  enabled: true, disabledReason: null, fresh: true, reauthHref: "/x", revealSeconds: 20, reauthMinutes: 15, signedInMinutes: 2, job: "panel-secrets", applyJob: "s1-deploy", edits: [], deployed, now: 1, ...over,
 });
 
 const page = async (deployed: Record<string, Deployed>, over: Partial<SecretsView> = {}) => {

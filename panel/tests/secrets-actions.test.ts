@@ -55,7 +55,7 @@ beforeAll(async () => {
       if (u.pathname === "/job/panel-secrets/api/json") return fake.job ? Response.json(fake.job) : new Response("nf", { status: 404 });
       if (u.pathname === "/queue/item/77/api/json") return fake.queue === "gone" ? new Response("nf", { status: 404 }) : Response.json(fake.queue);
       if (u.pathname === "/job/panel-secrets/5/api/json") return Response.json(fake.build);
-      if (u.pathname === "/job/vps-deploy/api/json") return Response.json(fake.apply);
+      if (u.pathname === "/job/s1-deploy/api/json") return Response.json(fake.apply);
       return new Response("nf", { status: 404 });
     },
   });
@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 const make = (o: Partial<ConstructorParameters<typeof SecretActions>[0]> = {}) =>
-  new SecretActions({ client, db, manifest, job: "panel-secrets", applyJob: "vps-deploy", trackTimeoutMs: 40 * 60_000, envRoot: root, hashCost: 4, now: () => clock, ...o });
+  new SecretActions({ client, db, manifest, job: "panel-secrets", applyJob: "s1-deploy", trackTimeoutMs: 40 * 60_000, envRoot: root, hashCost: 4, now: () => clock, ...o });
 
 const audits = () => db.query<{ actor: string; action: string; target: string; outcome: string; detail: string | null }, []>("SELECT actor, action, target, outcome, detail FROM audit ORDER BY id").all();
 const row = (a: SecretActions, id = 1) => a.store.get(id)!;
@@ -225,7 +225,7 @@ describe("tracking", () => {
     expect(row(a)).toMatchObject({ stage: "applied", deploy_build: 41, message: null });
     expect(a.store.active()).toEqual([]);
     expect(audits().map((x) => x.outcome)).toEqual(["requested", "queued", "applied"]);
-    expect(audits().at(-1)!.detail).toBe("var=vault_decabot_password; panel-secrets #5; vps-deploy #41");
+    expect(audits().at(-1)!.detail).toBe("var=vault_decabot_password; panel-secrets #5; s1-deploy #41");
     expect(JSON.stringify(audits())).not.toContain(SECRET);
   });
 
@@ -281,7 +281,7 @@ describe("tracking", () => {
     fake.apply = { builds: [other(42, 5_040_000, null, true), other(41, 5_031_000, "SUCCESS"), other(40, 5_029_999, "SUCCESS")] };
     await a.tick();
     expect(row(a)).toMatchObject({ stage: "applied", deploy_build: 41 });
-    expect(row(a).message).toContain("vps-deploy #41 started after the commit was pushed");
+    expect(row(a).message).toContain("s1-deploy #41 started after the commit was pushed");
   });
 
   test("a failed deploy says the change is committed but not applied", async () => {
@@ -295,7 +295,7 @@ describe("tracking", () => {
     await a.tick();
     expect(row(a)).toMatchObject({ stage: "failed", deploy_build: 41 });
     expect(row(a).message).toContain("committed (0123456)");
-    expect(row(a).message).toContain("vps-deploy #41 finished as FAILURE");
+    expect(row(a).message).toContain("s1-deploy #41 finished as FAILURE");
   });
 
   test("Jenkins being unreachable keeps the stage, and the change is given up on after the timeout", async () => {
@@ -415,9 +415,9 @@ describe("the edit history table", () => {
         var_name TEXT NOT NULL, actor TEXT NOT NULL, stage TEXT NOT NULL, queue_id INTEGER, edit_build INTEGER, commit_sha TEXT, edit_done_at INTEGER, deploy_build INTEGER, message TEXT);
       INSERT INTO secret_edits (created_at, updated_at, service, cred, var_name, actor, stage) VALUES (1, 1, 'decabot', 'DECABOT_PASSWORD', 'vault_decabot_password', 'owner', 'applied');
     `);
-    const a = new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "vps-deploy", trackTimeoutMs: 1000, now: () => 5 });
+    const a = new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "s1-deploy", trackTimeoutMs: 1000, now: () => 5 });
     expect(a.store.get(1)).toMatchObject({ op: "set", stage: "applied" });
-    new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "vps-deploy", trackTimeoutMs: 1000, now: () => 5 });
+    new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "s1-deploy", trackTimeoutMs: 1000, now: () => 5 });
   });
 });
 
@@ -562,7 +562,7 @@ describe("batch", () => {
     const old = openDb(":memory:");
     old.exec(`CREATE TABLE secret_edits (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, service TEXT NOT NULL, cred TEXT NOT NULL, var_name TEXT NOT NULL, actor TEXT NOT NULL, op TEXT NOT NULL DEFAULT 'set', stage TEXT NOT NULL, queue_id INTEGER, edit_build INTEGER, commit_sha TEXT, edit_done_at INTEGER, deploy_build INTEGER, message TEXT);
       INSERT INTO secret_edits (created_at, updated_at, service, cred, var_name, actor, stage) VALUES (1, 1, 'decabot', 'DECABOT_PASSWORD', 'vault_decabot_password', 'owner', 'applied');`);
-    const a = new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "vps-deploy", trackTimeoutMs: 1000, envRoot: root });
+    const a = new SecretActions({ client, db: old, manifest, job: "panel-secrets", applyJob: "s1-deploy", trackTimeoutMs: 1000, envRoot: root });
     expect(a.store.get(1)).toMatchObject({ stage: "applied", batch_id: null });
   });
 });

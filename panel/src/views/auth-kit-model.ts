@@ -259,7 +259,7 @@ export function buildKit(input: ViewInput, svc: Service, creds: Credential[], _g
   const labelOf = new Map<string, string>();
   const hood: HoodRow[] = [];
   const job = v?.job ?? "panel-secrets";
-  const applyJob = v?.applyJob ?? "vps-deploy";
+  const applyJob = v?.applyJob ?? "s1-deploy";
 
   let strip: KitVM["strip"] = null;
   if (svc.auth.strip) {

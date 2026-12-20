@@ -363,7 +363,7 @@ describe("the jobs page", () => {
       ttlMs: 5000,
       noRun: ["panel-secrets"],
       snapshot: {
-        data: { jobs: ["panel-secrets", "vps-deploy"], builds: [], queue: [], executors: null, parameterized: ["panel-secrets"] },
+        data: { jobs: ["panel-secrets", "s1-deploy"], builds: [], queue: [], executors: null, parameterized: ["panel-secrets"] },
         fetchedAt: Date.now(),
         hash: "h",
         breaker: "closed",
@@ -372,7 +372,7 @@ describe("the jobs page", () => {
     } as never;
     const vm = buildJobs({ ...base, csrf: "tok", jenkins: view });
     expect(vm.jobs.find((j) => j.name === "panel-secrets")!.run).toBeNull();
-    expect(vm.jobs.find((j) => j.name === "vps-deploy")!.run).not.toBeNull();
+    expect(vm.jobs.find((j) => j.name === "s1-deploy")!.run).not.toBeNull();
   });
 });
 

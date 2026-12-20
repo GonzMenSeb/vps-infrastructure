@@ -1,7 +1,7 @@
 """Tailscale API v2 client for explicit enrollment and host replacement. Standard library only.
 
 It is used by mint_key.py and replace.py, both run by hand from a trusted controller. Nothing that CI,
-vps-deploy, the panel or a role runs may import or call it. The OAuth client secret is read from a file
+s1-deploy, the panel or a role runs may import or call it. The OAuth client secret is read from a file
 (or an inherited descriptor), is never placed in argv, the environment, a log or an error, and every
 message that leaves this module goes through Redactor.
 """

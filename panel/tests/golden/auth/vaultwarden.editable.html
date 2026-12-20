@@ -28,14 +28,14 @@
 </div>
 <details class="acct-edit" data-k="edit:ADMIN_TOKEN">
 <summary class="btn sm">Change</summary>
-<form method="post" action="/services/vaultwarden/auth/ADMIN_TOKEN" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change ADMIN_TOKEN for Vaultwarden?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Vaultwarden restarts if its configuration changed.
+<form method="post" action="/services/vaultwarden/auth/ADMIN_TOKEN" class="editform" data-turbo="false" data-controller="csrf-field confirm secret-gen" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Change ADMIN_TOKEN for Vaultwarden?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes the new value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Vaultwarden restarts if its configuration changed.
 
 A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too." data-confirm-request-value="POST /job/panel-secrets/buildWithParameters
 VAR_NAME=vault_vaultwarden_admin_token
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Save and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <label class="small sec" for="v-ADMIN_TOKEN">New value (12-512 characters)</label>
 <p class="hint">Only letters, digits and . _ ~ + = : @ % ^ * ! ? , / - are allowed. Other characters would be rewritten or cut off when the service reads its configuration.</p>
@@ -46,7 +46,7 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Save and apply" data
 </div>
 </form>
 </details>
-<form method="post" action="/services/vaultwarden/auth/ADMIN_TOKEN/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate ADMIN_TOKEN for Vaultwarden?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers vps-deploy, which applies it, and Vaultwarden restarts if its configuration changed.
+<form method="post" action="/services/vaultwarden/auth/ADMIN_TOKEN/rotate" class="inline acct-rotate" data-turbo="false" data-controller="csrf-field confirm" data-action="submit-&gt;csrf-field#fill submit-&gt;confirm#ask" data-confirm-title-value="Rotate ADMIN_TOKEN for Vaultwarden?" data-confirm-body-value="Nothing changes yet. The panel starts panel-secrets, which writes a new random value to vault.yml and pushes it to main. That push triggers s1-deploy, which applies it, and Vaultwarden restarts if its configuration changed.
 
 A service that keeps its own copy of the secret (a database user, a registered OAuth app, a third-party account) keeps the old one until it is changed there too.
 
@@ -55,7 +55,7 @@ VAR_NAME=vault_vaultwarden_admin_token
 VAR_VALUE=(hidden)
 
 Then: commit vault.yml and push to main
-Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
+Then: s1-deploy builds that commit" data-confirm-ok-value="Rotate and apply" data-confirm-danger-value="false">
 <input type="hidden" name="_csrf" value=""/>
 <button type="submit" class="btn sm">Rotate</button>
 </form>
@@ -63,6 +63,6 @@ Then: vps-deploy builds that commit" data-confirm-ok-value="Rotate and apply" da
 </div>
 </div>
 <div class="body">
-<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by vps-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
+<p class="hint">Showing a value reads it from the service&#39;s .env and hides it again after 20 seconds. A change is written to the repo by panel-secrets and applied by s1-deploy, so it takes a few minutes and the service restarts when it lands. Every show and change is recorded without the value.</p>
 </div>
 </section>

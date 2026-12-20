@@ -38,7 +38,7 @@ beforeAll(() => {
       if (u.pathname === "/computer/api/json") return Response.json({ busyExecutors: 1, totalExecutors: 2 });
       const m = /^\/job\/([^/]+)\/(\d+)\/logText\/progressiveText$/.exec(u.pathname);
       if (m) {
-        if (m[1] !== "vps-deploy") return new Response("nf", { status: 404 });
+        if (m[1] !== "s1-deploy") return new Response("nf", { status: 404 });
         const start = Number(u.searchParams.get("start"));
         const bytes = Buffer.from(consoleText);
         const slice = bytes.subarray(Math.min(start, bytes.length));
@@ -65,7 +65,7 @@ describe("parseJobs against the live-captured fixture", () => {
 
   test("lists every job, sorted, builds newest first", () => {
     expect(jobs.map((j) => j.name)).toEqual([
-      "brujula-deploy", "categorizer-deploy", "decabot-deploy", "huella-deploy", "judicabot-deploy", "miplata-deploy", "vps-deploy",
+      "brujula-deploy", "categorizer-deploy", "decabot-deploy", "huella-deploy", "judicabot-deploy", "miplata-deploy", "s1-deploy",
     ]);
     for (const j of jobs) expect(j.builds.map((b) => b.number)).toEqual([...j.builds.map((b) => b.number)].sort((a, b) => b - a));
     expect(job("categorizer-deploy").builds).toHaveLength(10);
@@ -75,18 +75,18 @@ describe("parseJobs against the live-captured fixture", () => {
     const b = job("judicabot-deploy").builds[0]!;
     expect(b).toMatchObject({ number: 5, result: "SUCCESS", building: false, sha: "c19ab44", description: "c19ab44", estimatedMs: 86831 });
     expect(b.durationMs).toBe(99721);
-    expect(job("vps-deploy").builds.find((x) => x.result === "FAILURE")?.number).toBe(37);
-    expect(job("vps-deploy").lastCompleted).toEqual({ number: 38, result: "SUCCESS" });
+    expect(job("s1-deploy").builds.find((x) => x.result === "FAILURE")?.number).toBe(37);
+    expect(job("s1-deploy").lastCompleted).toEqual({ number: 38, result: "SUCCESS" });
   });
 
   test("classifies triggers and de-duplicates nothing it should not", () => {
-    expect(job("vps-deploy").builds[0]!.trigger).toEqual({ kind: "manual", label: "Started by user admin", user: "admin" });
+    expect(job("s1-deploy").builds[0]!.trigger).toEqual({ kind: "manual", label: "Started by user admin", user: "admin" });
     expect(job("decabot-deploy").builds[0]!.trigger).toMatchObject({ kind: "push", user: null });
   });
 
   test("reports boolean parameters only, and parameter definitions", () => {
     expect(job("judicabot-deploy").parameterNames).toEqual(["FORCE_DEPLOY"]);
-    expect(job("vps-deploy").parameterNames).toEqual([]);
+    expect(job("s1-deploy").parameterNames).toEqual([]);
     expect(job("judicabot-deploy").builds[1]!.params).toEqual([{ name: "FORCE_DEPLOY", value: "true" }]);
   });
 
@@ -194,48 +194,48 @@ describe("console", () => {
   test("returns text, next offset and more flag from headers", async () => {
     consoleText = `Started by user ${NOTE}admin\nline 2\n`;
     consoleMore = true;
-    const first = await fetchConsole(client, "vps-deploy", 38, 0);
+    const first = await fetchConsole(client, "s1-deploy", 38, 0);
     expect(first.text).toBe("Started by user admin\nline 2\n");
     expect(first.nextOffset).toBe(Buffer.byteLength(consoleText));
     expect(first.more).toBe(true);
     consoleText += "line 3\n";
     consoleMore = false;
-    const next = await fetchConsole(client, "vps-deploy", 38, first.nextOffset);
+    const next = await fetchConsole(client, "s1-deploy", 38, first.nextOffset);
     expect(next).toEqual({ text: "line 3\n", nextOffset: Buffer.byteLength(consoleText), more: false });
     expect(seen.at(-1)?.path).toContain(`start=${first.nextOffset}`);
   });
 
   test("offsets are bytes, not characters", async () => {
     consoleText = "é✓\n";
-    const r = await fetchConsole(client, "vps-deploy", 1, 0);
+    const r = await fetchConsole(client, "s1-deploy", 1, 0);
     expect(r.nextOffset).toBe(6);
-    const tail = await fetchConsole(client, "vps-deploy", 1, r.nextOffset);
+    const tail = await fetchConsole(client, "s1-deploy", 1, r.nextOffset);
     expect(tail.text).toBe("");
     expect(tail.nextOffset).toBe(6);
   });
 
   test("negative start reads the tail", async () => {
     consoleText = "0123456789";
-    const r = await fetchConsole(client, "vps-deploy", 1, -4);
+    const r = await fetchConsole(client, "s1-deploy", 1, -4);
     expect(r).toEqual({ text: "6789", nextOffset: 10, more: false });
-    const all = await fetchConsole(client, "vps-deploy", 1, -999);
+    const all = await fetchConsole(client, "s1-deploy", 1, -999);
     expect(all.text).toBe("0123456789");
   });
 
   test("a chunk over the cap is cut on a character boundary and flagged as more", async () => {
     consoleText = "a✓b✓c";
-    const r = await fetchConsole(client, "vps-deploy", 1, 0, { maxBytes: 6 });
+    const r = await fetchConsole(client, "s1-deploy", 1, 0, { maxBytes: 6 });
     expect(r.text).toBe("a✓b");
     expect(r.nextOffset).toBe(5);
     expect(r.more).toBe(true);
-    const rest = await fetchConsole(client, "vps-deploy", 1, r.nextOffset);
+    const rest = await fetchConsole(client, "s1-deploy", 1, r.nextOffset);
     expect(r.text + rest.text).toBe(consoleText);
   });
 
   test("validates inputs and maps a missing build to JenkinsError 404", async () => {
     await expect(fetchConsole(client, "../x", 1, 0)).rejects.toThrow("invalid job name");
-    await expect(fetchConsole(client, "vps-deploy", 0, 0)).rejects.toThrow("invalid build number");
-    await expect(fetchConsole(client, "vps-deploy", 1, 1.5)).rejects.toThrow("invalid offset");
+    await expect(fetchConsole(client, "s1-deploy", 0, 0)).rejects.toThrow("invalid build number");
+    await expect(fetchConsole(client, "s1-deploy", 1, 1.5)).rejects.toThrow("invalid offset");
     await expect(fetchConsole(client, "other-job", 1, 0)).rejects.toMatchObject({ status: 404 });
   });
 });

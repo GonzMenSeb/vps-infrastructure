@@ -1,6 +1,6 @@
 # Enrollment and host replacement
 
-Run by hand from the operator's controller. Nothing here is called by CI, `vps-deploy`, a role, the panel or a Jenkins job, and `tests/tailnet-enroll-gate.sh` fails if one starts to be. The panel shows the state of a replacement and the next safe command; it never runs them.
+Run by hand from the operator's controller. Nothing here is called by CI, `s1-deploy`, a role, the panel or a Jenkins job, and `tests/tailnet-enroll-gate.sh` fails if one starts to be. The panel shows the state of a replacement and the next safe command; it never runs them.
 
 | File | What it is |
 | --- | --- |
@@ -161,4 +161,4 @@ Text blocks for `tailnet-runbook.md` and `CLAUDE.md`, to merge as the parent see
 
 **Runbook section 11, replacement row:** `replace.py abort` before `retire` deletes only the candidate; `replace.py recover` after it restores the old device's name and tags from the snapshot and retires the candidate; neither deletes the old device; a lost source cannot be recovered.
 
-**CLAUDE.md, a paragraph for the tailnet section:** `infra/tailnet/enroll/` holds the only code that mints Tailscale keys or changes device tags and names: `mint_key.py` (what `tailscale-enroll-playbook.yml` runs when no key file is given) and `replace.py` (the replacement workflow). Both are by-hand, refuse in CI (`CI`, `JENKINS_URL`, `BUILD_ID`, `GITHUB_ACTIONS`) and without a terminal, read the OAuth client secret from a 0600 file outside the repo, and never put a secret in argv, output or the state file. No Jenkinsfile, JCasC job, panel path, playbook run by `vps-deploy` or role may reference them; `tests/tailnet-enroll-gate.sh` (run by `tests/tailnet-gate.sh`) checks that, and `tests/tailnet-replace-lab.sh` is the by-hand rehearsal.
+**CLAUDE.md, a paragraph for the tailnet section:** `infra/tailnet/enroll/` holds the only code that mints Tailscale keys or changes device tags and names: `mint_key.py` (what `tailscale-enroll-playbook.yml` runs when no key file is given) and `replace.py` (the replacement workflow). Both are by-hand, refuse in CI (`CI`, `JENKINS_URL`, `BUILD_ID`, `GITHUB_ACTIONS`) and without a terminal, read the OAuth client secret from a 0600 file outside the repo, and never put a secret in argv, output or the state file. No Jenkinsfile, JCasC job, panel path, playbook run by `s1-deploy` or role may reference them; `tests/tailnet-enroll-gate.sh` (run by `tests/tailnet-gate.sh`) checks that, and `tests/tailnet-replace-lab.sh` is the by-hand rehearsal.

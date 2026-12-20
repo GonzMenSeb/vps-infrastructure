@@ -2871,7 +2871,7 @@
   },
   {
    "_class": "org.jenkinsci.plugins.workflow.job.WorkflowJob",
-   "name": "vps-deploy",
+   "name": "s1-deploy",
    "buildable": true,
    "builds": [
     {

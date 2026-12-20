@@ -84,8 +84,8 @@ The order that cannot strand production is: `make up`, `make backup`, `make migr
 
 Before and during this, `main` is the hazard:
 
-- No push to `main`, and no `panel-secrets` edit, from `make backup` until step 4 is merged. `vps-deploy` runs `main`'s code and `main`'s `vault.yml`. While `main` holds the old address, it deploys to the old server and `cloudflare_dns` points `ns1` back at it.
-- The Metabase and LLM changes must reach `main` before any push does, or `vps-deploy` runs the old roles and starts both again.
+- No push to `main`, and no `panel-secrets` edit, from `make backup` until step 4 is merged. `s1-deploy` runs `main`'s code and `main`'s `vault.yml`. While `main` holds the old address, it deploys to the old server and `cloudflare_dns` points `ns1` back at it.
+- The Metabase and LLM changes must reach `main` before any push does, or `s1-deploy` runs the old roles and starts both again.
 - `vault.yml` is encrypted whole, so it cannot be merged. A `panel-secrets` commit landing in the meantime means redoing one side by hand.
 
 Rollback, before `make retire`:

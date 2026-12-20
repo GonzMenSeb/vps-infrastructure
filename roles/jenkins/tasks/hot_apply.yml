@@ -84,8 +84,8 @@
         msg: "The file Jenkins last applied has no local user 'admin': apply the configuration by hand with jenkins-playbook.yml."
       when: jenkins_admin_password_read is failed
 
-    - name: Wait until vps-deploy is neither running nor queued
-      command: "{{ jenkins_reload_script }} busy vps-deploy"
+    - name: Wait until s1-deploy is neither running nor queued
+      command: "{{ jenkins_reload_script }} busy s1-deploy"
       environment:
         JCASC_PASSWORD: "{{ jenkins_live_admin_password }}"
         JCASC_URL: "{{ jenkins_loopback_url }}"
@@ -97,24 +97,24 @@
       delay: 20
       ignore_errors: true
 
-    - name: Stop when Jenkins could not say whether vps-deploy is running
+    - name: Stop when Jenkins could not say whether s1-deploy is running
       fail:
-        msg: "Could not read the state of vps-deploy: {{ jenkins_deploy_busy.stderr | default('') | truncate(400) }}"
+        msg: "Could not read the state of s1-deploy: {{ jenkins_deploy_busy.stderr | default('') | truncate(400) }}"
       when: jenkins_deploy_busy.rc | default(2) not in [0, 1]
 
-    - name: Stop when vps-deploy never finished
+    - name: Stop when s1-deploy never finished
       fail:
         msg: >-
-          vps-deploy was still running or queued after {{ (jenkins_config_idle_retries | int * 20 / 60) | round | int }}
+          s1-deploy was still running or queued after {{ (jenkins_config_idle_retries | int * 20 / 60) | round | int }}
           minutes, so nothing was applied. The next push to main that touches a Jenkins input runs this job again, or
           run jenkins-playbook.yml by hand when no build is running.
       when: jenkins_deploy_busy.rc | default(2) == 0
 
-    - name: Say whether the apply had to wait for vps-deploy
+    - name: Say whether the apply had to wait for s1-deploy
       debug:
         msg: >-
-          {{ 'Waited for vps-deploy: it was idle at check ' ~ jenkins_deploy_busy.attempts
-             if (jenkins_deploy_busy.attempts | default(1) | int) > 1 else 'vps-deploy was already idle.' }}
+          {{ 'Waited for s1-deploy: it was idle at check ' ~ jenkins_deploy_busy.attempts
+             if (jenkins_deploy_busy.attempts | default(1) | int) > 1 else 's1-deploy was already idle.' }}
 
     - name: Render the candidate beside the live file
       template:

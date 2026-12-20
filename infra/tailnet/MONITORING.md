@@ -151,7 +151,7 @@ passed, 1 a check failed or was skipped, 2 bad usage, 3 a result could not be re
 
 ## Enabling and rolling back
 
-Enable on s1: merge, then the normal `vps-deploy` (the role is already in `playbook.yml`; `host_vars/s1.yml` carries
+Enable on s1: merge, then the normal `s1-deploy` (the role is already in `playbook.yml`; `host_vars/s1.yml` carries
 `tailscale_reporting_enabled: true`). Re-apply only the stage with `ansible-playbook playbook.yml --tags tailscale_reporting`
 (after `--check --diff`). Enable on w1 by hand: `ansible-playbook w1-playbook.yml --tags tailscale_reporting -e tailscale_reporting_enabled=true -e tailscale_enabled=true --check --diff`, then the real run, then `tests/w1-health-check.yml`.
 Pins are optional: without `vault_tailscale_<host>_node_id_sha256` the identity is reported unpinned and identity checks

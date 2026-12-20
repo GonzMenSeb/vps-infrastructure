@@ -8,7 +8,7 @@ TAILNET_ENROLL_CLIENT_ID and TAILNET_ENROLL_CLIENT_SECRET_FILE (or TAILNET_ENROL
 secret never appears in argv, stdout or an error. Refused, with a one-line reason and exit status 2 and no
 network call: a TTL above 3600 seconds, a tag outside allowed-tags, more than one tag, a reusable or
 ephemeral key, a secret file that group or others can read, a CI environment, and (unless
---yes-i-am-the-operator) no terminal. Never run by CI, vps-deploy, the panel or a role.
+--yes-i-am-the-operator) no terminal. Never run by CI, s1-deploy, the panel or a role.
 """
 import argparse
 import os

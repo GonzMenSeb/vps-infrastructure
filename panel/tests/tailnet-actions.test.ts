@@ -64,7 +64,7 @@ beforeAll(() => {
       if (u.pathname === "/queue/item/88/api/json") return fake.queue === "gone" ? new Response("nf", { status: 404 }) : Response.json(fake.queue);
       if (u.pathname === "/job/panel-tailnet/6/api/json") return Response.json(fake.build);
       if (u.pathname === "/job/panel-tailnet/6/logText/progressiveText") return new Response(fake.log, { headers: { "x-text-size": String(fake.log.length) } });
-      if (u.pathname === "/job/vps-deploy/api/json") return Response.json(fake.apply);
+      if (u.pathname === "/job/s1-deploy/api/json") return Response.json(fake.apply);
       return new Response("nf", { status: 404 });
     },
   });
@@ -93,7 +93,7 @@ const make = (o: Partial<ConstructorParameters<typeof TailnetActions>[0]> = {}) 
     observed: () => obs,
     secret: SECRET,
     job: "panel-tailnet",
-    applyJob: "vps-deploy",
+    applyJob: "s1-deploy",
     github,
     reviewTtlMs: 15 * 60_000,
     trackTimeoutMs: 40 * 60_000,

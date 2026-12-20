@@ -95,8 +95,8 @@ export const STAGE_TEXT: Record<EditStage, { state: PendingState; text: string }
   starting: { state: "pending", text: "Sending to Jenkins" },
   queued: { state: "pending", text: "Waiting for a Jenkins executor" },
   editing: { state: "pending", text: "Writing the change and pushing to main" },
-  deploying: { state: "pending", text: "Pushed. Waiting for vps-deploy to apply it" },
-  applied: { state: "applied", text: "Applied by vps-deploy" },
+  deploying: { state: "pending", text: "Pushed. Waiting for s1-deploy to apply it" },
+  applied: { state: "applied", text: "Applied by s1-deploy" },
   unchanged: { state: "unchanged", text: "No change" },
   failed: { state: "failed", text: "Failed" },
   unverified: { state: "unverified", text: "Outcome unknown" },
@@ -135,14 +135,14 @@ function request(v: SecretsView | null, c: Credential, op: "set" | "rotate" | "c
     `VAR_VALUE=${value}`,
     "",
     op === "clear" ? `Then: set the line in ${file} to an empty string and push to main` : `Then: commit ${file} and push to main`,
-    `Then: ${v?.applyJob ?? "vps-deploy"} builds that commit`,
+    `Then: ${v?.applyJob ?? "s1-deploy"} builds that commit`,
   ].join("\n");
 }
 
 function dialog(v: SecretsView | null, svc: Service, c: Credential, rotate: boolean): Dialog {
   const also = c.alsoUsedBy.map((s) => s.name);
   const lines = [
-    `Nothing changes yet. The panel starts ${v?.job ?? "panel-secrets"}, which writes ${rotate ? "a new random value" : "the new value"} to ${c.source === "hash" ? "group_vars/all.yml" : "vault.yml"} and pushes it to main. That push triggers ${v?.applyJob ?? "vps-deploy"}, which applies it, and ${svc.name} restarts if its configuration changed.`,
+    `Nothing changes yet. The panel starts ${v?.job ?? "panel-secrets"}, which writes ${rotate ? "a new random value" : "the new value"} to ${c.source === "hash" ? "group_vars/all.yml" : "vault.yml"} and pushes it to main. That push triggers ${v?.applyJob ?? "s1-deploy"}, which applies it, and ${svc.name} restarts if its configuration changed.`,
   ];
   if (also.length) lines.push(`${c.var} also feeds ${also.join(", ")}, which restart too.`);
   if (c.note) lines.push(c.note);
