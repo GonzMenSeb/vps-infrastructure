@@ -1,0 +1,4 @@
+{
+  "group:admins": ["member-admin-1"],
+  "group:operators": ["member-operator-1"]
+}

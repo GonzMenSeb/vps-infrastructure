@@ -1,0 +1,9 @@
+tailnet       = "example.com"
+rollout_stage = 1
+
+group_members = {
+  "group:operators" = ["user@example.com"]
+  "group:admins"    = ["admin@example.com"]
+}
+
+adopted_live_policy_file = "/home/EXAMPLE/.local/state/tailnet-policy/live-policy.json"

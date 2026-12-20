@@ -1,0 +1,55 @@
+{
+  "acls": [
+    {
+      "action": "accept",
+      "src": [
+        "*"
+      ],
+      "dst": [
+        "*:*"
+      ]
+    }
+  ],
+  "groups": {
+    "group:legacy-team": [
+      "member-live-1"
+    ],
+    "group:admins": [
+      "member-live-admin"
+    ]
+  },
+  "tagOwners": {
+    "tag:server": [
+      "group:legacy-team"
+    ]
+  },
+  "hosts": {
+    "example-host": "192.0.2.10"
+  },
+  "ssh": [
+    {
+      "action": "check",
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "autogroup:self"
+      ],
+      "users": [
+        "autogroup:nonroot",
+        "root"
+      ]
+    }
+  ],
+  "nodeAttrs": [
+    {
+      "target": [
+        "autogroup:member"
+      ],
+      "attr": [
+        "funnel"
+      ]
+    }
+  ],
+  "randomizeClientPort": true
+}

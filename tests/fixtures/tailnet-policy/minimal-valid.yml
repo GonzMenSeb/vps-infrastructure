@@ -1,0 +1,31 @@
+schema_version: 1
+
+groups:
+  group:ops: {description: "operators"}
+
+tags:
+  tag:app: {role: production, owners: [group:ops], legacy: false}
+  tag:worker: {role: agent, owners: [group:ops], legacy: false}
+  tag:old: {role: integration, owners: [group:ops], legacy: true}
+
+grants:
+  - {id: ops-to-worker, src: [group:ops], dst: [tag:worker], proto: tcp, ports: [22]}
+
+ssh_rules:
+  - {id: ops-ssh-worker, src: [group:ops], dst: [tag:worker], users: [ubuntu], action: accept}
+
+legacy_rules:
+  - {id: allow-all, src: ["*"], dst: ["*"], proto: any, ports: ["*"]}
+
+exceptions: []
+
+tests:
+  accept:
+    - {src: "group:ops", dst: "tag:worker", proto: tcp, port: 22}
+  deny:
+    - {src: "tag:worker", dst: "tag:app", proto: tcp, port: 22, from_stage: 2}
+  ssh_accept:
+    - {src: "group:ops", dst: "tag:worker", user: ubuntu}
+  ssh_deny:
+    - {src: "group:ops", dst: "tag:worker", user: root}
+    - {src: "group:ops", dst: "tag:app", user: ubuntu}
