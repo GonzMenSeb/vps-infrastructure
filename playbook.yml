@@ -10,6 +10,7 @@
   # without replaying the whole box; they do NOT make the order safe to ignore.
   roles:
     - { role: base, tags: [base] }
+    - { role: tailscale, tags: [tailscale] }
     - { role: docker, tags: [docker] }
     - { role: traefik, tags: [traefik] }
     - { role: dns, tags: [dns] }

@@ -1,0 +1,36 @@
+---
+- name: Observe the Tailscale state without changing anything
+  block:
+    - name: Run the read-only observer
+      command:
+        argv:
+          - "{{ tailscale_python }}"
+          - -I
+          - -c
+          - "{{ lookup('file', 'tailnet_observe.py') }}"
+        stdin: "{{ tailscale_observe_request | to_json }}"
+      register: tailscale_observe_run
+      changed_when: false
+      check_mode: false
+
+    - name: Keep the observation
+      set_fact:
+        "{{ tailscale_obs_fact | default('tailscale_obs') }}": "{{ tailscale_observe_run.stdout | from_json }}"
+  rescue:
+    - name: Stop when the observer cannot run in strict mode
+      fail:
+        msg: The Tailscale observer could not run on {{ inventory_hostname }}
+      when: tailscale_strict | bool
+
+    - name: Record that the observer could not run
+      set_fact:
+        "{{ tailscale_obs_fact | default('tailscale_obs') }}":
+          schema: 1
+          state: unknown
+          reason: observer_failed
+          next_action: investigate_identity
+          identity: {pinned: false, node_id_fp: null, match: null}
+          key: {state: unknown, expires_in_seconds: null}
+          settings: {}
+          plan: []
+          warnings: [observer_failed]

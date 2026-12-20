@@ -1,0 +1,69 @@
+---
+# Explicit enrollment of one new host. Never part of vps-deploy: run it from a trusted controller, one host at a
+# time, with a single-use key that something else minted and wrote to a private file (mode 0600, outside the repo).
+# The key is read here, held in memory for the enrollment play and handed to the host on stdin.
+#   ansible-playbook tailscale-enroll-playbook.yml -e tailscale_enroll_hosts=w1 \
+#     -e "tailscale_enroll_confirm='enroll w1'" -e tailscale_enroll_key_file=<private file> --check   # then the real run
+- name: Read a single-use enrollment key on the controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require exactly one named host and a private key file
+      assert:
+        that:
+          - tailscale_enroll_hosts is defined
+          - tailscale_enroll_hosts in groups['all']
+          - "',' not in tailscale_enroll_hosts"
+          - tailscale_enroll_confirm | default('') == 'enroll ' ~ tailscale_enroll_hosts
+          - tailscale_enroll_key_file is defined
+        fail_msg: >-
+          Name one inventory host in tailscale_enroll_hosts, confirm it with tailscale_enroll_confirm="enroll <host>"
+          and give the single-use key as a private file in tailscale_enroll_key_file
+        quiet: true
+
+    - name: Look at the key file
+      stat:
+        path: "{{ tailscale_enroll_key_file }}"
+      register: tailscale_key_stat
+
+    - name: Require a private key file
+      assert:
+        that:
+          - tailscale_key_stat.stat.exists
+          - tailscale_key_stat.stat.mode in ['0600', '0400']
+          - tailscale_key_stat.stat.size > 0
+          - tailscale_key_stat.stat.size < 512
+        fail_msg: The key file must exist, hold one key and be readable by its owner only (mode 0600)
+        quiet: true
+
+    - name: Read the key
+      slurp:
+        src: "{{ tailscale_enroll_key_file }}"
+      register: tailscale_key_file
+      check_mode: false
+      no_log: true
+
+    - name: Hold the key in memory for the enrollment play only
+      add_host:
+        name: tailscale_key_holder
+        groups: [tailscale_key_holders]
+        tailscale_minted_key: "{{ tailscale_key_file.content | b64decode | trim }}"
+      changed_when: false
+      no_log: true
+
+- name: Enroll the host
+  hosts: "{{ tailscale_enroll_hosts }}"
+  become: true
+  vars_files:
+    - vault.yml
+  vars:
+    tailscale_enabled: true
+    tailscale_mode: adopt
+    tailscale_strict: true
+    tailscale_enroll: true
+    tailscale_expose_pin: true
+    tailscale_enroll_auth_key: "{{ hostvars['tailscale_key_holder']['tailscale_minted_key'] }}"
+  roles:
+    - tailscale

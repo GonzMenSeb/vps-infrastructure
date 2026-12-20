@@ -30,3 +30,12 @@
           # HELP vps_last_deploy_timestamp_seconds Unix timestamp of the last successful Ansible deploy.
           # TYPE vps_last_deploy_timestamp_seconds gauge
           vps_last_deploy_timestamp_seconds{playbook="w1-playbook.yml",host="{{ inventory_hostname }}"} {{ now().timestamp() | int }}
+
+- name: Configure w1 tailscale
+  hosts: w1
+  become: true
+  vars_files:
+    - vault.yml
+
+  roles:
+    - { role: tailscale, tags: [tailscale] }

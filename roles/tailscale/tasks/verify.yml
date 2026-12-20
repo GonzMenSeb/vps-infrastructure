@@ -1,0 +1,40 @@
+---
+- name: Observe once more after changes
+  import_tasks: observe.yml
+  vars:
+    tailscale_obs_fact: tailscale_obs_final
+    tailscale_observe_retries: 0
+  when:
+    - tailscale_changed | bool
+    - not ansible_check_mode
+
+- name: Assert an enrolled host ends healthy
+  assert:
+    that: tailscale_obs_final.state == 'healthy'
+    fail_msg: >-
+      Tailscale ended {{ tailscale_obs_final.state }} ({{ tailscale_obs_final.reason }}) after enrollment; the next
+      safe action is {{ tailscale_obs_final.next_action }}.
+    quiet: true
+  when:
+    - tailscale_changed | bool
+    - not ansible_check_mode
+    - tailscale_enroll | bool
+
+- name: Assert an installed package is found
+  assert:
+    that: tailscale_obs_final.state != 'not_installed'
+    fail_msg: The package was installed but the tailscale binary is still not found
+    quiet: true
+  when:
+    - tailscale_changed | bool
+    - not ansible_check_mode
+    - tailscale_install | bool
+
+- name: Report the final state
+  debug:
+    msg: >-
+      tailscale final: state={{ tailscale_obs_final.state }} device={{ tailscale_obs_final.identity.node_id_fp | default('none', true) }}
+      {{ ('pin node_id_sha256=' ~ tailscale_obs_final.identity.node_id_sha256 ~ ' tailnet_sha256=' ~ tailscale_obs_final.identity.tailnet_sha256) if tailscale_expose_pin | bool and tailscale_obs_final.identity.node_id_sha256 is defined else '' }}
+  when:
+    - tailscale_changed | bool
+    - not ansible_check_mode
