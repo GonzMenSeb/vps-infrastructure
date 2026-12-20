@@ -137,7 +137,22 @@ Then it snapshots exactly the live policy it just read, with its ETag and body h
 
 ## Recording an apply for the panel
 
-`make record-applied` pipes `{"schema":1,"kind":"policy_applied","revision":"<sha7>","applied_at":<epoch>,"access_sha256":"<hex>"}` on stdin to the command in `TAILNET_RECORD_CMD`, for example `ssh ubuntu@<panel host> sudo -n /usr/local/sbin/tailnet-check-record`. Set it in `policy.env`. Nothing is passed in argv.
+`make record-applied` reads `last-applied.json` in the state directory (written by the last `make apply`) and pipes `{"schema":1,"kind":"policy_applied","revision":"<7 to 40 hex>","applied_at":<epoch>,"access_sha256":"<64 hex>"}` on stdin to the command in `TAILNET_RECORD_CMD`. Nothing is passed in argv. A rollback apply is not recorded: the panel keeps showing the last recorded revision as not current until the next normal apply.
+
+Set the command in `policy.env` (mode 0600) or in the environment, with the panel host and its login user (the user that the role's sudoers drop-in allows):
+
+```
+TAILNET_RECORD_CMD='ssh -o BatchMode=yes ubuntu@<panel host> sudo -n /usr/local/sbin/tailnet-check-record'
+```
+
+The wrapper is installed by the `tailscale` role on the panel host only (`tailscale_reporting_record_host`, `s1` by default), so the deploy that carries it must have run first; until then the record is refused with `unsupported kind` or the command is not found. It validates the record strictly (see `infra/tailnet/MONITORING.md`) and rewrites `tailnet_recorded.prom`, which node_exporter serves as two series:
+
+```
+tailnet_policy_applied_info{revision="<sha7>",access_sha256="<64 hex>"} 1
+tailnet_policy_applied_timestamp_seconds <applied_at>
+```
+
+Recording the same apply again is accepted and changes nothing. A record older than the one stored is refused, and so is a different record at the same time, so a replay cannot move the panel backwards. Exit status 0 prints `recorded`; 2 means the record was rejected (one line on stderr, nothing stored); 3 means the file could not be written. Run it once after every successful `make apply`; an apply that is not recorded is simply not shown as applied.
 
 ## Explaining access
 

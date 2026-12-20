@@ -1,12 +1,22 @@
 #!/usr/bin/python3 -I
-"""Record one peer-check result from an operator client, as root, through sudo.
+"""Record one operator result from a client, as root, through sudo.
 
-Protocol: no arguments; one JSON object on stdin, at most 2048 bytes:
+Protocol: no arguments; one JSON object on stdin, at most 2048 bytes, of one of two kinds.
+
+A peer-check result:
 {"schema": 1, "kind": "check", "check": "<id>", "type": "<type>", "target": "<host>", "ok": true,
  "reason": "ok", "ran_at": <epoch seconds>}. The id, type and target must match a line of the
 rendered allowlist (/etc/tailnet/check-ids), the reason must belong to the vocabulary and agree
 with ok, and ran_at may be at most 300 seconds ahead of this host's clock and not older than the
-result already recorded. The only file it ever replaces is tailnet_recorded.prom.
+result already recorded.
+
+The apply of the access policy, sent by `make record-applied`:
+{"schema": 1, "kind": "policy_applied", "revision": "<7 to 40 hex>", "applied_at": <epoch seconds>,
+ "access_sha256": "<64 hex>"}. applied_at may be at most 300 seconds ahead of this host's clock and
+not older than the apply already recorded; the same time with different content is refused.
+
+The only file it ever replaces is tailnet_recorded.prom, which holds both: a record of one kind
+keeps what the other kind recorded.
 """
 import fcntl
 import json
@@ -25,6 +35,7 @@ PROM_NAME = "tailnet_recorded.prom"
 MAX_BYTES = 2048
 FUTURE_SLACK = 300
 KEYS = {"schema", "kind", "check", "type", "target", "ok", "reason", "ran_at"}
+POLICY_KEYS = {"schema", "kind", "revision", "applied_at", "access_sha256"}
 SOURCE = "operator"
 
 
@@ -65,6 +76,8 @@ def shape(raw, now):
         reject("not valid JSON")
     if not isinstance(doc, dict):
         reject("not an object")
+    if doc.get("kind") == "policy_applied":
+        return shape_policy(doc, now)
     if set(doc) != KEYS:
         reject("fields do not match the schema")
     if type(doc["schema"]) is not int or doc["schema"] != 1:
@@ -88,6 +101,27 @@ def shape(raw, now):
         reject("ran_at is not positive")
     if doc["ran_at"] > now + FUTURE_SLACK:
         reject("ran_at is in the future")
+    return doc
+
+
+def shape_policy(doc, now):
+    if set(doc) != POLICY_KEYS:
+        reject("fields do not match the schema")
+    if type(doc["schema"]) is not int or doc["schema"] != 1:
+        reject("unsupported schema")
+    for field in ("revision", "access_sha256"):
+        if not isinstance(doc[field], str):
+            reject("%s is not a string" % field)
+    if not prom.REVISION_RE.fullmatch(doc["revision"]):
+        reject("revision is not a git revision")
+    if not prom.SHA256_RE.fullmatch(doc["access_sha256"]):
+        reject("access_sha256 is not a sha256")
+    if type(doc["applied_at"]) is not int:
+        reject("applied_at is not an integer")
+    if doc["applied_at"] <= 0:
+        reject("applied_at is not positive")
+    if doc["applied_at"] > now + FUTURE_SLACK:
+        reject("applied_at is in the future")
     return doc
 
 
@@ -123,18 +157,35 @@ def merge(previous, allowed, doc, entry):
     return list(current.values())
 
 
+def merge_policy(previous, doc):
+    if previous is not None:
+        if doc["applied_at"] < previous["applied_at"]:
+            reject("older than the recorded apply")
+        same = doc["revision"] == previous["revision"] and doc["access_sha256"] == previous["access_sha256"]
+        if doc["applied_at"] == previous["applied_at"] and not same:
+            reject("conflicts with the apply recorded at the same time")
+    return {"revision": doc["revision"], "access_sha256": doc["access_sha256"], "applied_at": doc["applied_at"]}
+
+
 def record(raw, allowlist_path=ALLOWLIST, textfile_dir=TEXTFILE_DIR, now=None):
     now = int(time.time()) if now is None else now
     doc = shape(raw, now)
     with open(allowlist_path) as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
-        allowed = read_allowlist(handle)
-        entry = authorize(doc, allowed)
         path = os.path.join(textfile_dir, PROM_NAME)
-        previous = prom.parse_checks(prom.read_text(path))
-        merged = merge(previous, allowed, doc, entry)
-        prom.write_atomic(textfile_dir, PROM_NAME, prom.render_checks(merged, source=SOURCE))
-    return doc["check"]
+        text = prom.read_text(path)
+        checks = list(prom.parse_checks(text).values())
+        policy = prom.parse_policy(text)
+        if doc["kind"] == "policy_applied":
+            policy = merge_policy(policy, doc)
+            name = doc["revision"]
+        else:
+            allowed = read_allowlist(handle)
+            entry = authorize(doc, allowed)
+            checks = merge({item["id"]: item for item in checks}, allowed, doc, entry)
+            name = doc["check"]
+        prom.write_atomic(textfile_dir, PROM_NAME, prom.render_checks(checks, source=SOURCE) + prom.render_policy(policy))
+    return name
 
 
 def main(argv, stdin=None):

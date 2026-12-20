@@ -99,6 +99,26 @@ expect "record-applied runs the configured command" [ "$rc" -eq 0 ]
 expect "the record is exactly the contract object" jq -e --arg h "$(sha256_file "$REPO/infra/tailnet/access.yml")" \
   '. == {schema: 1, kind: "policy_applied", revision: "1111111", applied_at: 1766200000, access_sha256: $h}' "$T/recorded.json"
 expect "the record travels on stdin, never in argv" [ "$(cat "$T/rec-argc.txt")" = 0 ]
+wrapper_files=$(cd "$POLICY/../../../roles/tailscale/files" && pwd)
+expect "the deployed record wrapper accepts exactly that record and serves the two series" python3 -I - "$wrapper_files" "$T/recorded.json" "$(sha256_file "$REPO/infra/tailnet/access.yml")" <<'PY'
+import importlib.util
+import os
+import sys
+import tempfile
+
+root, record, access = sys.argv[1:4]
+sys.path.insert(0, root)
+spec = importlib.util.spec_from_file_location("rec", os.path.join(root, "tailnet-check-record.py"))
+rec = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rec)
+directory = tempfile.mkdtemp()
+allowlist = os.path.join(directory, "check-ids")
+open(allowlist, "w").close()
+rec.record(open(record, "rb").read(), allowlist, directory, now=1766200000)
+lines = open(os.path.join(directory, "tailnet_recorded.prom")).read().splitlines()
+assert 'tailnet_policy_applied_info{revision="1111111",access_sha256="%s"} 1' % access in lines, lines
+assert "tailnet_policy_applied_timestamp_seconds 1766200000" in lines, lines
+PY
 expect "the record is one line of at most 2 KiB" bash -c "[ \$(wc -l <'$T/recorded.json') -eq 1 ] && [ \$(wc -c <'$T/recorded.json') -le 2048 ]"
 env TAILNET_RECORD_CMD="false" bash "$scripts/record-applied.sh" >/dev/null 2>&1
 expect "a failing record command fails the target" [ "$?" -ne 0 ]

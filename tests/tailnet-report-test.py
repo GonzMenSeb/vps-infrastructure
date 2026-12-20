@@ -558,6 +558,24 @@ class Families(unittest.TestCase):
         parsed = prom.parse_checks(prom.render_checks(items, source="operator"))
         self.assertEqual({key: {k: v for k, v in item.items()} for key, item in parsed.items()}, {item["id"]: item for item in items})
 
+    def test_policy_round_trip_and_garbage(self):
+        policy = {"revision": "41e7e9d", "access_sha256": ACCESS_SHA, "applied_at": 1_797_770_632}
+        text = prom.render_policy(policy)
+        self.assertEqual(prom.parse_policy(text), policy)
+        self.assertEqual(prom.render_policy(None), "")
+        self.assertIsNone(prom.parse_policy(""))
+        self.assertIsNone(prom.parse_policy(None))
+        self.assertIsNone(prom.parse_policy("garbage\n" * 5))
+        self.assertIsNone(prom.parse_policy(text.replace("41e7e9d", "41E7E9D")))
+        self.assertIsNone(prom.parse_policy(text.replace(ACCESS_SHA, "a" * 63)))
+        self.assertIsNone(prom.parse_policy(text.replace(str(policy["applied_at"]), "0")))
+        self.assertIsNone(prom.parse_policy("\n".join(line for line in text.splitlines() if "timestamp" not in line)))
+
+    def test_policy_series_are_distinct_families_with_help_and_type(self):
+        text = prom.render_policy({"revision": "41e7e9d", "access_sha256": ACCESS_SHA, "applied_at": 5})
+        self.assertEqual(sum(line.startswith("# HELP tailnet_policy_applied_") for line in text.splitlines()), 2)
+        self.assertEqual(sum(line.startswith("# TYPE tailnet_policy_applied_") and line.endswith(" gauge") for line in text.splitlines()), 2)
+
     def test_parse_ignores_garbage(self):
         self.assertEqual(prom.parse_checks("garbage\n" * 5 + 'tailnet_check_ok{check="a"} x\n'), {})
 
@@ -666,6 +684,16 @@ ALLOW = "operator-ssh-w1 ssh w1 86400\noperator-session-w1 session w1 86400\nope
 
 def record_body(**over):
     body = {"schema": 1, "kind": "check", "check": "operator-ssh-w1", "type": "ssh", "target": "w1", "ok": True, "reason": "ok", "ran_at": NOW}
+    body.update(over)
+    return json.dumps(body).encode()
+
+
+ACCESS_SHA = "0123456789abcdef" * 4
+POLICY_INFO = 'tailnet_policy_applied_info{revision="41e7e9d",access_sha256="' + ACCESS_SHA + '"} 1'
+
+
+def policy_body(**over):
+    body = {"schema": 1, "kind": "policy_applied", "revision": "41e7e9d", "applied_at": NOW, "access_sha256": ACCESS_SHA}
     body.update(over)
     return json.dumps(body).encode()
 
@@ -796,6 +824,141 @@ class Record(unittest.TestCase):
         for label, raw in cases.items():
             with self.subTest(label):
                 self.reject(raw)
+
+    def test_a_policy_record_is_written_as_two_series_with_no_source(self):
+        self.record(policy_body())
+        text = self.recorded.read_text()
+        self.assertIn(POLICY_INFO, text.splitlines())
+        self.assertIn("tailnet_policy_applied_timestamp_seconds %d" % NOW, text.splitlines())
+        self.assertEqual(len([line for line in text.splitlines() if not line.startswith("#")]), 2)
+        self.assertNotIn("tailnet_check_", text)
+        self.assertNotIn("source=", text)
+
+    def test_a_policy_record_changes_only_the_recorded_file(self):
+        before = self.snapshot()
+        self.record(policy_body())
+        after = self.snapshot()
+        self.assertEqual({name for name in after if after.get(name) != before.get(name)}, {"tailnet_recorded.prom"})
+        self.assertEqual(sorted(after), ["other.prom", "tailnet.prom", "tailnet_recorded.prom"])
+        self.assertEqual(stat.S_IMODE(os.stat(self.recorded).st_mode), 0o644)
+
+    def test_a_policy_record_needs_no_allowlist_entry_and_grants_no_check(self):
+        self.allow.write_text("")
+        self.record(policy_body())
+        self.reject(record_body(ran_at=NOW + 1), why="unknown check id")
+        self.assertIn(POLICY_INFO, self.recorded.read_text().splitlines())
+
+    def test_each_kind_keeps_what_the_other_recorded(self):
+        self.record(record_body(ran_at=NOW))
+        checks_only = self.recorded.read_text()
+        self.record(policy_body(applied_at=NOW + 5))
+        both = self.recorded.read_text()
+        self.assertTrue(both.startswith(checks_only))
+        self.assertIn(POLICY_INFO, both.splitlines())
+        self.record(record_body(check="operator-session-w1", type="session", ran_at=NOW + 10))
+        after = self.recorded.read_text()
+        self.assertIn(POLICY_INFO, after.splitlines())
+        self.assertIn("tailnet_policy_applied_timestamp_seconds %d" % (NOW + 5), after.splitlines())
+        self.assertEqual(set(prom.parse_checks(after)), {"operator-ssh-w1", "operator-session-w1"})
+        self.assertEqual(prom.parse_policy(after)["applied_at"], NOW + 5)
+
+    def test_a_policy_record_leaves_every_check_series_byte_for_byte(self):
+        self.record(record_body(ran_at=NOW))
+        self.record(record_body(check="operator-session-w1", type="session", ran_at=NOW + 1))
+        checks = self.recorded.read_text()
+        self.allow.write_text("")
+        self.record(policy_body())
+        self.assertEqual(self.recorded.read_text(), checks + prom.render_policy(prom.parse_policy(self.recorded.read_text())))
+
+    def test_a_newer_apply_replaces_the_older_one_and_leaves_one_pair(self):
+        self.record(policy_body())
+        self.record(policy_body(revision="abcdef0123", applied_at=NOW + 60, access_sha256="f" * 64))
+        text = self.recorded.read_text()
+        self.assertEqual(len([line for line in text.splitlines() if line.startswith("tailnet_policy_applied_info{")]), 1)
+        self.assertEqual(prom.parse_policy(text), {"revision": "abcdef0123", "access_sha256": "f" * 64, "applied_at": NOW + 60})
+
+    def test_a_policy_record_cannot_be_replayed_backwards_or_contradicted(self):
+        self.record(policy_body(applied_at=NOW))
+        written = self.recorded.read_bytes()
+        self.reject(policy_body(applied_at=NOW - 1, revision="1111111"), why="older")
+        self.reject(policy_body(applied_at=NOW, revision="1111111"), why="same time")
+        self.reject(policy_body(applied_at=NOW, access_sha256="9" * 64), why="same time")
+        self.record(policy_body(applied_at=NOW))
+        self.assertEqual(self.recorded.read_bytes(), written, "recording the same apply twice changed the file")
+
+    def test_a_rollback_is_recorded_when_it_is_newer(self):
+        self.record(policy_body(revision="2222222", applied_at=NOW))
+        self.record(policy_body(revision="1111111", applied_at=NOW + 1))
+        self.assertEqual(prom.parse_policy(self.recorded.read_text())["revision"], "1111111")
+
+    def test_applied_at_edges(self):
+        self.record(policy_body(applied_at=NOW + 300))
+        self.reject(policy_body(applied_at=NOW + 301), why="future")
+        self.reject(policy_body(applied_at=NOW + 299), why="older")
+
+    def test_every_policy_rejection(self):
+        good = json.loads(policy_body())
+        cases = {
+            "extra field": dict(good, extra=1),
+            "missing applied_at": {k: v for k, v in good.items() if k != "applied_at"},
+            "missing access_sha256": {k: v for k, v in good.items() if k != "access_sha256"},
+            "check fields on a policy kind": json.loads(record_body(kind="policy_applied")),
+            "policy fields on a check kind": dict(good, kind="check"),
+            "schema 2": dict(good, schema=2),
+            "schema string": dict(good, schema="1"),
+            "schema bool": dict(good, schema=True),
+            "schema float": dict(good, schema=1.0),
+            "revision empty": dict(good, revision=""),
+            "revision six hex": dict(good, revision="41e7e9"),
+            "revision forty-one hex": dict(good, revision="a" * 41),
+            "revision uppercase": dict(good, revision="41E7E9D"),
+            "revision not hex": dict(good, revision="41e7e9g"),
+            "revision with newline": dict(good, revision="41e7e9d\n"),
+            "revision with space": dict(good, revision="41e7e9d "),
+            "revision injection": dict(good, revision='41e7e9d"} 1\nevil{a="b'),
+            "revision not string": dict(good, revision=4172019),
+            "revision list": dict(good, revision=["41e7e9d"]),
+            "sha 63 hex": dict(good, access_sha256="a" * 63),
+            "sha 65 hex": dict(good, access_sha256="a" * 65),
+            "sha uppercase": dict(good, access_sha256="A" * 64),
+            "sha not hex": dict(good, access_sha256="g" * 64),
+            "sha with newline": dict(good, access_sha256="a" * 64 + "\n"),
+            "sha injection": dict(good, access_sha256="a" * 40 + '"} 1\nevil{a="b'),
+            "sha not string": dict(good, access_sha256=1),
+            "applied_at float": dict(good, applied_at=1.5e9),
+            "applied_at string": dict(good, applied_at="1800000000"),
+            "applied_at bool": dict(good, applied_at=True),
+            "applied_at null": dict(good, applied_at=None),
+            "applied_at zero": dict(good, applied_at=0),
+            "applied_at negative": dict(good, applied_at=-5),
+            "applied_at huge": dict(good, applied_at=10**30),
+        }
+        for label, doc in cases.items():
+            with self.subTest(label):
+                self.reject(json.dumps(doc).encode())
+        for label, raw in {
+            "duplicate key": policy_body()[:-1] + b', "revision": "1111111"}',
+            "trailing garbage": policy_body() + b"x",
+            "two objects": policy_body() + policy_body(),
+            "oversize": policy_body() + b" " * 2048,
+            "kind with a space": policy_body().replace(b"policy_applied", b"policy_applied "),
+            "kind uppercase": policy_body().replace(b"policy_applied", b"Policy_applied"),
+            "kind unknown": policy_body().replace(b"policy_applied", b"policy"),
+        }.items():
+            with self.subTest(label):
+                self.reject(raw)
+
+    def test_a_corrupt_or_symlinked_previous_file_does_not_block_a_policy_record(self):
+        self.recorded.write_text('tailnet_policy_applied_info{revision="zz"} 1\ntailnet_policy_applied_timestamp_seconds 99999999999\n\x00\xff')
+        self.record(policy_body())
+        self.assertEqual(prom.parse_policy(self.recorded.read_text())["applied_at"], NOW)
+        bait = self.dir / "bait.txt"
+        bait.write_text(POLICY_INFO + "\ntailnet_policy_applied_timestamp_seconds %d\n" % (NOW + 1000))
+        self.recorded.unlink()
+        self.recorded.symlink_to(bait)
+        self.record(policy_body())
+        self.assertFalse(self.recorded.is_symlink())
+        self.assertEqual(prom.parse_policy(self.recorded.read_text())["applied_at"], NOW)
 
     def test_a_rejection_never_creates_the_recorded_file(self):
         self.reject(b"nope")
