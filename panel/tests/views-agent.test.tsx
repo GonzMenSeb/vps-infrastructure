@@ -219,7 +219,7 @@ describe("agent host section", () => {
   });
 
   test("hosts without agent data keep their page exactly as it was", async () => {
-    for (const host of ["vps", "jenkins"]) {
+    for (const host of ["s1", "jenkins"]) {
       const before = await render(<HostsFrame vm={buildHosts(input({ ...fullSources(), agent: null }), { host })} />);
       const after = await render(<HostsFrame vm={buildHosts(input(), { host })} />);
       expect(after).toBe(before);

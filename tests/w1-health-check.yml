@@ -51,7 +51,7 @@
         url: 'http://127.0.0.1:9090/api/v1/query?query=up%7Bhost%3D%22w1%22%7D%3D%3D1'
         return_content: true
       register: remote_up_query
-      delegate_to: vps
+      delegate_to: s1
       become: true
       until: >
         remote_up_query.status == 200 and
@@ -69,7 +69,7 @@
         url: 'http://127.0.0.1:9090/api/v1/query?query=node_memory_SwapTotal_bytes%7Bhost%3D%22w1%22%7D'
         return_content: true
       register: remote_swap_query
-      delegate_to: vps
+      delegate_to: s1
       become: true
       until: >
         remote_swap_query.status == 200 and
@@ -90,7 +90,7 @@
         url: 'http://127.0.0.1:9090/api/v1/query?query=agent_host_reboot_required%7Bhost%3D%22w1%22%7D'
         return_content: true
       register: remote_gauge_query
-      delegate_to: vps
+      delegate_to: s1
       become: true
       until: >
         remote_gauge_query.status == 200 and
@@ -110,7 +110,7 @@
         url: 'http://127.0.0.1:9090/api/v1/query?query=agent_host_settings_run_timestamp_seconds%7Bhost%3D%22w1%22%7D'
         return_content: true
       register: remote_settings_query
-      delegate_to: vps
+      delegate_to: s1
       become: true
       until: >
         remote_settings_query.status == 200 and

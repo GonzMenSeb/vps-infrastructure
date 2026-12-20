@@ -113,8 +113,8 @@
       "totalLines": 12,
       "hasStructuralAnalysis": true
     },
-    "host_vars/vps.yml": {
-      "filePath": "host_vars/vps.yml",
+    "host_vars/s1.yml": {
+      "filePath": "host_vars/s1.yml",
       "contentHash": "76591d749b4e2480fb402c3d6919b2c88e2aa26be3a3620314335637dbdc20c4",
       "functions": [],
       "classes": [],

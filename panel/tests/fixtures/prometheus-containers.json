@@ -5,7 +5,7 @@
   "result": [
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "grafana"
     },
@@ -16,7 +16,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "pdns-db"
     },
@@ -27,7 +27,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "blackbox-exporter"
     },
@@ -38,7 +38,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "docker-proxy"
     },
@@ -49,7 +49,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "process-exporter"
     },
@@ -60,7 +60,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "pdns-admin"
     },
@@ -71,7 +71,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "traefik"
     },
@@ -82,7 +82,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "cadvisor"
     },
@@ -93,7 +93,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "tempo"
     },
@@ -104,7 +104,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "loki"
     },
@@ -115,7 +115,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "vaultwarden"
     },
@@ -126,7 +126,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "alloy"
     },
@@ -137,7 +137,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "prometheus"
     },
@@ -148,7 +148,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "alertmanager"
     },
@@ -159,7 +159,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "pdns"
     },
@@ -170,7 +170,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "zot"
     },
@@ -181,7 +181,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "metabase-db"
     },
@@ -192,7 +192,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "metabase"
     },
@@ -302,7 +302,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "cpuPct",
      "name": "judicabot"
     },
@@ -313,7 +313,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "grafana"
     },
@@ -324,7 +324,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "pdns-db"
     },
@@ -335,7 +335,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "blackbox-exporter"
     },
@@ -346,7 +346,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "docker-proxy"
     },
@@ -357,7 +357,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "process-exporter"
     },
@@ -368,7 +368,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "pdns-admin"
     },
@@ -379,7 +379,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "traefik"
     },
@@ -390,7 +390,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "cadvisor"
     },
@@ -401,7 +401,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "tempo"
     },
@@ -412,7 +412,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "loki"
     },
@@ -423,7 +423,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "vaultwarden"
     },
@@ -434,7 +434,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "alloy"
     },
@@ -445,7 +445,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "prometheus"
     },
@@ -456,7 +456,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "alertmanager"
     },
@@ -467,7 +467,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "pdns"
     },
@@ -478,7 +478,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "zot"
     },
@@ -489,7 +489,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "metabase-db"
     },
@@ -500,7 +500,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "metabase"
     },
@@ -610,7 +610,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "memBytes",
      "name": "judicabot"
     },
@@ -621,7 +621,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "grafana"
     },
@@ -632,7 +632,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "pdns-db"
     },
@@ -643,7 +643,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "blackbox-exporter"
     },
@@ -654,7 +654,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "docker-proxy"
     },
@@ -665,7 +665,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "process-exporter"
     },
@@ -676,7 +676,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "pdns-admin"
     },
@@ -687,7 +687,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "traefik"
     },
@@ -698,7 +698,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "cadvisor"
     },
@@ -709,7 +709,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "tempo"
     },
@@ -720,7 +720,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "loki"
     },
@@ -731,7 +731,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "vaultwarden"
     },
@@ -742,7 +742,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "alloy"
     },
@@ -753,7 +753,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "prometheus"
     },
@@ -764,7 +764,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "alertmanager"
     },
@@ -775,7 +775,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "pdns"
     },
@@ -786,7 +786,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "zot"
     },
@@ -797,7 +797,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "metabase-db"
     },
@@ -808,7 +808,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "metabase"
     },
@@ -918,7 +918,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "rxBps",
      "name": "judicabot"
     },
@@ -929,7 +929,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "grafana"
     },
@@ -940,7 +940,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "pdns-db"
     },
@@ -951,7 +951,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "blackbox-exporter"
     },
@@ -962,7 +962,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "docker-proxy"
     },
@@ -973,7 +973,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "process-exporter"
     },
@@ -984,7 +984,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "pdns-admin"
     },
@@ -995,7 +995,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "traefik"
     },
@@ -1006,7 +1006,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "cadvisor"
     },
@@ -1017,7 +1017,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "tempo"
     },
@@ -1028,7 +1028,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "loki"
     },
@@ -1039,7 +1039,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "vaultwarden"
     },
@@ -1050,7 +1050,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "alloy"
     },
@@ -1061,7 +1061,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "prometheus"
     },
@@ -1072,7 +1072,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "alertmanager"
     },
@@ -1083,7 +1083,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "pdns"
     },
@@ -1094,7 +1094,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "zot"
     },
@@ -1105,7 +1105,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "metabase-db"
     },
@@ -1116,7 +1116,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "metabase"
     },
@@ -1226,7 +1226,7 @@
    },
    {
     "metric": {
-     "host": "vps",
+     "host": "s1",
      "metric": "txBps",
      "name": "judicabot"
     },

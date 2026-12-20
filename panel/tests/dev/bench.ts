@@ -2,7 +2,7 @@ export {};
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const N = Number(process.argv[3] ?? 200);
-const PAGES = ["/", "/hosts/vps", "/hosts/jenkins", "/services", "/services/judicabot", "/services/monitoring?tab=config"];
+const PAGES = ["/", "/hosts/s1", "/hosts/jenkins", "/services", "/services/judicabot", "/services/monitoring?tab=config"];
 
 const login = await fetch(`${base}/auth/dev?next=/`, { redirect: "manual" });
 const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0]!;

@@ -72,8 +72,8 @@ variable "ansible_host_alias" {
   default     = "vespiridion"
 
   validation {
-    condition     = !contains(["vps", "jenkins"], var.ansible_host_alias)
-    error_message = "ansible_host_alias must not reuse the names of the existing production hosts (vps, jenkins)."
+    condition     = !contains(["s1", "jenkins"], var.ansible_host_alias)
+    error_message = "ansible_host_alias must not reuse the names of the existing production hosts (s1, jenkins)."
   }
 }
 

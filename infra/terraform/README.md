@@ -67,7 +67,7 @@ State is local (`terraform.tfstate`, gitignored). Losing it orphans a paid serve
 
 ## Handing the server to Ansible
 
-`make up` writes `.generated/inventory.yml` with one host, `vespiridion`, using the `ubuntu` user, for ad-hoc use with `make ping`. The name cannot be `vps` or `jenkins`: `host_vars/vps.yml` would override the address, and `playbook.yml` would run `cloudflare_dns` and `dns` with the production IP. The real playbook runs against `vps`, whose address comes from `vault_main_vps_ip`; `make cutover` is the only thing here that changes it.
+`make up` writes `.generated/inventory.yml` with one host, `vespiridion`, using the `ubuntu` user, for ad-hoc use with `make ping`. The name cannot be `s1` or `jenkins`: `host_vars/s1.yml` would override the address, and `playbook.yml` would run `cloudflare_dns` and `dns` with the production IP. The real playbook runs against `s1`, whose address comes from `vault_main_vps_ip`; `make cutover` is the only thing here that changes it.
 
 ## Replacing the production server
 

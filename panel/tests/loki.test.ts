@@ -16,7 +16,7 @@ beforeAll(() => {
       const u = new URL(req.url);
       seen.push(u);
       if (u.pathname === "/loki/api/v1/series") return Response.json(series);
-      if (u.pathname === "/loki/api/v1/label/host/values") return Response.json({ status: "success", data: ["vps", "jenkins"] });
+      if (u.pathname === "/loki/api/v1/label/host/values") return Response.json({ status: "success", data: ["s1", "jenkins"] });
       if (u.pathname === "/loki/api/v1/query_range") {
         if (u.searchParams.get("query")?.includes("bad")) return new Response("parse error", { status: 400 });
         return Response.json(range);
@@ -32,7 +32,7 @@ afterAll(() => server.stop(true));
 describe("filters", () => {
   test("builds a selector with safe quoting", () => {
     expect(buildQuery({})).toBe('{host=~".+"}');
-    expect(buildQuery({ host: "vps", container: "traefik" })).toBe('{host="vps",container="traefik"}');
+    expect(buildQuery({ host: "s1", container: "traefik" })).toBe('{host="s1",container="traefik"}');
     expect(buildQuery({ container: "traefik", text: "Err.or(1)" })).toBe('{host=~".+",container="traefik"} |~ `(?i)Err\\.or\\(1\\)`');
   });
 
@@ -61,15 +61,15 @@ describe("LokiClient", () => {
     const t = await client.targets();
     expect(t.targets).toEqual([
       { host: "jenkins", container: "jenkins" },
-      { host: "vps", container: "grafana" },
-      { host: "vps", container: "traefik" },
+      { host: "s1", container: "grafana" },
+      { host: "s1", container: "traefik" },
     ]);
-    expect(t.hosts).toEqual(["jenkins", "vps"]);
+    expect(t.hosts).toEqual(["jenkins", "s1"]);
     expect(t.envs).toEqual(["prod"]);
   });
 
   test("labelValues validates the label name", async () => {
-    expect(await client.labelValues("host")).toEqual(["jenkins", "vps"]);
+    expect(await client.labelValues("host")).toEqual(["jenkins", "s1"]);
     await expect(client.labelValues("a/b")).rejects.toThrow(FilterError);
   });
 
@@ -78,7 +78,7 @@ describe("LokiClient", () => {
     expect(lines.map((l) => l.ts)).toEqual(["1793754093111364825", "1793754093500000000", "1793754094496102565"]);
     expect(lines[0]!.line).toBe("2026-11-04T01:01:33 [INFO] : request 192.0.2.1 for url /loki/api/v1/push");
     expect(lines[0]!.level).toBe("info");
-    expect(lines[1]).toMatchObject({ line: "plain <b>html</b> line", level: null, host: "vps", container: "traefik" });
+    expect(lines[1]).toMatchObject({ line: "plain <b>html</b> line", level: null, host: "s1", container: "traefik" });
     const u = seen.at(-1)!;
     expect(u.searchParams.get("direction")).toBe("backward");
     expect(u.searchParams.get("limit")).toBe("50");
@@ -112,6 +112,6 @@ describe("LokiClient", () => {
     const store = new Store();
     registerLokiSources(store, client, { timeoutMs: 2000, failureThreshold: 3, cooldownMs: 1000 });
     const snap = await store.refresh<{ hosts: string[] }>(LOKI_SOURCES.targets);
-    expect(snap.data?.hosts).toEqual(["jenkins", "vps"]);
+    expect(snap.data?.hosts).toEqual(["jenkins", "s1"]);
   });
 });

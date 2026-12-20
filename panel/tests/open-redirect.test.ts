@@ -74,7 +74,7 @@ describe("localPath", () => {
 
   test("keeps genuine local paths, queries included", () => {
     expect(localPath("/services/judicabot?tab=auth#x", ORIGIN)).toBe("/services/judicabot?tab=auth");
-    expect(localPath("/hosts/vps?metric=cpu", ORIGIN)).toBe("/hosts/vps?metric=cpu");
+    expect(localPath("/hosts/s1?metric=cpu", ORIGIN)).toBe("/hosts/s1?metric=cpu");
     expect(localPath("/./a/../services", ORIGIN)).toBe("/services");
     expect(localPath("/%2F%2Fx", ORIGIN)).toBe("/%2F%2Fx");
     expect(localPath(undefined, ORIGIN)).toBe("/");
@@ -129,6 +129,6 @@ describe("open redirect through the dev login", () => {
   });
 
   test("a genuine return path still works", async () => {
-    expect(await dev().devLocation(encodeURIComponent("/hosts/vps?metric=cpu"))).toBe("/hosts/vps?metric=cpu");
+    expect(await dev().devLocation(encodeURIComponent("/hosts/s1?metric=cpu"))).toBe("/hosts/s1?metric=cpu");
   });
 });

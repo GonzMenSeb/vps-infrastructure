@@ -61,7 +61,7 @@ describe("source status", () => {
 });
 
 describe("service state", () => {
-  test("derives state from Docker on vps and from metrics on jenkins", () => {
+  test("derives state from Docker on s1 and from metrics on jenkins", () => {
     expect(states()).toEqual({
       traefik: "running",
       miplata: "absent",
@@ -140,7 +140,7 @@ describe("label redaction", () => {
 
 describe("treemap", () => {
   test("memory adds system and free tiles that fill the host", () => {
-    const t = buildHosts(input(), { host: "vps", metric: "mem" }).treemap;
+    const t = buildHosts(input(), { host: "s1", metric: "mem" }).treemap;
     const names = t.tiles.map((x) => x.name);
     expect(names).toContain("System & other");
     expect(names).toContain("Free");
@@ -153,8 +153,8 @@ describe("treemap", () => {
     expect(t.tiles.find((x) => x.name === "Free")!.free).toBe(true);
   });
 
-  test("cpu is a share of the host when cores are known, network and unknown cores are combined, disk is vps only", () => {
-    const cpu = buildHosts(input(), { host: "vps", metric: "cpu" }).treemap;
+  test("cpu is a share of the host when cores are known, network and unknown cores are combined, disk is s1 only", () => {
+    const cpu = buildHosts(input(), { host: "s1", metric: "cpu" }).treemap;
     expect(cpu.headLabel).toBe("of 4 cores busy");
     expect(cpu.headValue).toBe("23%");
     expect(cpu.tiles.find((x) => x.name === "prometheus")!.valueText).toBe("1%");
@@ -162,9 +162,9 @@ describe("treemap", () => {
     const jcpu = buildHosts(input(), { host: "jenkins", metric: "cpu" }).treemap;
     expect(jcpu.headLabel).toContain("combined");
     expect(jcpu.tiles.some((x) => x.free)).toBe(false);
-    expect(buildHosts(input(), { host: "vps", metric: "net" }).treemap.headLabel).toBe("combined");
-    expect(buildHosts(input(), { host: "jenkins", metric: "disk" }).treemap.empty).toContain("only reach on vps");
-    const disk = buildHosts(input(), { host: "vps", metric: "disk" }).treemap;
+    expect(buildHosts(input(), { host: "s1", metric: "net" }).treemap.headLabel).toBe("combined");
+    expect(buildHosts(input(), { host: "jenkins", metric: "disk" }).treemap.empty).toContain("only reach on s1");
+    const disk = buildHosts(input(), { host: "s1", metric: "disk" }).treemap;
     expect(disk.tiles.find((x) => x.color === "tc-0")!.name).toBe("prometheus");
     expect(disk.headLabel).toBe("of 100 GB used");
   });
@@ -177,7 +177,7 @@ describe("treemap", () => {
 
   test("bad query values fall back", () => {
     const vm = buildHosts(input(), { host: "elsewhere", metric: "bogus" });
-    expect(vm.host).toBe("vps");
+    expect(vm.host).toBe("s1");
     expect(vm.metric).toBe("mem");
   });
 });
@@ -191,7 +191,7 @@ describe("overview", () => {
     expect(titles).toEqual([
       "Partial: Monitoring is degraded",
       "Down: LLM inference is failing",
-      "Space: vps disk is 80% full",
+      "Space: s1 disk is 80% full",
       "Missing: Miplata has no container",
       "Off: Huella is switched off",
     ]);

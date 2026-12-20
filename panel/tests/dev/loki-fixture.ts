@@ -107,7 +107,7 @@ export function startFakeLoki(opts: FakeLokiOptions = {}): FakeLoki {
       if (u.pathname === "/loki/api/v1/series") {
         const data = [
           ...targets.map((t) => ({ host: t.host, container: t.container, env: "prod", compose_service: t.container, service_name: t.container })),
-          { host: "vps", env: "prod", unit: "ssh.service" },
+          { host: "s1", env: "prod", unit: "ssh.service" },
         ];
         return Response.json({ status: "success", data });
       }

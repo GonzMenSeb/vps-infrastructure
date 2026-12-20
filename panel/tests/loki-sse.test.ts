@@ -20,8 +20,8 @@ class FakeSocket implements SocketLike {
   }
 }
 
-const line = (ts: string, text: string): LogLine => ({ ts, line: text, host: "vps", container: "c", level: null, truncated: false });
-const frame = (ts: string, text: string) => [{ stream: { host: "vps", container: "c" }, values: [[ts, text]] }];
+const line = (ts: string, text: string): LogLine => ({ ts, line: text, host: "s1", container: "c", level: null, truncated: false });
+const frame = (ts: string, text: string) => [{ stream: { host: "s1", container: "c" }, values: [[ts, text]] }];
 
 let sockets: FakeSocket[] = [];
 let hub: TailHub;
@@ -117,7 +117,7 @@ describe("serveLogStream", () => {
     const res = await fetch(url);
     await Bun.sleep(100);
     const values = Array.from({ length: 10 }, (_, i) => [String(i + 1), `l${i + 1}`]);
-    sockets[0]!.onmessage?.({ data: JSON.stringify({ streams: [{ stream: { host: "vps", container: "c" }, values }] }) });
+    sockets[0]!.onmessage?.({ data: JSON.stringify({ streams: [{ stream: { host: "s1", container: "c" }, values }] }) });
     const text = await collect(res, (t) => t.includes("l10"));
     expect(text).toContain("event: dropped");
     expect(text).toContain('"count":7');

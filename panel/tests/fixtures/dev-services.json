@@ -90,7 +90,7 @@
       "core": true,
       "db": [],
       "dir": "/opt/traefik",
-      "host": "vps",
+      "host": "s1",
       "hostname": "traefik.web.example.test",
       "id": "traefik",
       "images": [
@@ -143,7 +143,7 @@
         }
       ],
       "dir": "/opt/dns",
-      "host": "vps",
+      "host": "s1",
       "hostname": "dns.web.example.test",
       "id": "dns",
       "images": [
@@ -178,7 +178,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/vaultwarden",
-      "host": "vps",
+      "host": "s1",
       "hostname": "vault.web.example.test",
       "id": "vaultwarden",
       "images": [
@@ -218,7 +218,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/monitoring",
-      "host": "vps",
+      "host": "s1",
       "hostname": "grafana.web.example.test",
       "id": "monitoring",
       "images": [
@@ -255,7 +255,7 @@
       "core": true,
       "db": [],
       "dir": "/opt/zot",
-      "host": "vps",
+      "host": "s1",
       "hostname": "zot.web.example.test",
       "id": "zot",
       "images": [
@@ -314,7 +314,7 @@
         }
       ],
       "dir": "/opt/miplata",
-      "host": "vps",
+      "host": "s1",
       "hostname": "miplata.web.example.test",
       "id": "miplata",
       "images": [
@@ -358,7 +358,7 @@
         }
       ],
       "dir": "/opt/metabase",
-      "host": "vps",
+      "host": "s1",
       "hostname": "metabase.web.example.test",
       "id": "metabase",
       "images": [
@@ -385,7 +385,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/llm_inference",
-      "host": "vps",
+      "host": "s1",
       "hostname": null,
       "id": "llm_inference",
       "images": [
@@ -427,7 +427,7 @@
         }
       ],
       "dir": "/opt/categorizer",
-      "host": "vps",
+      "host": "s1",
       "hostname": "categorizer.web.example.test",
       "id": "categorizer",
       "images": [
@@ -464,7 +464,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/decabot",
-      "host": "vps",
+      "host": "s1",
       "hostname": "decabot.web.example.test",
       "id": "decabot",
       "images": [
@@ -500,7 +500,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/brujula",
-      "host": "vps",
+      "host": "s1",
       "hostname": "brujula.web.example.test",
       "id": "brujula",
       "images": [
@@ -542,7 +542,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/huella",
-      "host": "vps",
+      "host": "s1",
       "hostname": "huella.web.example.test",
       "id": "huella",
       "images": [
@@ -775,7 +775,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/judicabot",
-      "host": "vps",
+      "host": "s1",
       "hostname": "judicabot.web.example.test",
       "id": "judicabot",
       "images": [
@@ -806,7 +806,7 @@
       "core": false,
       "db": [],
       "dir": "/opt/forgejo",
-      "host": "vps",
+      "host": "s1",
       "hostname": "forgejo.web.example.test",
       "id": "forgejo",
       "images": [
@@ -837,7 +837,7 @@
       "core": true,
       "db": [],
       "dir": "/opt/panel",
-      "host": "vps",
+      "host": "s1",
       "hostname": "panel.web.example.test",
       "id": "panel",
       "images": [

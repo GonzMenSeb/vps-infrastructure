@@ -176,7 +176,7 @@ panel_services:
     role: traefik
     tags: [traefik]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/traefik
     containers: [traefik, docker-proxy]
     images: ["traefik:{{ traefik_version }}", "nginx:alpine"]
@@ -190,7 +190,7 @@ panel_services:
     role: dns
     tags: [dns]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/dns
     containers: [pdns, pdns-db, pdns-admin, pdns-auth]
     images: ["{{ pdns_image }}", "{{ pdns_mariadb_image }}", "{{ pdns_admin_image }}", "{{ oauth2_proxy_image }}"]
@@ -205,7 +205,7 @@ panel_services:
     role: vaultwarden
     tags: [vaultwarden]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/vaultwarden
     containers: [vaultwarden]
     images: ["{{ vaultwarden_image }}"]
@@ -219,7 +219,7 @@ panel_services:
     role: monitoring
     tags: [monitoring]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/monitoring
     containers: [prometheus, loki, grafana, alloy, process-exporter, cadvisor, blackbox-exporter, tempo, alertmanager]
     images: ["{{ prometheus_image }}", "{{ loki_image }}", "{{ grafana_image }}", "{{ alloy_image }}", "{{ process_exporter_image }}", "{{ cadvisor_image }}", "{{ blackbox_exporter_image }}", "{{ tempo_image }}", "{{ alertmanager_image }}"]
@@ -233,7 +233,7 @@ panel_services:
     role: zot
     tags: [zot]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/zot
     containers: [zot]
     images: ["{{ zot_image }}"]
@@ -247,7 +247,7 @@ panel_services:
     role: miplata
     tags: [miplata]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/miplata
     containers: [miplata-api, miplata-web, miplata-postgres, miplata-redis, postgres-exporter, redis-exporter]
     images: ["{{ miplata_api_image }}", "{{ miplata_web_image }}"]
@@ -263,7 +263,7 @@ panel_services:
     role: metabase
     tags: [metabase]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/metabase
     containers: [metabase, metabase-db]
     images: ["{{ metabase_image }}", "{{ metabase_postgres_image }}"]
@@ -278,7 +278,7 @@ panel_services:
     role: llm_inference
     tags: [llm_inference]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/llm_inference
     containers: [llama-server]
     images: ["{{ llm_inference_image }}"]
@@ -292,7 +292,7 @@ panel_services:
     role: categorizer
     tags: [categorizer]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/categorizer
     containers: [categorizer-api, categorizer-postgres]
     images: ["{{ categorizer_image }}", "{{ categorizer_postgres_image }}"]
@@ -307,7 +307,7 @@ panel_services:
     role: decabot
     tags: [decabot]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/decabot
     containers: [decabot]
     images: ["{{ decabot_image }}"]
@@ -321,7 +321,7 @@ panel_services:
     role: brujula
     tags: [brujula]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/brujula
     containers: [brujula]
     images: ["{{ brujula_image }}"]
@@ -335,7 +335,7 @@ panel_services:
     role: huella
     tags: [huella]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/huella
     containers: [huella]
     images: ["{{ huella_image }}"]
@@ -349,7 +349,7 @@ panel_services:
     role: judicabot
     tags: [judicabot]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/judicabot
     containers: [judicabot]
     images: ["{{ judicabot_image }}"]
@@ -363,7 +363,7 @@ panel_services:
     role: forgejo
     tags: [forgejo]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/forgejo
     containers: [forgejo]
     images: ["{{ forgejo_image }}"]
@@ -377,7 +377,7 @@ panel_services:
     role: panel
     tags: [panel]
     playbook: playbook.yml
-    host: vps
+    host: s1
     dir: /opt/panel
     containers: [panel]
     images: ["{{ panel_image }}"]

@@ -1,6 +1,6 @@
 ---
 - name: Post-deploy health checks
-  hosts: vps
+  hosts: s1
   become: true
   vars_files:
     - ../vault.yml

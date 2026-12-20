@@ -18,7 +18,7 @@ afterAll(async () => {
 describe("dev fixture upstreams", () => {
   test("serve every query the collectors send", async () => {
     const prom = new PromClient(up.promUrl);
-    expect((await fetchHostMetrics(prom)).map((h) => h.host)).toEqual(["jenkins", "vps"]);
+    expect((await fetchHostMetrics(prom)).map((h) => h.host)).toEqual(["jenkins", "s1"]);
     expect((await fetchContainerMetrics(prom)).length).toBeGreaterThan(20);
     const series = await fetchHostSeries(prom);
     expect(series.every((s) => s.dataStartSec !== null && s.cpu.length === 301)).toBe(true);
@@ -48,11 +48,11 @@ describe("dev fixture upstreams", () => {
     }
   });
 
-  test("docker names match the vps names in the prometheus fixture, plus the crash-looping llama-server", async () => {
+  test("docker names match the s1 names in the prometheus fixture, plus the crash-looping llama-server", async () => {
     const prom = new PromClient(up.promUrl);
-    const vps = (await fetchContainerMetrics(prom)).filter((m) => m.host === "vps").map((m) => m.name);
+    const s1 = (await fetchContainerMetrics(prom)).filter((m) => m.host === "s1").map((m) => m.name);
     const docker = (await fetchContainers(new DockerClient(up.dockerSocket))).map((c) => c.name);
-    expect(docker.sort()).toEqual([...vps, "llama-server"].sort());
+    expect(docker.sort()).toEqual([...s1, "llama-server"].sort());
   });
 
   test("the dev manifest parses and uses only the example.test domain", async () => {

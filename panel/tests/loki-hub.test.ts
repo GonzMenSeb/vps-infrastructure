@@ -55,7 +55,7 @@ const until = async (cond: () => boolean, ms = 3000) => {
 };
 
 const frameWith = (ts: string, line = "hello") =>
-  JSON.stringify({ streams: [{ stream: { host: "vps", container: "traefik" }, values: [[ts, line]] }] });
+  JSON.stringify({ streams: [{ stream: { host: "s1", container: "traefik" }, values: [[ts, line]] }] });
 
 afterEach(async () => {
   hub?.closeAll();
@@ -177,7 +177,7 @@ describe("TailHub", () => {
     const events: HubEvent[] = [];
     hub.subscribe({}, (e) => events.push(e));
     await until(() => conns.length === 1);
-    conns[0]!.ws.send(JSON.stringify({ streams: [{ stream: { host: "vps", container: "c" }, values: [["5", "123456789"]] }], dropped_entries: [{}, {}] }));
+    conns[0]!.ws.send(JSON.stringify({ streams: [{ stream: { host: "s1", container: "c" }, values: [["5", "123456789"]] }], dropped_entries: [{}, {}] }));
     await until(() => events.some((e) => e.type === "lines"));
     const l = events.find((e) => e.type === "lines");
     expect(l && l.type === "lines" && l.lines[0]).toMatchObject({ line: "12345", truncated: true });

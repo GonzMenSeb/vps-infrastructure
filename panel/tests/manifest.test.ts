@@ -13,9 +13,9 @@ describe("manifest", () => {
 
   test("index maps host/container to service and id to service", async () => {
     const idx = indexManifest(await loadManifest(fixture));
-    expect(idx.byContainer.get("vps/miplata-redis")?.id).toBe("miplata");
+    expect(idx.byContainer.get("s1/miplata-redis")?.id).toBe("miplata");
     expect(idx.byContainer.get("jenkins/jenkins")?.id).toBe("jenkins");
-    expect(idx.byContainer.get("vps/jenkins")).toBeUndefined();
+    expect(idx.byContainer.get("s1/jenkins")).toBeUndefined();
     expect(idx.byId.get("traefik")?.core).toBe(true);
   });
 
@@ -28,7 +28,7 @@ describe("manifest", () => {
   test("rejects the same container on the same host in two services", () => {
     const r = raw();
     r.services[1].containers.push("traefik");
-    expect(() => parseManifest(r)).toThrow(/duplicate container: vps\/traefik/);
+    expect(() => parseManifest(r)).toThrow(/duplicate container: s1\/traefik/);
   });
 
   test("rejects db entries pointing outside the service", () => {

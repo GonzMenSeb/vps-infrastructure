@@ -91,7 +91,7 @@ export function OverviewFrame({ vm }: { vm: OverviewVM }) {
             <header>
               <h2>Biggest users of the main host</h2>
               <span class="sub">
-                <a href="/hosts/vps">Hosts</a>
+                <a href="/hosts/s1">Hosts</a>
               </span>
             </header>
             <Treemap vm={vm.treemap} />

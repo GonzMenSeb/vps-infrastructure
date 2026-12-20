@@ -53,7 +53,7 @@ export function secretAllowlist(manifest: Manifest): { vault: Set<string>; hash:
   const hash = new Set<string>();
   const editable = new Set(manifest.secrets.editable);
   for (const s of manifest.services) {
-    if (s.host !== "vps") continue;
+    if (s.host !== "s1") continue;
     for (const v of s.auth.vault_vars) if (editable.has(v) && !(v in manifest.secrets.locked)) vault.add(v);
     if (s.auth.hash) hash.add(s.auth.hash.var);
   }
@@ -90,13 +90,13 @@ function humanLabel(key: string): string {
 
 export function credentialsFor(manifest: Manifest, svc: Service): Credential[] {
   const allow = secretAllowlist(manifest);
-  const onVps = svc.host === "vps";
+  const onS1 = svc.host === "s1";
   const out: Credential[] = [];
 
   const base = (id: string, variable: string, source: CredentialSource): Credential => {
     const locked = manifest.secrets.locked[variable] ?? null;
     const allowed = source === "hash" ? allow.hash.has(variable) : allow.vault.has(variable);
-    const reason = !onVps ? HOST_READ_ONLY : locked ?? (allowed ? null : NOT_ALLOWLISTED);
+    const reason = !onS1 ? HOST_READ_ONLY : locked ?? (allowed ? null : NOT_ALLOWLISTED);
     return {
       id,
       label: humanLabel(id),
@@ -130,7 +130,7 @@ export function credentialsFor(manifest: Manifest, svc: Service): Credential[] {
       ? { ...base(key, variable, "env"), label: key }
       : { ...base(key, key, "env"), label: key, editable: false, readOnlyReason: NOT_MAPPED, rotatable: false, clearable: false, var: "" };
     c.envKey = key;
-    c.revealable = onVps && svc.auth.kind === "env" && (c.field === null || c.field.kind === "password");
+    c.revealable = onS1 && svc.auth.kind === "env" && (c.field === null || c.field.kind === "password");
     out.push(c);
   }
   for (const variable of svc.auth.vault_vars) {

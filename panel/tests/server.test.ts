@@ -64,11 +64,11 @@ async function signIn(app: Awaited<ReturnType<typeof rig>>["app"]) {
 
 const PAGES = [
   "/",
-  "/hosts/vps",
+  "/hosts/s1",
   "/hosts/jenkins?metric=cpu",
   "/hosts/w1",
   "/hosts/w1?metric=disk",
-  "/hosts/vps?metric=disk",
+  "/hosts/s1?metric=disk",
   "/services",
   ...manifest.services.flatMap((s) => ["summary", "config", "auth", "builds", "db"].map((t) => `/services/${s.id}?tab=${t}`)),
 ];
@@ -96,7 +96,7 @@ describe("pages", () => {
 
   test("pages and fragments sit behind the session", async () => {
     const { app } = await rig();
-    for (const path of ["/", "/hosts/vps", "/services", "/services/traefik", "/hosts"]) {
+    for (const path of ["/", "/hosts/s1", "/services", "/services/traefik", "/hosts"]) {
       const res = await app.request(path, { headers: { "turbo-frame": "live" } });
       expect(res.status).toBe(303);
       expect(res.headers.get("location")).toBe("/login");
@@ -110,7 +110,7 @@ describe("pages", () => {
     expect((await app.request("/services/nope", { headers: { cookie } })).status).toBe(404);
     const r = await app.request("/hosts", { headers: { cookie } });
     expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe("/hosts/vps");
+    expect(r.headers.get("location")).toBe("/hosts/s1");
     const q = await app.request("/hosts?host=jenkins&metric=cpu", { headers: { cookie } });
     expect(q.headers.get("location")).toBe("/hosts/jenkins?metric=cpu");
     expect((await app.request("/hosts/w1", { headers: { cookie } })).status).toBe(200);
@@ -159,7 +159,7 @@ describe("pages", () => {
     const { app, store, data } = await rig();
     const cookie = await signIn(app);
     const tags = async () =>
-      Promise.all(["/", "/hosts/vps"].map(async (p) => (await app.request(p, { headers: { cookie } })).headers.get("etag")));
+      Promise.all(["/", "/hosts/s1"].map(async (p) => (await app.request(p, { headers: { cookie } })).headers.get("etag")));
     const [o1, h1] = await tags();
     data[PROM_SOURCES.series] = series.map((s) => ({ ...s, cpu: s.cpu.map((v) => v + 1) }));
     await store.refresh(PROM_SOURCES.series);
@@ -179,7 +179,7 @@ describe("pages", () => {
       expect(w1).toContain('aria-label="Agent host"');
       expect(w1).toContain("0 of 1 settings in place");
       expect(w1).toContain("Last report 30 s ago");
-      for (const host of ["vps", "jenkins"]) {
+      for (const host of ["s1", "jenkins"]) {
         expect(await (await app.request(`/hosts/${host}`, { headers: { cookie } })).text()).not.toContain("Agent host");
       }
       const overview = await (await app.request("/", { headers: { cookie } })).text();
@@ -220,14 +220,14 @@ describe("pages", () => {
         await settle(store);
         const cookie = await signIn(app);
         const tag = async (p: string) => (await app.request(p, { headers: { cookie } })).headers.get("etag");
-        const [w1, vps] = [await tag("/hosts/w1"), await tag("/hosts/vps")];
+        const [w1, s1] = [await tag("/hosts/w1"), await tag("/hosts/s1")];
         setSystemTime(new Date(t0 + 30_000));
         await settle(store);
         expect(await tag("/hosts/w1")).toBe(w1);
         setSystemTime(new Date(t0 + 61_000));
         await settle(store);
         expect(await tag("/hosts/w1")).not.toBe(w1);
-        expect(await tag("/hosts/vps")).toBe(vps);
+        expect(await tag("/hosts/s1")).toBe(s1);
       } finally {
         setSystemTime();
       }
@@ -277,7 +277,7 @@ describe("pages", () => {
     expect(poller.active()).toBe(false);
     const cookie = await signIn(app);
     expect(poller.active()).toBe(false);
-    await app.request("/hosts/vps", { headers: { cookie, "turbo-frame": "live" } });
+    await app.request("/hosts/s1", { headers: { cookie, "turbo-frame": "live" } });
     expect(poller.active()).toBe(true);
   });
 });
@@ -309,7 +309,7 @@ describe("dev auth bypass", () => {
       expect(res.headers.get("location")).toBe("/");
     }
     expect((await app.request("/auth/dev?next=/%09/evil.test")).headers.get("location")).toBe("/");
-    expect((await app.request(`/auth/dev?next=${encodeURIComponent("/hosts/vps?metric=cpu")}`)).headers.get("location")).toBe("/hosts/vps?metric=cpu");
+    expect((await app.request(`/auth/dev?next=${encodeURIComponent("/hosts/s1?metric=cpu")}`)).headers.get("location")).toBe("/hosts/s1?metric=cpu");
     expect(localPath("/services/judicabot?tab=auth#x", "https://panel.example.test")).toBe("/services/judicabot?tab=auth");
   });
 });
@@ -331,11 +331,11 @@ describe("compression and static caching", () => {
   test("frames and static files are compressed, full pages are not", async () => {
     const { app } = await rig();
     const cookie = await signIn(app);
-    const frame = await app.request("/hosts/vps", { headers: { ...gz, cookie, "turbo-frame": "live" } });
+    const frame = await app.request("/hosts/s1", { headers: { ...gz, cookie, "turbo-frame": "live" } });
     expect(frame.headers.get("content-encoding")).toBe("gzip");
     expect(frame.headers.get("vary")).toContain("Accept-Encoding");
     expect(frame.headers.get("etag")).toStartWith('W/"');
-    const page = await app.request("/hosts/vps", { headers: { ...gz, cookie } });
+    const page = await app.request("/hosts/s1", { headers: { ...gz, cookie } });
     expect(page.headers.get("content-encoding")).toBeNull();
     const css = await app.request("/public/app.css", { headers: gz });
     expect(css.headers.get("content-encoding")).toBe("gzip");
@@ -359,7 +359,7 @@ describe("rail", () => {
   test("every frame carries the rail state so auto-update can refresh it", async () => {
     const { app } = await rig();
     const cookie = await signIn(app);
-    for (const path of ["/", "/hosts/vps", "/services", "/services/judicabot"]) {
+    for (const path of ["/", "/hosts/s1", "/services", "/services/judicabot"]) {
       const frame = await (await app.request(path, { headers: { cookie, "turbo-frame": "live" } })).text();
       expect(frame).toMatch(/<span hidden="" data-rail-state="true" data-note="3 hosts · \d+\/7 services up" data-services="7" data-jobs=""><\/span>/);
     }

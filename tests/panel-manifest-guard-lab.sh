@@ -106,7 +106,7 @@ play_head() {
     done
   done
   echo '    - "{{ lab_group_vars }}"'
-  echo "    - $ROOT/host_vars/vps.yml"
+  echo "    - $ROOT/host_vars/s1.yml"
   echo "    - $ROOT/vault.yml.example"
   echo '  tasks:'
 }

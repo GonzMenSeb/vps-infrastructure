@@ -18,8 +18,8 @@ import { buildServiceDatabases, type ServiceDatabasesVM } from "./databases-mode
 import type { DatabasesView, DnsView, RegistryView } from "./phase4-input";
 
 export const HOSTS: readonly ServiceHost[] = HOST_IDS;
-export const DOCKER_HOST: ServiceHost = "vps";
-export const HOST_ROLE: Record<ServiceHost, string> = { vps: "Public web host", jenkins: "CI/CD host", w1: "Claude Code host" };
+export const DOCKER_HOST: ServiceHost = "s1";
+export const HOST_ROLE: Record<ServiceHost, string> = { s1: "Public web host", jenkins: "CI/CD host", w1: "Claude Code host" };
 export const STALE_TTL_FACTOR = 3;
 export const DISK_WARN_RATIO = 0.75;
 export const TOP_TILES = 7;
@@ -822,19 +822,19 @@ function buildingNow(input: ViewInput): BuildingNowVM {
 
 export function buildOverview(input: ViewInput): OverviewVM {
   const ctx = new Ctx(input);
-  const vpsWeb = input.manifest.services.filter((s) => s.host === DOCKER_HOST && s.hostname);
-  const suffix = commonSuffix(vpsWeb.map((s) => s.hostname!));
+  const s1Web = input.manifest.services.filter((s) => s.host === DOCKER_HOST && s.hostname);
+  const suffix = commonSuffix(s1Web.map((s) => s.hostname!));
   const traefikSvc = input.manifest.services.find((s) => s.host === DOCKER_HOST && s.role === "traefik");
   const traefikContainer = traefikSvc ? ctx.docker?.get(traefikSvc.containers[0]!) : undefined;
   const version = traefikContainer ? imageTag(traefikContainer.image) : null;
   const resolvers = new Set<string>();
-  for (const s of vpsWeb) for (const r of ctx.routers(s)) if (r.certresolver) resolvers.add(r.certresolver);
+  for (const s of s1Web) for (const r of ctx.routers(s)) if (r.certresolver) resolvers.add(r.certresolver);
   return {
     traefik: {
       label: version ? `Traefik ${version}` : "Traefik",
       tls: resolvers.size ? `TLS via ${[...resolvers].sort().join(", ")}` : null,
     },
-    path: vpsWeb.map((s) => ({
+    path: s1Web.map((s) => ({
       id: s.id,
       name: s.name,
       hostname: s.hostname!,

@@ -1,6 +1,6 @@
 all:
   hosts:
-    vps:
+    s1:
       ansible_host: "{{ vault_main_vps_ip }}"
       ansible_user: ubuntu
     jenkins:

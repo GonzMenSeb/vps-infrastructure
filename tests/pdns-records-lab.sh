@@ -80,7 +80,7 @@ cat >"$W/play.yml" <<EOF
   gather_facts: false
   vars_files:
     - $ROOT/group_vars/all.yml
-    - $ROOT/host_vars/vps.yml
+    - $ROOT/host_vars/s1.yml
     - $ROOT/roles/dns/defaults/main.yml
     - $ROOT/vault.yml.example
     - $W/lab-vars.yml

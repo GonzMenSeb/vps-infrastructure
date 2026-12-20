@@ -54,7 +54,7 @@ loki.source.docker "containers" {
   host       = "unix:///var/run/docker.sock"
   targets    = discovery.relabel.containers.output
   forward_to = [loki.process.containers.receiver]
-  labels     = { host = "vps" }
+  labels     = { host = "s1" }
 }
 
 // JSON parse only runs for services we know emit JSON; plaintext containers
@@ -106,7 +106,7 @@ loki.relabel "journal" {
 
 loki.source.journal "system" {
   forward_to    = [loki.write.local.receiver]
-  labels        = { host = "vps", compose_service = "systemd" }
+  labels        = { host = "s1", compose_service = "systemd" }
   max_age       = "12h"
   path          = "/var/log/journal"
   relabel_rules = loki.relabel.journal.rules
@@ -194,37 +194,37 @@ prometheus.relabel "drop_noise" {
 ////////////////////////////////////////////////////////////////////////////////
 
 prometheus.scrape "alloy_self" {
-  targets         = [{"__address__" = "localhost:12345", "job" = "alloy", "host" = "vps"}]
+  targets         = [{"__address__" = "localhost:12345", "job" = "alloy", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "60s"
 }
 
 prometheus.scrape "node_exporter" {
-  targets         = [{"__address__" = "host.docker.internal:9100", "job" = "node_exporter", "host" = "vps"}]
+  targets         = [{"__address__" = "host.docker.internal:9100", "job" = "node_exporter", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
 }
 
 prometheus.scrape "cadvisor" {
-  targets         = [{"__address__" = "cadvisor:8080", "job" = "cadvisor", "host" = "vps"}]
+  targets         = [{"__address__" = "cadvisor:8080", "job" = "cadvisor", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
 }
 
 prometheus.scrape "alertmanager" {
-  targets         = [{"__address__" = "alertmanager:9093", "job" = "alertmanager", "host" = "vps"}]
+  targets         = [{"__address__" = "alertmanager:9093", "job" = "alertmanager", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "60s"
 }
 
 prometheus.scrape "traefik" {
-  targets         = [{"__address__" = "traefik:8082", "job" = "traefik", "host" = "vps"}]
+  targets         = [{"__address__" = "traefik:8082", "job" = "traefik", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
 }
 
 prometheus.scrape "zot" {
-  targets         = [{"__address__" = "zot:5000", "job" = "zot", "host" = "vps"}]
+  targets         = [{"__address__" = "zot:5000", "job" = "zot", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "60s"
   basic_auth {
@@ -234,13 +234,13 @@ prometheus.scrape "zot" {
 }
 
 prometheus.scrape "postgres_exporter" {
-  targets         = [{"__address__" = "postgres-exporter:9187", "job" = "postgres_exporter", "host" = "vps", "service" = "miplata"}]
+  targets         = [{"__address__" = "postgres-exporter:9187", "job" = "postgres_exporter", "host" = "s1", "service" = "miplata"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
 }
 
 prometheus.scrape "redis_exporter" {
-  targets         = [{"__address__" = "redis-exporter:9121", "job" = "redis_exporter", "host" = "vps", "service" = "miplata"}]
+  targets         = [{"__address__" = "redis-exporter:9121", "job" = "redis_exporter", "host" = "s1", "service" = "miplata"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
 }
@@ -248,7 +248,7 @@ prometheus.scrape "redis_exporter" {
 // miplata-api: kept at 15s because it owns the RED latency histograms
 // that the Services dashboard renders at percentile resolution.
 prometheus.scrape "miplata_api" {
-  targets         = [{"__address__" = "miplata-api:3000", "job" = "miplata_api", "host" = "vps", "service" = "miplata"}]
+  targets         = [{"__address__" = "miplata-api:3000", "job" = "miplata_api", "host" = "s1", "service" = "miplata"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "15s"
   metrics_path    = "/metrics"
@@ -256,7 +256,7 @@ prometheus.scrape "miplata_api" {
 
 // Self-hosted cascade categorizer: /metrics exposed by prometheus_client.
 prometheus.scrape "categorizer_api" {
-  targets         = [{"__address__" = "categorizer-api:{{ categorizer_app_port }}", "job" = "categorizer-api", "host" = "vps", "service" = "categorizer"}]
+  targets         = [{"__address__" = "categorizer-api:{{ categorizer_app_port }}", "job" = "categorizer-api", "host" = "s1", "service" = "categorizer"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
   metrics_path    = "/metrics"
@@ -264,7 +264,7 @@ prometheus.scrape "categorizer_api" {
 
 {% if llm_inference_enabled | bool %}
 prometheus.scrape "llama_server" {
-  targets         = [{"__address__" = "llama-server:{{ llm_inference_port }}", "job" = "llama-server", "host" = "vps", "service" = "categorizer"}]
+  targets         = [{"__address__" = "llama-server:{{ llm_inference_port }}", "job" = "llama-server", "host" = "s1", "service" = "categorizer"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "60s"
   metrics_path    = "/metrics"
@@ -272,14 +272,14 @@ prometheus.scrape "llama_server" {
 
 {% endif %}
 prometheus.scrape "process_exporter" {
-  targets         = [{"__address__" = "process-exporter:9256", "job" = "process_exporter", "host" = "vps"}]
+  targets         = [{"__address__" = "process-exporter:9256", "job" = "process_exporter", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "30s"
 }
 
 {% if enable_tracing %}
 prometheus.scrape "tempo" {
-  targets         = [{"__address__" = "tempo:3200", "job" = "tempo", "host" = "vps"}]
+  targets         = [{"__address__" = "tempo:3200", "job" = "tempo", "host" = "s1"}]
   forward_to      = [prometheus.relabel.drop_noise.receiver]
   scrape_interval = "60s"
 }

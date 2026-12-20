@@ -170,7 +170,7 @@ export function buildServiceActions(input: ViewInput, svc: Service, rows: Contai
   const sv = input.service;
   if (!sv) return null;
   const base = { dryRun: sv.dryRun, flash };
-  if (svc.host !== "vps") return { ...base, ...NO_CONTROLS };
+  if (svc.host !== "s1") return { ...base, ...NO_CONTROLS };
   const csrf = input.csrf ?? "";
   const { toggle, note } = toggleFor(sv, svc, rows, csrf, dockerKnown);
   return { ...base, toggle, note, rollback: rollbackFor(sv, svc, rows, csrf, dockerKnown) };

@@ -168,7 +168,7 @@ describe("jobs view", () => {
     expect(html).toContain(">Stopped<");
     expect(html).toContain('action="/jobs/judicabot-deploy/build"');
     expect(html).toContain('href="/jobs?job=judicabot-deploy"');
-    expect(html).toContain('href="/logs?host=vps&amp;container=judicabot"');
+    expect(html).toContain('href="/logs?host=s1&amp;container=judicabot"');
     expect(html).toContain("View logs");
     expect(styleAttrs(html)).toEqual([]);
   });

@@ -91,10 +91,10 @@ const check = (name: string, pass: boolean, detail: unknown) => {
 };
 
 for (let cycle = 1; cycle <= CYCLES; cycle++) {
-  const clients = Array.from({ length: CLIENTS }, () => open("host=vps&container=traefik"));
+  const clients = Array.from({ length: CLIENTS }, () => open("host=s1&container=traefik"));
   await waitFor(() => hub.stats().subscribers === CLIENTS, 5000);
   await Bun.sleep(800);
-  const extra = open("host=vps&container=traefik");
+  const extra = open("host=s1&container=traefik");
   await waitFor(() => extra.failed, 3000);
   const gotLines = clients.filter((c) => c.lines > 0).length;
   if (cycle === 1) {

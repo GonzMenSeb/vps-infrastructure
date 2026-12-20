@@ -13,7 +13,7 @@ const DEMO = {
   role: "demo",
   tags: ["demo"],
   playbook: "playbook.yml",
-  host: "vps",
+  host: "s1",
   dir: "/opt/demo",
   containers: ["demo"],
   images: [],

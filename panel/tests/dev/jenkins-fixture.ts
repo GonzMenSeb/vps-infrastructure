@@ -157,7 +157,7 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
     for (let i = 0; lines.length < count; i++) {
       const step = i % 6;
       lines.push(
-        step === 0 ? `[Pipeline] { (Stage ${i / 6 + 1})` : step === 1 ? `+ ansible-playbook --check playbook.yml --tags step${i}` : step === 2 ? `\u001b[0;32mok: [vps] => (item=step${i})\u001b[0m` : step === 3 ? `\u001b[0;33mchanged: [vps] => task ${i}\u001b[0m` : step === 4 ? `PLAY RECAP: ok=${i} changed=0 failed=0` : `[Pipeline] }`,
+        step === 0 ? `[Pipeline] { (Stage ${i / 6 + 1})` : step === 1 ? `+ ansible-playbook --check playbook.yml --tags step${i}` : step === 2 ? `\u001b[0;32mok: [s1] => (item=step${i})\u001b[0m` : step === 3 ? `\u001b[0;33mchanged: [s1] => task ${i}\u001b[0m` : step === 4 ? `PLAY RECAP: ok=${i} changed=0 failed=0` : `[Pipeline] }`,
       );
     }
     if (!building) lines.push("[Pipeline] End of Pipeline", `Finished: ${result ?? "SUCCESS"}`);

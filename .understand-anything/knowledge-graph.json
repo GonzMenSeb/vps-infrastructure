@@ -150,7 +150,7 @@
       "type": "config",
       "name": "inventory.yml",
       "filePath": "inventory.yml",
-      "summary": "Two-host inventory defining 'vps' (ubuntu user) and 'jenkins' (root user), with ansible_host addresses sourced from vault variables so the repo is safe to publish.",
+      "summary": "Two-host inventory defining 's1' (ubuntu user) and 'jenkins' (root user), with ansible_host addresses sourced from vault variables so the repo is safe to publish.",
       "tags": [
         "configuration",
         "ansible",
@@ -190,16 +190,16 @@
       "complexity": "simple"
     },
     {
-      "id": "config:host_vars/vps.yml",
+      "id": "config:host_vars/s1.yml",
       "type": "config",
-      "name": "vps.yml",
-      "filePath": "host_vars/vps.yml",
+      "name": "s1.yml",
+      "filePath": "host_vars/s1.yml",
       "summary": "Main VPS host overrides binding ansible_host and vps_public_ip to the vault-supplied IP so other roles can reference the public address.",
       "tags": [
         "configuration",
         "ansible",
         "host-vars",
-        "vps"
+        "s1"
       ],
       "complexity": "simple"
     },
@@ -1509,7 +1509,7 @@
     },
     {
       "source": "pipeline:playbook.yml",
-      "target": "config:host_vars/vps.yml",
+      "target": "config:host_vars/s1.yml",
       "type": "depends_on",
       "direction": "forward",
       "weight": 0.6
@@ -1656,7 +1656,7 @@
     },
     {
       "source": "config:inventory.yml",
-      "target": "config:host_vars/vps.yml",
+      "target": "config:host_vars/s1.yml",
       "type": "depends_on",
       "direction": "forward",
       "weight": 0.6
@@ -1676,7 +1676,7 @@
       "weight": 0.6
     },
     {
-      "source": "config:host_vars/vps.yml",
+      "source": "config:host_vars/s1.yml",
       "target": "config:vault.yml",
       "type": "depends_on",
       "direction": "forward",
@@ -3037,7 +3037,7 @@
         "config:vault.yml.example",
         "config:group_vars/all.yml",
         "config:host_vars/jenkins.yml",
-        "config:host_vars/vps.yml"
+        "config:host_vars/s1.yml"
       ]
     },
     {
@@ -3187,10 +3187,10 @@
     {
       "order": 3,
       "title": "Shared Config & Secrets",
-      "description": "Configuration is layered. group_vars/all.yml is the single source of truth for non-secret shared values — image pins, hostnames, Docker network names, UFW rule sets, observability ports. host_vars/{vps,jenkins}.yml override per-host details (the Jenkins host uses `root` as ssh user and a different UFW set). vault.yml is AES256-encrypted and holds every identifying value (IP, domain, ACME email, tokens); vault.yml.example is the unencrypted template for onboarding. ansible.cfg ties them together — fact caching on, sudo on, vault password auto-loaded from .vault_pass.",
+      "description": "Configuration is layered. group_vars/all.yml is the single source of truth for non-secret shared values — image pins, hostnames, Docker network names, UFW rule sets, observability ports. host_vars/{s1,jenkins}.yml override per-host details (the Jenkins host uses `root` as ssh user and a different UFW set). vault.yml is AES256-encrypted and holds every identifying value (IP, domain, ACME email, tokens); vault.yml.example is the unencrypted template for onboarding. ansible.cfg ties them together — fact caching on, sudo on, vault password auto-loaded from .vault_pass.",
       "nodeIds": [
         "config:group_vars/all.yml",
-        "config:host_vars/vps.yml",
+        "config:host_vars/s1.yml",
         "config:host_vars/jenkins.yml",
         "config:vault.yml.example",
         "config:ansible.cfg"

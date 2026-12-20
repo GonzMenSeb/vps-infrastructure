@@ -157,7 +157,7 @@ describe("registry views", () => {
 const svc = (o: Record<string, unknown>) => ({
   tags: [o.id],
   playbook: "playbook.yml",
-  host: "vps",
+  host: "s1",
   dir: `/opt/${o.id}`,
   images: [],
   hostname: null,

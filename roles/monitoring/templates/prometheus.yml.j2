@@ -22,7 +22,7 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9090']
         labels:
-          host: vps
+          host: s1
 
 # Local scrape targets are collected by Alloy and shipped via remote_write.
 # Cross-VPS metrics from the Jenkins host arrive via remote_write on the

@@ -135,22 +135,22 @@ describe("fetchHostMetrics", () => {
     calls.length = 0;
     handler = () =>
       vec([
-        hs("vps", "cpuPct", 12.5),
-        hs("vps", "memTotal", 1000),
-        hs("vps", "memAvail", 400),
-        hs("vps", "swapTotal", 100),
-        hs("vps", "swapFree", 90),
-        hs("vps", "diskTotal", 5000),
-        hs("vps", "diskAvail", 2000),
-        hs("vps", "cores", 4),
-        hs("vps", "load1", 0.8),
-        hs("vps", "load5", 0.7),
-        hs("vps", "load15", 0.6),
-        hs("vps", "uptimeSec", 3600),
-        { metric: { host: "vps", metric: "os", pretty_name: "Ubuntu 24.04 LTS" }, value: [1, "1"] },
-        hs("vps", "rxBps", 10),
-        hs("vps", "txBps", 5),
-        hs("vps", "containers", 24),
+        hs("s1", "cpuPct", 12.5),
+        hs("s1", "memTotal", 1000),
+        hs("s1", "memAvail", 400),
+        hs("s1", "swapTotal", 100),
+        hs("s1", "swapFree", 90),
+        hs("s1", "diskTotal", 5000),
+        hs("s1", "diskAvail", 2000),
+        hs("s1", "cores", 4),
+        hs("s1", "load1", 0.8),
+        hs("s1", "load5", 0.7),
+        hs("s1", "load15", 0.6),
+        hs("s1", "uptimeSec", 3600),
+        { metric: { host: "s1", metric: "os", pretty_name: "Ubuntu 24.04 LTS" }, value: [1, "1"] },
+        hs("s1", "rxBps", 10),
+        hs("s1", "txBps", 5),
+        hs("s1", "containers", 24),
         hs("jenkins", "cpuPct", 3),
         hs("jenkins", "memTotal", 500),
       ]);
@@ -158,9 +158,9 @@ describe("fetchHostMetrics", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.path).toBe("/api/v1/query");
     expect(calls[0]!.params.get("query")).toBe(QUERIES.hosts);
-    expect(hosts.map((h) => h.host)).toEqual(["jenkins", "vps"]);
-    const vps = hosts[1]!;
-    expect(vps).toMatchObject({
+    expect(hosts.map((h) => h.host)).toEqual(["jenkins", "s1"]);
+    const s1 = hosts[1]!;
+    expect(s1).toMatchObject({
       cpuPct: 12.5, cores: 4, memTotal: 1000, memUsed: 600, swapUsed: 10, diskUsed: 3000, load1: 0.8, load5: 0.7, load15: 0.6,
       uptimeSec: 3600, os: "Ubuntu 24.04 LTS", rxBps: 10, txBps: 5, containers: 24,
     });
@@ -168,9 +168,9 @@ describe("fetchHostMetrics", () => {
   });
 
   test("ignores samples lacking host or metric, and NaN values become null", async () => {
-    handler = () => vec([{ metric: { metric: "cpuPct" }, value: [1, "5"] }, hs("vps", "load1", NaN), hs("vps", "txBps", 1)]);
+    handler = () => vec([{ metric: { metric: "cpuPct" }, value: [1, "5"] }, hs("s1", "load1", NaN), hs("s1", "txBps", 1)]);
     const [h] = await fetchHostMetrics(client);
-    expect(h).toMatchObject({ host: "vps", load1: null, txBps: 1 });
+    expect(h).toMatchObject({ host: "s1", load1: null, txBps: 1 });
   });
 
   test("Prometheus error payloads surface as errors", async () => {
@@ -197,15 +197,15 @@ describe("fetchContainerMetrics", () => {
   test("keys by host and name, so the same name on two hosts stays separate", async () => {
     handler = () =>
       vec([
-        { metric: { host: "vps", name: "traefik", metric: "cpuPct" }, value: [1, "1.5"] },
-        { metric: { host: "vps", name: "traefik", metric: "memBytes" }, value: [1, "2048"] },
+        { metric: { host: "s1", name: "traefik", metric: "cpuPct" }, value: [1, "1.5"] },
+        { metric: { host: "s1", name: "traefik", metric: "memBytes" }, value: [1, "2048"] },
         { metric: { host: "jenkins", name: "traefik", metric: "rxBps" }, value: [1, "7"] },
-        { metric: { host: "vps", name: "zot", metric: "txBps" }, value: [1, "9"] },
-        { metric: { host: "vps", name: "zot", metric: "unknown" }, value: [1, "9"] },
+        { metric: { host: "s1", name: "zot", metric: "txBps" }, value: [1, "9"] },
+        { metric: { host: "s1", name: "zot", metric: "unknown" }, value: [1, "9"] },
       ]);
     const rows = await fetchContainerMetrics(client);
-    expect(rows.map((r) => `${r.host}/${r.name}`)).toEqual(["jenkins/traefik", "vps/traefik", "vps/zot"]);
-    expect(rows[1]).toEqual({ name: "traefik", host: "vps", cpuPct: 1.5, memBytes: 2048, rxBps: null, txBps: null });
+    expect(rows.map((r) => `${r.host}/${r.name}`)).toEqual(["jenkins/traefik", "s1/traefik", "s1/zot"]);
+    expect(rows[1]).toEqual({ name: "traefik", host: "s1", cpuPct: 1.5, memBytes: 2048, rxBps: null, txBps: null });
     expect(rows[0]).toMatchObject({ rxBps: 7, cpuPct: null });
     expect(rows[2]).toMatchObject({ txBps: 9 });
   });
@@ -239,11 +239,11 @@ describe("fetchHostSeries", () => {
     handler = () =>
       mat([
         { metric: { host: "jenkins", metric: "cpu" }, values: [pt(2, 5), pt(3, 6), pt(300, 9)] },
-        { metric: { host: "vps", metric: "cpu" }, values: [pt(0, 1), pt(1, 2), pt(4, 3)] },
-        { metric: { host: "vps", metric: "mem" }, values: [pt(0, 50)] },
+        { metric: { host: "s1", metric: "cpu" }, values: [pt(0, 1), pt(1, 2), pt(4, 3)] },
+        { metric: { host: "s1", metric: "mem" }, values: [pt(0, 50)] },
       ]);
     const series = await fetchHostSeries(client, undefined, nowMs);
-    expect(series.map((s) => s.host)).toEqual(["jenkins", "vps"]);
+    expect(series.map((s) => s.host)).toEqual(["jenkins", "s1"]);
     const [j, v] = series;
     expect(v!.cpu).toHaveLength(301);
     expect(v!.cpu.slice(0, 6)).toEqual([1, 2, 2, 2, 3, 3]);
@@ -360,8 +360,8 @@ describe("fetchAgentHosts", () => {
   test("hosts that report only node series are left out", async () => {
     handler = () =>
       vec([
-        row("vps", "filesOpen", 900),
-        row("vps", "memPressurePct", 0.1),
+        row("s1", "filesOpen", 900),
+        row("s1", "memPressurePct", 0.1),
         row("jenkins", "oomKills24h", 0),
         row("w1", "runTs", 1_800_000_000),
       ]);
@@ -495,10 +495,10 @@ describe("fetchAgentHosts", () => {
 
   test("kernel pairs collapse to the newest one per host", async () => {
     const kernels = Array.from({ length: 5000 }, (_, i) => row("w1", "kernel", 1, { running: `6.8.0-${i}-generic`, newest: `6.8.0-${i}-generic` }));
-    handler = () => vec([...kernels, row("vps", "kernel", 1, { running: "5.15.0-1-generic", newest: "5.15.0-2-generic" })]);
+    handler = () => vec([...kernels, row("s1", "kernel", 1, { running: "5.15.0-1-generic", newest: "5.15.0-2-generic" })]);
     const hosts = await fetchAgentHosts(client);
     expect(hosts.map((h) => [h.host, h.kernelNewest])).toEqual([
-      ["vps", "5.15.0-2-generic"],
+      ["s1", "5.15.0-2-generic"],
       ["w1", "6.8.0-4999-generic"],
     ]);
   });
@@ -543,7 +543,7 @@ describe("live fixtures (sanitized responses captured from the real Prometheus)"
   test("hosts: both hosts return every field", async () => {
     handler = () => Response.json(hostsFixture);
     const hosts = await fetchHostMetrics(client);
-    expect(hosts.map((h) => h.host)).toEqual(["jenkins", "vps"]);
+    expect(hosts.map((h) => h.host)).toEqual(["jenkins", "s1"]);
     const raw = (host: string, metric: string) =>
       Number(hostsFixture.data.result.find((r) => r.metric.host === host && r.metric.metric === metric)!.value[1]);
     for (const h of hosts) {
@@ -560,7 +560,7 @@ describe("live fixtures (sanitized responses captured from the real Prometheus)"
   test("containers: every container on both hosts has cpu, memory and network", async () => {
     handler = () => Response.json(containersFixture);
     const rows = await fetchContainerMetrics(client);
-    expect(new Set(rows.map((r) => r.host))).toEqual(new Set(["jenkins", "vps"]));
+    expect(new Set(rows.map((r) => r.host))).toEqual(new Set(["jenkins", "s1"]));
     for (const r of rows) {
       expect(r.cpuPct).not.toBeNull();
       expect(r.memBytes).not.toBeNull();
@@ -568,7 +568,7 @@ describe("live fixtures (sanitized responses captured from the real Prometheus)"
       expect(r.txBps).not.toBeNull();
     }
     const traefik = rows.filter((r) => r.name === "traefik").map((r) => r.host);
-    expect(traefik).toEqual(["jenkins", "vps"]);
+    expect(traefik).toEqual(["jenkins", "s1"]);
     handler = () => Response.json(hostsFixture);
     for (const h of await fetchHostMetrics(client)) expect(rows.filter((r) => r.host === h.host)).toHaveLength(h.containers!);
   });
@@ -580,7 +580,7 @@ describe("live fixtures (sanitized responses captured from the real Prometheus)"
     const series = await fetchHostSeries(client, undefined, params.end * 1000 + 1000, params.step);
     const p = calls[0]!.params;
     expect([p.get("start"), p.get("end"), p.get("step")]).toEqual([String(params.start), String(params.end), `${params.step}s`]);
-    expect(series.map((s) => s.host)).toEqual(["jenkins", "vps"]);
+    expect(series.map((s) => s.host)).toEqual(["jenkins", "s1"]);
     for (const s of series) {
       const own = body.data.result.filter((r) => r.metric.host === s.host);
       expect(own).toHaveLength(6);
@@ -601,12 +601,12 @@ describe("registerPrometheusSources", () => {
     const store = new Store(() => t);
     const base = { timeoutMs: 1000, failureThreshold: 3, cooldownMs: 1000 };
     calls.length = 0;
-    handler = (c) => (c.path.endsWith("query_range") ? mat([]) : vec([hs("vps", "cpuPct", 1)]));
+    handler = (c) => (c.path.endsWith("query_range") ? mat([]) : vec([hs("s1", "cpuPct", 1)]));
     registerPrometheusSources(store, client, base, () => t);
     expect(store.names().sort()).toEqual(Object.values(PROM_SOURCES).sort());
     expect(PROM_SOURCES.agent).toBe("prom:agent");
     const s = await store.refresh<{ host: string }[]>(PROM_SOURCES.hosts);
-    expect(s.data?.[0]?.host).toBe("vps");
+    expect(s.data?.[0]?.host).toBe("s1");
     expect(store.info(PROM_SOURCES.agent).opts.ttlMs).toBe(store.info(PROM_SOURCES.hosts).opts.ttlMs);
     await store.refresh(PROM_SOURCES.series);
     t += 59_000;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const host = z.enum(["vps", "jenkins", "w1"]);
+const host = z.enum(["s1", "jenkins", "w1"]);
 
 const choice = z.union([
   z.string().min(1).transform((value) => ({ value, label: value, description: undefined as string | undefined })),

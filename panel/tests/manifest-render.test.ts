@@ -40,7 +40,7 @@ ansible("the services manifest the way Ansible renders it", () => {
         hosts: "localhost",
         connection: "local",
         gather_facts: false,
-        vars_files: [...roleDefaults(), join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/vps.yml"), join(ROOT, "vault.yml.example")],
+        vars_files: [...roleDefaults(), join(ROOT, "group_vars/all.yml"), join(ROOT, "host_vars/s1.yml"), join(ROOT, "vault.yml.example")],
         tasks: [{ "ansible.builtin.template": { src: join(ROOT, "roles/panel/templates/services.json.j2"), dest: "services.json" } }],
       },
     ];

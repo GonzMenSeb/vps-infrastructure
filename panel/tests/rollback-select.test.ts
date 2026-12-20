@@ -182,7 +182,7 @@ describe("parseImageRef and rollbackTarget", () => {
   });
 
   const svc = (o: Record<string, unknown>) => ({
-    id: "x", name: "X", role: "x", tags: [], playbook: "playbook.yml", host: "vps", dir: "/opt/x", containers: ["x"], images: [],
+    id: "x", name: "X", role: "x", tags: [], playbook: "playbook.yml", host: "s1", dir: "/opt/x", containers: ["x"], images: [],
     hostname: null, jenkins_job: null, db: [], core: false, auth: { kind: "none", vault_vars: [], env_keys: [] }, ...o,
   });
   const manifest = parseManifest({
@@ -198,7 +198,7 @@ describe("parseImageRef and rollbackTarget", () => {
   const by = (id: string) => manifest.services.find((s) => s.id === id)!;
   const host = "zot.web.example.test";
 
-  test("exactly one registry image on the vps host and not core", () => {
+  test("exactly one registry image on the s1 host and not core", () => {
     expect(rollbackTarget(by("one"), host)).toMatchObject({ ok: true, image: { repo: "a/one", tag: "latest" } });
     expect(rollbackTarget(by("mixed"), host)).toMatchObject({ ok: true, image: { repo: "a/mixed" } });
   });

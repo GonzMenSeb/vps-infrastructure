@@ -133,7 +133,7 @@ describe("the jenkins-config path filter covers what Jenkins reads", () => {
     const unrelated = [
       "group_vars/all.yml",
       "host_vars/jenkins.yml",
-      "host_vars/vps.yml",
+      "host_vars/s1.yml",
       "inventory.yml",
       "playbook.yml",
       "Jenkinsfile",

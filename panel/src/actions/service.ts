@@ -124,7 +124,7 @@ export class ActionRuntime {
       return r;
     };
     if (!svc) return record(rejected("there is no such service in the manifest", "not_found"));
-    if (svc.host !== "vps") {
+    if (svc.host !== "s1") {
       return record(rejected(`${svc.name} runs on the ${svc.host} host, which the panel cannot reach, so it is read-only here`, "forbidden"));
     }
     if (svc.core) {

@@ -28,7 +28,7 @@ export function Mark({ size, label }: { size: number; label?: string }) {
 
 const NAV = [
   { id: "overview", label: "Overview", href: "/", count: null },
-  { id: "hosts", label: "Hosts", href: "/hosts/vps", count: null },
+  { id: "hosts", label: "Hosts", href: "/hosts/s1", count: null },
   { id: "services", label: "Services", href: "/services", count: "services" },
   { id: "jobs", label: "Jobs", href: "/jobs", count: "jobs" },
   { id: "logs", label: "Logs", href: "/logs", count: null },

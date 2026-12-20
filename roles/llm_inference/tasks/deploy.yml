@@ -40,7 +40,7 @@
     msg: >
       GGUF model not found at {{ llm_inference_models_dir }}/{{ llm_inference_model_file }}.
       Copy it in manually (e.g. `scp Qwen3-4B-Instruct-2507-Q5_K_M.gguf
-      {{ ssh_allowed_users }}@vps:{{ llm_inference_models_dir }}/`) before the stack can serve requests.
+      {{ ssh_allowed_users }}@s1:{{ llm_inference_models_dir }}/`) before the stack can serve requests.
       The container will be created but will exit on boot until the file exists.
   when: not llm_model_stat.stat.exists
 

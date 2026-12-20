@@ -76,14 +76,14 @@ ansible-playbook tests/w1-health-check.yml
 
 ```
 .
-├── inventory.yml                 # Hosts (vps, jenkins, w1) — values from vault
+├── inventory.yml                 # Hosts (s1, jenkins, w1) — values from vault
 ├── playbook.yml                  # Main VPS deploy
 ├── jenkins-playbook.yml          # Jenkins VPS deploy (restarts Jenkins; by hand)
 ├── jenkins-config-playbook.yml   # Jenkins configuration by JCasC reload, run by the jenkins-config job
 ├── w1-playbook.yml               # w1 agent host (by hand)
 ├── w1-reboot-playbook.yml        # w1 guarded reboot (by hand)
 ├── group_vars/all.yml            # Shared vars (domain, subdomains, image pins)
-├── host_vars/{vps,jenkins}.yml   # Per-host overrides
+├── host_vars/{s1,jenkins}.yml   # Per-host overrides
 ├── vault.yml                     # AES256-encrypted secrets + identifying info
 ├── vault.yml.example             # Template for first-time setup
 ├── roles/                        # One role per service

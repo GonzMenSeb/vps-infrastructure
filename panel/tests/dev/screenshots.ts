@@ -16,7 +16,7 @@ interface Shot {
 
 const PANEL: Shot[] = [
   { name: "overview", url: `${base}/` },
-  { name: "hosts-vps", url: `${base}/hosts/vps` },
+  { name: "hosts-s1", url: `${base}/hosts/s1` },
   { name: "hosts-jenkins", url: `${base}/hosts/jenkins` },
   { name: "hosts-w1", url: `${base}/hosts/w1` },
   { name: "services", url: `${base}/services` },
@@ -25,7 +25,7 @@ const PANEL: Shot[] = [
   { name: "jobs", url: `${base}/jobs` },
   { name: "jobs-console", url: `${base}/jobs?job=vps-deploy&build=39`, wait: 2500 },
   { name: "logs", url: `${base}/logs`, wait: 3000 },
-  { name: "logs-traefik", url: `${base}/logs?host=vps&container=traefik`, wait: 3000 },
+  { name: "logs-traefik", url: `${base}/logs?host=s1&container=traefik`, wait: 3000 },
   { name: "registry", url: `${base}/registry` },
   { name: "registry-judicabot", url: `${base}/registry?repo=judicabot%2Fjudicabot` },
   { name: "databases", url: `${base}/databases` },
@@ -39,7 +39,7 @@ const PANEL: Shot[] = [
 const MOCKUP: Shot[] = mockup
   ? [
       { name: "mockup-overview", url: `file://${mockup}#overview` },
-      { name: "mockup-hosts-vps", url: `file://${mockup}#hosts` },
+      { name: "mockup-hosts-s1", url: `file://${mockup}#hosts` },
       { name: "mockup-hosts-jenkins", url: `file://${mockup}#hosts`, before: `document.querySelector('[data-act="host:jenkins"]').click()` },
       { name: "mockup-services", url: `file://${mockup}#services` },
       { name: "mockup-service-judicabot", url: `file://${mockup}#service/judicabot` },

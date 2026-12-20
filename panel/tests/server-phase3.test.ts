@@ -132,7 +132,7 @@ describe("jobs routes", () => {
 
   test("a dead Jenkins leaves every other page up with a stale or error note", async () => {
     const { app, cookie } = await rig("http://127.0.0.1:9");
-    for (const p of ["/", "/hosts/vps", "/services", "/services/judicabot?tab=builds", "/jobs"]) {
+    for (const p of ["/", "/hosts/s1", "/services", "/services/judicabot?tab=builds", "/jobs"]) {
       const res = await app.request(p, { headers: { cookie } });
       expect(res.status).toBe(200);
     }
@@ -151,7 +151,7 @@ describe("logs routes", () => {
   test("stream sends backlog then live lines", async () => {
     const { app, cookie, hub } = await rig();
     const ac = new AbortController();
-    const res = await app.request("/logs/stream?host=vps&container=traefik", { headers: { cookie }, signal: ac.signal });
+    const res = await app.request("/logs/stream?host=s1&container=traefik", { headers: { cookie }, signal: ac.signal });
     const reader = res.body!.getReader();
     let text = "";
     const until = Date.now() + 4000;

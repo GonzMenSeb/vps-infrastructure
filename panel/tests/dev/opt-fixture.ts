@@ -25,7 +25,7 @@ export function makeFakeOpt(manifest: Manifest): FakeOpt {
   const dirOf = (id: string) => manifest.services.find((s) => s.id === id)!.dir;
   const path = (id: string) => join(root, dirOf(id), ".env");
   for (const s of manifest.services) {
-    if (s.host !== "vps" || s.auth.kind !== "env") continue;
+    if (s.host !== "s1" || s.auth.kind !== "env") continue;
     mkdirSync(join(root, s.dir), { recursive: true });
     const lines = [
       "# Rendered by Ansible (fixture)",
@@ -63,7 +63,7 @@ export function makeFakeOpt(manifest: Manifest): FakeOpt {
     applyVar(variable, value) {
       const clearing = value === CLEAR_SENTINEL;
       for (const s of manifest.services) {
-        if (s.host !== "vps") continue;
+        if (s.host !== "s1") continue;
         for (const [key, v] of Object.entries(s.auth.env_vars)) {
           if (v !== variable) continue;
           if (clearing) drop(s.id, key);

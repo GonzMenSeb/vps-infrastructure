@@ -48,7 +48,7 @@ export type RollbackTarget =
   | { ok: false; reason: string };
 
 export function rollbackTarget(svc: Service, registryHost: string | null): RollbackTarget {
-  if (svc.host !== "vps") return { ok: false, reason: `${svc.name} runs on the ${svc.host} host, which the panel cannot reach.` };
+  if (svc.host !== "s1") return { ok: false, reason: `${svc.name} runs on the ${svc.host} host, which the panel cannot reach.` };
   if (svc.core) return { ok: false, reason: "Base services are updated through Ansible, so they have no rollback here." };
   if (!registryHost) return { ok: false, reason: "The panel does not know which registry host holds the images." };
   const inRegistry = svc.images.flatMap((i) => {

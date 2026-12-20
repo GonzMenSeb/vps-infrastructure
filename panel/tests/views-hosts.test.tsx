@@ -5,7 +5,7 @@ import { chrome, downSources, input, render, styleAttrs } from "./views-fixtures
 
 describe("hosts view", () => {
   test("six gauges, five charts and the usage switch", async () => {
-    const html = await render(<HostsPage chrome={chrome} vm={buildHosts(input(), { host: "vps", metric: "mem" })} />);
+    const html = await render(<HostsPage chrome={chrome} vm={buildHosts(input(), { host: "s1", metric: "mem" })} />);
     expect(html).toContain('class="gauges"');
     expect((html.match(/class="gauge /g) ?? []).length).toBe(6);
     expect(html).toContain("Network now");
@@ -19,15 +19,15 @@ describe("hosts view", () => {
     for (const t of ["CPU busy", "Memory used", "Network", "Load (1m)", "Containers on host"]) expect(html).toContain(`<div class="t">${t}</div>`);
     expect(html).toContain("288-second steps · UTC");
     expect(html).toContain('href="/hosts/jenkins"');
-    expect(html).toContain('<a href="/hosts/vps?metric=disk">Disk</a>');
+    expect(html).toContain('<a href="/hosts/s1?metric=disk">Disk</a>');
     expect(html).toContain('aria-current="true">Memory</a>');
-    expect(html).toContain('aria-current="true">vps</a>');
+    expect(html).toContain('aria-current="true">s1</a>');
     expect(html).toContain("of 8 GB used");
     expect(styleAttrs(html)).toEqual([]);
   });
 
   test("tiles are links with tiers, colors and hover data", async () => {
-    const html = await render(<HostsFrame vm={buildHosts(input(), { host: "vps", metric: "mem" })} />);
+    const html = await render(<HostsFrame vm={buildHosts(input(), { host: "s1", metric: "mem" })} />);
     expect(html).toMatch(/<a class="seg tc-\d" data-usage-target="seg"[^>]*href="\/services\/monitoring"/);
     expect(html).toContain('class="tile t');
     expect(html).toContain(' free"');
@@ -37,7 +37,7 @@ describe("hosts view", () => {
 
   test("jenkins host disk and missing series show empty states", async () => {
     const disk = await render(<HostsFrame vm={buildHosts(input(), { host: "jenkins", metric: "disk" })} />);
-    expect(disk).toContain("only reach on vps");
+    expect(disk).toContain("only reach on s1");
     const jenkins = await render(<HostsFrame vm={buildHosts(input(), { host: "jenkins", metric: "cpu" })} />);
     expect(jenkins).toMatch(/data since \d\d:\d\d/);
     expect(jenkins).toContain("combined · 100% is one core");
@@ -60,7 +60,7 @@ describe("hosts view", () => {
     expect(html).toContain("No container on w1 reports memory use.");
     expect(html).not.toContain("containers</span>");
     const disk = await render(<HostsFrame vm={buildHosts(input(), { host: "w1", metric: "disk" })} />);
-    expect(disk).toContain("only reach on vps");
+    expect(disk).toContain("only reach on s1");
     const cpu = await render(<HostsFrame vm={buildHosts(input(), { host: "w1", metric: "cpu" })} />);
     expect(cpu).toContain("No container on w1 reports CPU use.");
   });

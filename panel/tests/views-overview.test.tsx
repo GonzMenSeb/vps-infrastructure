@@ -49,7 +49,7 @@ describe("overview view", () => {
 
   test("a failing source shows errors and stale badges", async () => {
     const html = await render(<OverviewFrame vm={buildOverview(input(downSources()))} />);
-    expect(html).toContain("Prometheus is not answering, so vps resources cannot be shown.");
+    expect(html).toContain("Prometheus is not answering, so s1 resources cannot be shown.");
     expect(html).toContain("prometheus /api/v1/query: HTTP 503");
     expect(html).toContain("Stale · 1 min old");
     expect(html).toContain("Docker data is stale");
@@ -61,7 +61,7 @@ describe("overview view", () => {
       traefik: { label: "Traefik", tls: null },
       path: [],
       hosts: [],
-      treemap: { host: "vps", metric: "mem", compact: true, headValue: "", headLabel: "", tiles: [], empty: "Nothing to show.", status },
+      treemap: { host: "s1", metric: "mem", compact: true, headValue: "", headLabel: "", tiles: [], empty: "Nothing to show.", status },
       attention: [],
       up: { running: 0, total: 0, building: 0 },
       building: { status: { ...status, key: "jenkins", label: "Jenkins", state: "off", ageMs: null }, rows: [], queued: 0 },
