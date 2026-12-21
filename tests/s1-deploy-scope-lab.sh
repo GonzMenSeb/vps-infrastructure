@@ -3,10 +3,10 @@
 # python3 and ssh-keygen, and it touches no real host, vault or repository. It runs the real Jenkins image from
 # roles/jenkins/files (built here when it is not already; `LAB_IMAGE=` reuses one), a throwaway local git repo as
 # "GitHub", and this checkout's Jenkinsfile unchanged. The four ansible commands are replaced by shims that only
-# record what the pipeline asked for (and fail the Dry Run when told to), so the lab proves the pipeline's decisions
-# and not the playbook. Credentials are throwaway.
+# record what the pipeline asked for (and exit with the code they are told to, with a recap like ansible's), so the lab
+# proves the pipeline's decisions and not the playbook. Credentials are throwaway.
 #
-#   bash tests/s1-deploy-scope-lab.sh               # about 4 minutes once the image exists
+#   bash tests/s1-deploy-scope-lab.sh               # about 7 minutes once the image exists
 #   LAB_KEEP=1 bash tests/s1-deploy-scope-lab.sh    # leave Jenkins and the scratch directory up
 #
 # What it proves, build by build:
@@ -18,7 +18,9 @@
 #   6. a file moved out of a role into panel/ runs (the old path is still listed);
 #   7. a manual rebuild of the same commit (an empty diff) runs: someone asked for a deploy;
 #   8. one relevant file in an otherwise inert push (vault.yml, tests/health-check.yml, infra/tailnet/hosts.yml,
-#      Jenkinsfile itself) runs, and a path nobody listed runs.
+#      Jenkinsfile itself) runs, and a path nobody listed runs;
+#   9. an ansible run that exits 4 (host unreachable) is repeated once after 20 s, the console and the build say so, and a
+#      second 4 or any other exit code is not repeated: the Dry Run always, the Deploy only when its recap says changed=0.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)
@@ -65,10 +67,28 @@ SH
 cat >"$LAB/shims/ansible-playbook" <<'SH'
 #!/bin/sh
 case " $* " in
-  *" --syntax-check "*) echo syntax >>/shims/calls.log ;;
-  *" --check "*) echo check >>/shims/calls.log; [ ! -e /shims/fail-check ] || { echo "lab: Dry Run told to fail" >&2; exit 2; } ;;
-  *health-check.yml*) echo health >>/shims/calls.log ;;
-  *) echo deploy >>/shims/calls.log ;;
+  *" --syntax-check "*) kind=syntax ;;
+  *" --check "*) kind=check ;;
+  *health-check.yml*) kind=health ;;
+  *) kind=deploy ;;
+esac
+echo "$kind" >>/shims/calls.log
+[ "$kind" != check ] || [ ! -e /shims/fail-check ] || { echo "lab: Dry Run told to fail" >&2; exit 2; }
+queue=/shims/rc-$kind
+[ -s "$queue" ] || exit 0
+rc=$(sed -n 1p "$queue")
+sed 1d "$queue" >"$queue.next" && mv "$queue.next" "$queue"
+case $rc in
+  0) exit 0 ;;
+  4)
+    esc=$(printf '\033')
+    echo "${esc}[1;31mfatal: [s1]: UNREACHABLE! => {\"changed\": false, \"msg\": \"lab: host unreachable\", \"unreachable\": true}${esc}[0m"
+    echo "PLAY RECAP *********************************************************************"
+    changed=$(cat /shims/changed 2>/dev/null || echo 0)
+    printf '%s[0;31ms1%s[0m                         : ok=12   changed=%-4s %s[1;31munreachable=1   %s[0m failed=0    skipped=0    rescued=0    ignored=0   \n' "$esc" "$esc" "$changed" "$esc" "$esc"
+    exit 4
+    ;;
+  *) echo "lab: $kind told to exit $rc" >&2; exit "$rc" ;;
 esac
 SH
 chmod 755 "$LAB"/shims/ansible-*
@@ -207,6 +227,14 @@ expect() { # expect RESULT "calls this build made" "text the console must hold" 
   has "$text" || { console | tail -40; die "build #$LAST console lacks: $text"; }
 }
 lines() { wc -l <"$LAB/shims/calls.log" | tr -d ' '; }
+lacks() { ! grep -qF -- "$1" "$LAB/console.txt"; }
+script_rc() { # script_rc KIND CODE...: the next runs of that ansible command exit with these codes, one per run
+  local kind=$1; shift
+  rm -f "$LAB/shims/rc-$kind"; printf '%s\n' "$@" >"$LAB/shims/rc-$kind"; chmod 666 "$LAB/shims/rc-$kind"
+}
+set_changed() { rm -f "$LAB/shims/changed"; printf '%s\n' "$1" >"$LAB/shims/changed"; chmod 666 "$LAB/shims/changed"; }
+description() { api "$URL/job/s1-deploy/$LAST/api/json?tree=description" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("description") or "")'; }
+duration_s() { api "$URL/job/s1-deploy/$LAST/api/json?tree=duration" | python3 -c 'import json,sys; print(json.load(sys.stdin)["duration"] // 1000)'; }
 
 step "1. the first build has no base to compare with: everything runs"
 b=$(lines); build; expect SUCCESS "$FULL" "Deployed and all health checks passed" "$b"; ok "#$LAST ran $FULL"
@@ -245,6 +273,55 @@ for f in vault.yml tests/health-check.yml infra/tailnet/hosts.yml Jenkinsfile pl
   push "mixed with $f" README.md panel/src/a.ts "$f"
   b=$(lines); build; expect SUCCESS "$FULL" "s1-deploy runs because of: $f" "$b"; ok "#$LAST ran because of $f"
 done
+
+step "9. an ansible run that exits 4 (host unreachable) is repeated once, after 20 s, and only then"
+# Each build below is a manual rebuild of the same commit (an empty diff), which runs everything.
+BASE="galaxy lint syntax check"   # one Dry Run attempt; a repeat adds one more "check"
+script_rc check 4
+b=$(lines); build; expect SUCCESS "$BASE check deploy health" "RETRY RESULT: the second run exited 0." "$b"
+has "RETRY: ansible exited 4 (host unreachable)" || die "build #$LAST does not announce the retry"
+has "An ansible run was repeated once after s1 was unreachable" || die "build #$LAST does not say at the end that it needed a retry"
+[ "$(description)" = "an ansible run was repeated once after the host was unreachable" ] || die "build #$LAST has no retry description"
+[ "$(duration_s)" -ge 20 ] || die "build #$LAST did not wait 20 s before the repeat"
+ok "#$LAST: the Dry Run exited 4, was repeated after 20 s, went green, and the build says it needed a retry"
+
+script_rc check 4 4
+b=$(lines); build; expect FAILURE "$BASE check" "RETRY RESULT: the second run exited 4." "$b"
+lacks "Deployed and all health checks passed" || die "build #$LAST went on after two exits of 4"
+[ "$(description)" = "an ansible run was repeated once after the host was unreachable" ] || die "build #$LAST lost its retry description"
+ok "#$LAST: a second exit 4 is red, no third run, the Deploy never started"
+
+script_rc check 2
+b=$(lines); build; expect FAILURE "$BASE" "lab: check told to exit 2" "$b"
+lacks "RETRY" || die "build #$LAST repeated an exit 2"
+[ -z "$(description)" ] || die "build #$LAST kept the previous build's retry description"
+ok "#$LAST: exit 2 is not repeated, and the retry marker of the build before did not leak into it"
+
+set_changed 0
+script_rc deploy 4
+b=$(lines); build; expect SUCCESS "$BASE deploy deploy health" "RETRY RESULT: the second run exited 0." "$b"
+has "RETRY: ansible exited 4 (host unreachable)" || die "build #$LAST does not announce the retry"
+[ "$(duration_s)" -ge 20 ] || die "build #$LAST did not wait 20 s before the repeat"
+ok "#$LAST: the Deploy exited 4 with changed=0 in its recap, was repeated, and went green"
+
+set_changed 3
+script_rc deploy 4
+b=$(lines); build; expect FAILURE "$BASE deploy" "RETRY SKIPPED: ansible exited 4" "$b"
+lacks "RETRY: " || die "build #$LAST repeated a Deploy that had changed something"
+[ -z "$(description)" ] || die "build #$LAST claims a retry it did not make"
+ok "#$LAST: the Deploy exited 4 after changed=3: not repeated (a notified handler could be lost), red"
+set_changed 0
+
+script_rc deploy 1
+b=$(lines); build; expect FAILURE "$BASE deploy" "lab: deploy told to exit 1" "$b"
+lacks "RETRY" || die "build #$LAST repeated an exit 1"
+ok "#$LAST: exit 1 in the Deploy is not repeated"
+
+rm -f "$LAB/shims/rc-check" "$LAB/shims/rc-deploy"
+b=$(lines); build; expect SUCCESS "$FULL" "Deployed and all health checks passed" "$b"
+lacks "RETRY" || die "a clean build printed RETRY"
+[ -z "$(description)" ] || die "a clean build has a description"
+ok "#$LAST: a clean build after all of that is silent about retries"
 
 say ""
 say "s1-deploy scope lab: $pass checks passed"

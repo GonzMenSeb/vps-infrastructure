@@ -22,6 +22,44 @@ def s1ChangesThatMatter(String changed) {
     return changed.split('\n').findAll { f -> f && !inert.any { p -> f ==~ p } }
 }
 
+// An ansible run that ends with exit code 4 (the host was unreachable) is repeated once, after 20 s, because the one
+// build in 33 that hit it (a sudo that stalled for 12 s on the first task, 20 Dec 2026) went red with nothing changed on
+// s1 and stayed red until the next push. Any other exit code, and a second 4, fail as before. The Dry Run (check mode)
+// applies nothing, so it is always repeated. The Deploy is repeated only when the recap of the failed run shows
+// changed=0: no task had changed anything, so no notified handler can have been lost (a handler notified before the host
+// dropped never runs on the repeat, because the repeat finds its file already changed). Only the one task that was in
+// flight when the link dropped can have applied half, and every task in these roles converges when run again, as on every
+// push. The repeat is printed as RETRY lines, leaves .ansible_retried for the post step, and the build says so.
+// Keep it free of backslashes: it is Groovy text, and panel/tests/s1-deploy-retry.test.ts runs it under dash.
+String ansibleRetry() {
+    return '''
+ansible_attempt() {
+    { ansible-playbook "$@" && echo 0 > "$retry_rc" || echo $? > "$retry_rc"; } 2>&1 | tee "$retry_log"
+    attempt_rc=$(cat "$retry_rc")
+}
+ansible_retrying() {
+    retry_mode=$1
+    shift
+    retry_log=$(mktemp)
+    retry_rc=$(mktemp)
+    ansible_attempt "$@"
+    if [ "$attempt_rc" -eq 4 ]; then
+        if [ "$retry_mode" = apply ] && ! grep -Eq 'ok=[0-9]+.*changed=0([^0-9]|$).*unreachable=[1-9]' "$retry_log"; then
+            echo "RETRY SKIPPED: ansible exited 4 (host unreachable) after it had changed something on s1; a repeat could lose a notified handler, so this stays red."
+        else
+            echo "RETRY: ansible exited 4 (host unreachable) with nothing changed on s1; running the same command once more in 20 s."
+            : > .ansible_retried
+            sleep 20
+            ansible_attempt "$@"
+            echo "RETRY RESULT: the second run exited $attempt_rc."
+        fi
+    fi
+    rm -f "$retry_log" "$retry_rc"
+    return "$attempt_rc"
+}
+'''
+}
+
 pipeline {
     agent any
 
@@ -49,6 +87,7 @@ pipeline {
                 script {
                     def base = env.GIT_PREVIOUS_SUCCESSFUL_COMMIT
                     def known = base && sh(returnStatus: true, script: "git cat-file -e ${base}^{commit}") == 0
+                    sh 'rm -f .ansible_retried'
                     env.SKIP_INFRA = 'false'
                     if (known) {
                         // --no-renames lists both sides of a move, so a file moved out of a role into panel/ still counts.
@@ -111,14 +150,14 @@ pipeline {
                     string(credentialsId: 'ansible-vault-pass', variable: 'VAULT_PASS'),
                     sshUserPrivateKey(credentialsId: 'vps-ssh-key', keyFileVariable: 'SSH_KEY')
                 ]) {
-                    sh '''
+                    sh(ansibleRetry() + '''
                         echo "$VAULT_PASS" > .vault_pass_tmp
-                        ansible-playbook --check \
+                        ansible_retrying check --check \
                             --vault-password-file .vault_pass_tmp \
                             --private-key "$SSH_KEY" \
                             playbook.yml
                         rm -f .vault_pass_tmp
-                    '''
+                    ''')
                 }
             }
         }
@@ -130,14 +169,14 @@ pipeline {
                     string(credentialsId: 'ansible-vault-pass', variable: 'VAULT_PASS'),
                     sshUserPrivateKey(credentialsId: 'vps-ssh-key', keyFileVariable: 'SSH_KEY')
                 ]) {
-                    sh '''
+                    sh(ansibleRetry() + '''
                         echo "$VAULT_PASS" > .vault_pass_tmp
-                        ansible-playbook \
+                        ansible_retrying apply \
                             --vault-password-file .vault_pass_tmp \
                             --private-key "$SSH_KEY" \
                             playbook.yml
                         rm -f .vault_pass_tmp
-                    '''
+                    ''')
                 }
             }
         }
@@ -165,6 +204,12 @@ pipeline {
     post {
         always {
             sh 'rm -f .vault_pass_tmp'
+            script {
+                if (fileExists('.ansible_retried')) {
+                    currentBuild.description = 'an ansible run was repeated once after the host was unreachable'
+                    echo '⚠ An ansible run was repeated once after s1 was unreachable (the RETRY lines above); the host was not reachable for a moment.'
+                }
+            }
         }
         failure {
             echo '❌ Pipeline failed — VPS may need manual inspection.'
