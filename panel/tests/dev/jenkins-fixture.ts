@@ -2,7 +2,10 @@ import capture from "../fixtures/jenkins-jobs.json";
 
 type Raw = Record<string, any>;
 
+export const APP_JOBS_OFF = ["miplata-deploy", "categorizer-deploy", "decabot-deploy", "brujula-deploy", "huella-deploy"];
+
 export interface FakeJenkinsOptions {
+  disabled?: readonly string[];
   now?: () => number;
   seedRunMs?: number;
   triggeredRunMs?: number;
@@ -63,6 +66,7 @@ export function startFakeJenkins(opts: FakeJenkinsOptions = {}): FakeJenkins {
   const seedRunning = opts.seedRunning ?? "s1-deploy";
   const seedQueued = opts.seedQueued ?? "decabot-deploy";
   const jobs = structuredClone((capture as { jobs: Raw[] }).jobs);
+  for (const j of jobs) if ((opts.disabled ?? APP_JOBS_OFF).includes(j.name)) j.buildable = false;
   const sec = opts.secrets;
   const tn = opts.tailnet;
   if (tn && !jobs.some((j) => j.name === tn.job)) {

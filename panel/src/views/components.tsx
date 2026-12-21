@@ -30,23 +30,33 @@ const STATE_TONE: Record<ServiceState, Tone> = {
   running: "ok",
   degraded: "warn",
   failing: "bad",
-  stopped: "",
-  absent: "",
+  stopped: "bad",
+  absent: "bad",
   reporting: "info",
   unknown: "",
+  off: "",
+  offRunning: "warn",
 };
 
 const STATE_TITLE: Partial<Record<ServiceState, string>> = {
-  absent: "None of the manifest's containers exist on this host",
+  failing: "Switched on in the config, but a container is restarting, dead or unhealthy",
+  stopped: "Switched on in the config, but its containers are stopped",
+  absent: "Switched on in the config, but none of its containers exists on this host",
   reporting: "Seen in cAdvisor metrics; the panel cannot reach this host's Docker",
   unknown: "The panel has no state for this service yet",
+  off: "Turned off on purpose in the config: not an outage, nothing probes or alerts on it",
+  offRunning: "The config says off, but a container is running: the next s1-deploy stops it",
 };
 
-export function StateChip({ state }: { state: ServiceState }) {
+export function StateChip({ state, reason = null }: { state: ServiceState; reason?: string | null }) {
+  const title = STATE_TITLE[state];
   return (
-    <Chip tone={STATE_TONE[state]} title={STATE_TITLE[state]}>
-      {STATE_LABEL[state]}
-    </Chip>
+    <>
+      <Chip tone={STATE_TONE[state]} title={title}>
+        {STATE_LABEL[state]}
+      </Chip>
+      {reason && state !== "off" && state !== "offRunning" && state !== "degraded" ? <div class="muted small">{reason}</div> : null}
+    </>
   );
 }
 

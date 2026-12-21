@@ -5,9 +5,24 @@ export interface Up {
   running: number;
   total: number;
   building?: number;
+  off?: number;
+  down?: number;
+  degraded?: number;
+  offRunning?: number;
+  unknown?: number;
+  attention?: number;
 }
 
-export const upNote = (up: Up) => `${HOSTS.length} hosts · ${up.running}/${up.total} services up`;
+export const upNote = (up: Up) =>
+  [
+    `${HOSTS.length} hosts`,
+    `${up.running} up`,
+    `${up.off ?? 0} off`,
+    `${up.down ?? 0} down`,
+    ...(up.degraded ? [`${up.degraded} degraded`] : []),
+    ...(up.offRunning ? [`${up.offRunning} off but running`] : []),
+    ...(up.unknown ? [`${up.unknown} unknown`] : []),
+  ].join(" · ");
 
 export interface LayoutProps {
   title: string;
@@ -40,7 +55,7 @@ const NAV = [
 
 export const railState = (up: Up): Record<string, string> => ({
   note: upNote(up),
-  services: String(up.total),
+  services: up.attention ? String(up.attention) : "",
   jobs: up.building ? String(up.building) : "",
 });
 

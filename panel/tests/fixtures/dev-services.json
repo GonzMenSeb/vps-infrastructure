@@ -88,6 +88,7 @@
         "docker-proxy"
       ],
       "core": true,
+      "enabled": true,
       "db": [],
       "dir": "/opt/traefik",
       "host": "s1",
@@ -136,6 +137,7 @@
         "pdns-auth"
       ],
       "core": true,
+      "enabled": true,
       "db": [
         {
           "container": "pdns-db",
@@ -176,6 +178,7 @@
         "vaultwarden"
       ],
       "core": false,
+      "enabled": true,
       "db": [],
       "dir": "/opt/vaultwarden",
       "host": "s1",
@@ -216,6 +219,7 @@
         "alertmanager"
       ],
       "core": false,
+      "enabled": true,
       "db": [],
       "dir": "/opt/monitoring",
       "host": "s1",
@@ -253,6 +257,7 @@
         "zot"
       ],
       "core": true,
+      "enabled": true,
       "db": [],
       "dir": "/opt/zot",
       "host": "s1",
@@ -303,6 +308,7 @@
         "redis-exporter"
       ],
       "core": false,
+      "enabled": false,
       "db": [
         {
           "container": "miplata-postgres",
@@ -351,6 +357,7 @@
         "metabase-db"
       ],
       "core": false,
+      "enabled": false,
       "db": [
         {
           "container": "metabase-db",
@@ -383,6 +390,7 @@
         "llama-server"
       ],
       "core": false,
+      "enabled": false,
       "db": [],
       "dir": "/opt/llm_inference",
       "host": "s1",
@@ -420,6 +428,7 @@
         "categorizer-postgres"
       ],
       "core": false,
+      "enabled": false,
       "db": [
         {
           "container": "categorizer-postgres",
@@ -462,6 +471,7 @@
         "decabot"
       ],
       "core": false,
+      "enabled": false,
       "db": [],
       "dir": "/opt/decabot",
       "host": "s1",
@@ -498,6 +508,7 @@
         "brujula"
       ],
       "core": false,
+      "enabled": false,
       "db": [],
       "dir": "/opt/brujula",
       "host": "s1",
@@ -540,6 +551,7 @@
         "huella"
       ],
       "core": false,
+      "enabled": false,
       "db": [],
       "dir": "/opt/huella",
       "host": "s1",
@@ -773,6 +785,7 @@
         "judicabot"
       ],
       "core": false,
+      "enabled": true,
       "db": [],
       "dir": "/opt/judicabot",
       "host": "s1",
@@ -804,6 +817,7 @@
         "forgejo"
       ],
       "core": false,
+      "enabled": true,
       "db": [],
       "dir": "/opt/forgejo",
       "host": "s1",
@@ -835,6 +849,7 @@
         "panel"
       ],
       "core": true,
+      "enabled": true,
       "db": [],
       "dir": "/opt/panel",
       "host": "s1",
@@ -863,6 +878,7 @@
         "jenkins"
       ],
       "core": true,
+      "enabled": true,
       "db": [],
       "dir": "/opt/jenkins",
       "host": "jenkins",

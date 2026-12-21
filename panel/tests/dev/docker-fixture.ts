@@ -47,7 +47,8 @@ const SPECS: Spec[] = [
   { name: "docker-proxy", image: "nginx:alpine", project: "traefik", status: "Up 9 days", sizeRw: 1_200 },
   { name: "pdns-db", image: "mariadb:10.11", project: "dns", status: "Up 9 days (healthy)", sizeRw: 2_100, volumes: ["dns_pdns_db"] },
   { name: "pdns", image: "powerdns/pdns-auth-49:4.9.13", project: "dns", status: "Up 9 days", sizeRw: 0 },
-  { name: "pdns-admin", image: "powerdnsadmin/pda-legacy:0.4.2", project: "dns", status: "Up 9 days", sizeRw: 48_000_000, labels: router("pdns-admin", `dns.${D}`, 80) },
+  { name: "pdns-admin", image: "powerdnsadmin/pda-legacy:0.4.2", project: "dns", status: "Up 9 days", sizeRw: 48_000_000 },
+  { name: "pdns-auth", image: "quay.io/oauth2-proxy/oauth2-proxy:v7.15.5", project: "dns", status: "Up 9 days", sizeRw: 0, labels: router("pdns-admin", `dns.${D}`, 4180) },
   {
     name: "vaultwarden", image: "vaultwarden/server:1.35.7", project: "vaultwarden", status: "Up 9 days (healthy)", sizeRw: 0,
     volumes: ["vaultwarden_data"], labels: router("vaultwarden", `vault.${D}`, 80),
@@ -88,6 +89,14 @@ const SPECS: Spec[] = [
     labels: router("metabase", `metabase.${D}`, 3000),
   },
   {
+    name: "panel", image: `zot.${D}/panel/panel:latest`, project: "panel", status: "Up 3 hours (healthy)", sizeRw: 8_000,
+    labels: router("panel", `panel.${D}`, 3000),
+  },
+  {
+    name: "forgejo", image: "codeberg.org/forgejo/forgejo:15.0.12-rootless", project: "forgejo", state: "exited", status: "Exited (137) 12 minutes ago", sizeRw: 31_000,
+    volumes: ["forgejo_data"], labels: router("forgejo", `forgejo.${D}`, 3000),
+  },
+  {
     name: "judicabot", image: `zot.${D}/judicabot/judicabot:latest`, project: "judicabot", status: "Up 2 days (healthy)", sizeRw: 12_000,
     imageId: digestOf("judicabot/judicabot", "c19ab44"),
     labels: { ...router("judicabot", `judicabot.${D}`, 8000), "org.opencontainers.image.revision": "c19ab44" },
@@ -111,6 +120,7 @@ const VOLUME_BYTES: Record<string, number> = {
   zot_data: 6_700_000_000,
   metabase_db: 410_000_000,
   llm_inference_models: 4_900_000_000,
+  forgejo_data: 120_000_000,
 };
 
 const id = (name: string) => Bun.hash(name).toString(16).padStart(16, "0").repeat(4);

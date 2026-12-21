@@ -122,8 +122,16 @@ h1 .chip{vertical-align:middle;font-size:13px;letter-spacing:0}
 .svc .n{font-weight:600;font-size:14px;display:block}
 .svc .h{color:var(--ink-3);font:12px var(--mono);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
 .svc .lamp{color:var(--ink-3)}
-.svc.running .lamp{color:var(--ok)} .svc.degraded .lamp{color:var(--warn)} .svc.failing .lamp{color:var(--bad)}
-.svc.stopped,.svc.absent{opacity:.65}
+.svc .st{display:block;font:600 11px var(--sans);letter-spacing:.03em;text-transform:uppercase;color:var(--ink-3);margin-top:2px}
+.svc.running .lamp,.svc.reporting .lamp{color:var(--ok)} .svc.running .st,.svc.reporting .st{color:var(--ok)}
+.svc.degraded .lamp,.svc.offRunning .lamp{color:var(--warn)} .svc.degraded .st,.svc.offRunning .st{color:var(--warn)} .svc.offRunning{border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.svc.failing .lamp,.svc.stopped .lamp,.svc.absent .lamp{color:var(--bad)} .svc.failing .st,.svc.stopped .st,.svc.absent .st{color:var(--bad)}
+.svc.failing,.svc.stopped,.svc.absent{border-color:color-mix(in srgb,var(--bad) 60%,transparent);background:color-mix(in srgb,var(--bad) 7%,var(--raised))}
+.svc.off{border-style:dashed;opacity:.72} .svc.off .lamp{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+tr.group th{font:600 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);text-align:left;padding:14px 16px 6px;background:transparent}
+tr.group.down th,tr.group.offRunning th,tr.group.degraded th{color:var(--bad)}
+tr.state-off td{opacity:.8}
+.nav .count[data-rail="services"]:not(:empty){color:var(--bad);font-weight:700}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:18px 0;overflow-x:auto}
 .tabs a{padding:9px 16px;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none;white-space:nowrap}
 .tabs a[aria-current="page"]{color:var(--ink);font-weight:600;border-color:var(--accent)}
@@ -199,7 +207,7 @@ h1 .chip{vertical-align:middle;font-size:13px;letter-spacing:0}
 .tile .seg em{display:block;font:normal 12px/1.4 var(--mono);color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile .seg em.s{font-family:var(--sans);font-size:12.5px}
 .tile .seg .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--ink-3)}
-.tile .seg .dot.st-running{background:var(--ok)} .tile .seg .dot.st-degraded{background:var(--warn)} .tile .seg .dot.st-failing{background:var(--bad)} .tile .seg .dot.st-reporting{background:var(--accent)}
+.tile .seg .dot.st-running{background:var(--ok)} .tile .seg .dot.st-degraded,.tile .seg .dot.st-offRunning{background:var(--warn)} .tile .seg .dot.st-failing,.tile .seg .dot.st-stopped,.tile .seg .dot.st-absent{background:var(--bad)} .tile .seg .dot.st-reporting{background:var(--accent)} .tile .seg .dot.st-off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .tile a.seg{cursor:pointer}
 .tile a.seg:hover,.tile a.seg:focus-visible{background:color-mix(in srgb,var(--tc) 28%,transparent)}
 .tile a.seg:focus-visible{outline-offset:-2px}

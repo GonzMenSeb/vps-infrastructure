@@ -7,6 +7,7 @@ export function toJenkinsData(src: JenkinsJobs): JenkinsData {
   return {
     jobs: src.jobs.map((j) => j.name),
     parameterized: src.jobs.filter((j) => j.parameterNames.length > 0).map((j) => j.name),
+    disabled: src.jobs.filter((j) => !j.buildable).map((j) => j.name),
     executors: src.executors ?? null,
     queue: src.jobs.flatMap((j) => (j.queued ? [{ id: j.queued.id, job: j.name, why: j.queued.why, since: j.queued.since }] : [])),
     builds: src.jobs.flatMap((j) =>

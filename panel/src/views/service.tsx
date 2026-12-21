@@ -12,10 +12,10 @@ const NA = "—";
 export const serviceHref = (id: string, tab = "summary") =>
   `/services/${encodeURIComponent(id)}${tab === "summary" ? "" : `?tab=${encodeURIComponent(tab)}`}`;
 
-function containerChip(r: ContainerRow, onDocker: boolean, dockerOk: boolean) {
+function containerChip(r: ContainerRow, onDocker: boolean, dockerOk: boolean, enabled: boolean) {
   if (!onDocker) return r.metricsSeen ? <Chip tone="info">Reporting</Chip> : <Chip>Unknown</Chip>;
   if (!dockerOk) return <Chip>Unknown</Chip>;
-  if (!r.found) return <Chip>Missing</Chip>;
+  if (!r.found) return enabled ? <Chip tone="bad">Missing</Chip> : <Chip title="Turned off on purpose: the service is off, so this container is not expected">Off</Chip>;
   if (r.state === "restarting") return <Chip tone="bad" pulse={true}>Restarting</Chip>;
   if (r.state === "dead") return <Chip tone="bad">Dead</Chip>;
   if (r.health === "unhealthy") return <Chip tone="bad">Unhealthy</Chip>;
@@ -52,7 +52,7 @@ function Summary({ vm }: { vm: ServiceVM }) {
               <dt>Revision</dt>
               <dd class={vm.revision ? "mono" : "muted"}>{vm.revision ?? "Not collected yet"}</dd>
               <dt>Status</dt>
-              <dd>{primary?.status ?? (onDocker ? (dockerOk ? "No container" : "Unknown") : "Read-only host")}</dd>
+              <dd>{primary?.status ?? (onDocker ? (dockerOk ? (svc.enabled ? "No container" : "No container (turned off)") : "Unknown") : "Read-only host")}</dd>
             </dl>
             <RollbackRow a={vm.actions} />
           </div>
@@ -67,7 +67,7 @@ function Summary({ vm }: { vm: ServiceVM }) {
                 {vm.containers.map((c) => (
                   <tr>
                     <td class="mono">{c.name}</td>
-                    <td>{containerChip(c, onDocker, dockerOk)}</td>
+                    <td>{containerChip(c, onDocker, dockerOk, svc.enabled)}</td>
                     <td class="mono muted" title={c.image ?? undefined}>
                       {c.image ? shortImage(c.image) : ""}
                     </td>
@@ -414,6 +414,30 @@ export function ServiceFrame({ vm }: { vm: ServiceVM }) {
           <span>ⓘ</span>
           <span>
             {svc.name} runs on the {svc.host} host. The panel cannot reach that host's Docker, so this page is read-only.
+          </span>
+        </div>
+      ) : null}
+      {s.state === "off" ? (
+        <div class="alert info mt">
+          <span>ⓘ</span>
+          <span>
+            {svc.name} is turned off on purpose (<span class="mono">{svc.id}_enabled: false</span> in the config). It is not down: nothing probes it, alerts on it, deploys it or builds it. It comes back with one line in the config, once its CI is ready.
+          </span>
+        </div>
+      ) : null}
+      {s.state === "offRunning" ? (
+        <div class="alert mt">
+          <span>!</span>
+          <span>
+            {svc.name} is turned off in the config (<span class="mono">{svc.id}_enabled: false</span>) but a container is still running. The config and the host disagree: the next s1-deploy stops it and keeps its data.
+          </span>
+        </div>
+      ) : null}
+      {s.state === "absent" || s.state === "stopped" || s.state === "failing" ? (
+        <div class="alert bad mt">
+          <span>!</span>
+          <span>
+            {svc.name} is down: it is switched on in the config but {s.state === "absent" ? "has no container" : s.state === "stopped" ? "its containers are stopped" : "a container is restarting, dead or unhealthy"}.
           </span>
         </div>
       ) : null}

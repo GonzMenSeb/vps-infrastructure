@@ -261,6 +261,7 @@ panel_services:
       - { kind: postgres, container: miplata-postgres }
       - { kind: redis, container: miplata-redis }
     core: false
+    enabled: "{{ miplata_enabled }}"
     auth: "{{ panel_service_auth['miplata'] }}"
   - id: metabase
     name: Metabase
@@ -276,6 +277,7 @@ panel_services:
     db:
       - { kind: postgres, container: metabase-db }
     core: false
+    enabled: "{{ metabase_enabled }}"
     auth: "{{ panel_service_auth['metabase'] }}"
   - id: llm_inference
     name: LLM inference
@@ -290,6 +292,7 @@ panel_services:
     jenkins_job: s1-deploy
     db: []
     core: false
+    enabled: "{{ llm_inference_enabled }}"
     auth: "{{ panel_service_auth['llm_inference'] }}"
   - id: categorizer
     name: Categorizer
@@ -305,6 +308,7 @@ panel_services:
     db:
       - { kind: postgres, container: categorizer-postgres }
     core: false
+    enabled: "{{ categorizer_enabled }}"
     auth: "{{ panel_service_auth['categorizer'] }}"
   - id: decabot
     name: DecaBot
@@ -319,6 +323,7 @@ panel_services:
     jenkins_job: decabot-deploy
     db: []
     core: false
+    enabled: "{{ decabot_enabled }}"
     auth: "{{ panel_service_auth['decabot'] }}"
   - id: brujula
     name: Brujula
@@ -333,6 +338,7 @@ panel_services:
     jenkins_job: brujula-deploy
     db: []
     core: false
+    enabled: "{{ brujula_enabled }}"
     auth: "{{ panel_service_auth['brujula'] }}"
   - id: huella
     name: Huella
@@ -347,6 +353,7 @@ panel_services:
     jenkins_job: huella-deploy
     db: []
     core: false
+    enabled: "{{ huella_enabled }}"
     auth: "{{ panel_service_auth['huella'] }}"
   - id: judicabot
     name: Judicabot

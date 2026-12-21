@@ -24,7 +24,7 @@ describe("overview view", () => {
     expect(html).toContain("Claude Code host");
     expect(html).not.toContain("Both hosts");
     expect(html).toContain("Jenkins is not configured, so running builds cannot be shown.");
-    expect(html).toContain("3 hosts · 3/7 services up");
+    expect(html).toContain("3 hosts · 3 up · 0 off · 3 down · 1 degraded");
     expect(html).toContain('data-controller="refresh"');
     expect(html).not.toContain(SECRET_HASH);
     expect(styleAttrs(html)).toEqual([]);
@@ -63,7 +63,7 @@ describe("overview view", () => {
       hosts: [],
       treemap: { host: "s1", metric: "mem", compact: true, headValue: "", headLabel: "", tiles: [], empty: "Nothing to show.", status },
       attention: [],
-      up: { running: 0, total: 0, building: 0 },
+      up: { running: 0, total: 0, building: 0, off: 0, down: 0, degraded: 0, offRunning: 0, unknown: 0, attention: 0 },
       building: { status: { ...status, key: "jenkins", label: "Jenkins", state: "off", ageMs: null }, rows: [], queued: 0 },
       sources: { prom: { ...status, key: "hosts", label: "Prometheus" }, docker: status },
     };

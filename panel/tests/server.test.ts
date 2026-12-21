@@ -361,10 +361,10 @@ describe("rail", () => {
     const cookie = await signIn(app);
     for (const path of ["/", "/hosts/s1", "/services", "/services/judicabot"]) {
       const frame = await (await app.request(path, { headers: { cookie, "turbo-frame": "live" } })).text();
-      expect(frame).toMatch(/<span hidden="" data-rail-state="true" data-note="3 hosts · \d+\/7 services up" data-services="7" data-jobs=""><\/span>/);
+      expect(frame).toMatch(/<span hidden="" data-rail-state="true" data-note="3 hosts · \d+ up · \d+ off · \d+ down[^"]*" data-services="\d*" data-jobs=""><\/span>/);
     }
     const page = await (await app.request("/services", { headers: { cookie } })).text();
-    expect(page).toContain('<span class="count" data-rail="services">7</span>');
+    expect(page).toContain('<span class="count" data-rail="services">4</span>');
   });
 
 });

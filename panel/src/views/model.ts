@@ -65,6 +65,12 @@ export interface UpVM {
   running: number;
   total: number;
   building: number;
+  off: number;
+  down: number;
+  degraded: number;
+  offRunning: number;
+  unknown: number;
+  attention: number;
 }
 
 export type ExtraSourceKey = "jenkins" | "loki" | "registry" | "dns" | "pdns" | "databases" | "tailnet";
@@ -159,7 +165,28 @@ export function shortHostname(h: string, suffix: string | null): string {
   return `${h.slice(0, -suffix.length - 1)}.${suffix.split(".")[0]}`;
 }
 
-export type ServiceState = "running" | "degraded" | "failing" | "stopped" | "absent" | "reporting" | "unknown";
+export type ServiceState = "running" | "degraded" | "failing" | "stopped" | "absent" | "reporting" | "unknown" | "off" | "offRunning";
+
+export type Availability = "up" | "down" | "degraded" | "off" | "offRunning" | "unknown";
+
+export function availability(state: ServiceState): Availability {
+  switch (state) {
+    case "running":
+    case "reporting":
+      return "up";
+    case "failing":
+    case "stopped":
+    case "absent":
+      return "down";
+    case "degraded":
+    case "off":
+    case "offRunning":
+    case "unknown":
+      return state;
+  }
+}
+
+export const AVAILABILITY_RANK: Record<Availability, number> = { down: 0, offRunning: 1, degraded: 2, up: 3, unknown: 4, off: 5 };
 
 export type CpuBasis = "host" | "core";
 
@@ -216,7 +243,9 @@ export interface ServiceSummary {
   dir: string;
   core: boolean;
   readOnly: boolean;
+  enabled: boolean;
   state: ServiceState;
+  reason: string | null;
   image: string | null;
   imageFromDocker: boolean;
   memBytes: number | null;
@@ -469,6 +498,14 @@ class Ctx {
   }
 
   serviceState(svc: Service): ServiceState {
+    const live = this.liveState(svc);
+    if (svc.enabled || live === "unknown") return live;
+    const rows = this.containerRows(svc);
+    const alive = svc.host === DOCKER_HOST ? rows.some((r) => r.found && (r.state === "running" || r.state === "restarting")) : rows.some((r) => r.metricsSeen);
+    return alive ? "offRunning" : "off";
+  }
+
+  liveState(svc: Service): ServiceState {
     const rows = this.containerRows(svc);
     if (svc.host !== DOCKER_HOST) return rows.some((r) => r.metricsSeen) ? "reporting" : "unknown";
     if (!this.docker) return "unknown";
@@ -541,7 +578,9 @@ class Ctx {
     }
     if (!this.docker) return { label: "Unknown", tone: "", detail: "Docker has not answered yet." };
     if (!this.containerRows(svc).some((r) => r.found)) {
-      return { label: "Unknown", tone: "", detail: "No container to read Traefik labels from." };
+      return svc.enabled
+        ? { label: "Unknown", tone: "", detail: "No container to read Traefik labels from." }
+        : { label: "—", tone: "", detail: "Turned off on purpose: no container to read Traefik labels from." };
     }
     const routers = this.routers(svc);
     if (routers.length === 0) {
@@ -564,6 +603,28 @@ class Ctx {
     return { label: "No Traefik gate", tone: "", detail: "Traefik forwards requests without a login; any login is the app's own." };
   }
 
+  reason(svc: Service, state: ServiceState): string | null {
+    const rows = this.containerRows(svc);
+    switch (state) {
+      case "absent":
+        return "No container";
+      case "stopped":
+        return "Stopped";
+      case "failing": {
+        const r = rows.find((x) => x.state === "restarting" || x.state === "dead" || x.health === "unhealthy");
+        return r?.state === "restarting" ? "Restarting" : r?.state === "dead" ? "Dead" : "Unhealthy";
+      }
+      case "degraded":
+        return "Partly running";
+      case "off":
+        return "Turned off on purpose";
+      case "offRunning":
+        return "Turned off, still running";
+      default:
+        return null;
+    }
+  }
+
   summary(svc: Service): ServiceSummary {
     const cached = this.summaries.get(svc.id);
     if (cached) return cached;
@@ -573,6 +634,7 @@ class Ctx {
       return v.length ? v.reduce((a, b) => a + b, 0) : null;
     };
     const first = rows.find((r) => r.found && r.image);
+    const state = this.serviceState(svc);
     const out: ServiceSummary = {
       id: svc.id,
       name: svc.name,
@@ -581,7 +643,9 @@ class Ctx {
       dir: svc.dir,
       core: svc.core,
       readOnly: svc.host !== DOCKER_HOST,
-      state: this.serviceState(svc),
+      enabled: svc.enabled,
+      state,
+      reason: this.reason(svc, state),
       image: first?.image ?? svc.images[0] ?? null,
       imageFromDocker: first !== undefined,
       memBytes: sum((r) => r.memBytes),
@@ -598,9 +662,11 @@ class Ctx {
   }
 
   up(): UpVM {
-    const all = this.input.manifest.services.map((s) => this.summary(s));
+    const all = this.input.manifest.services.map((s) => availability(this.summary(s).state));
+    const count = (a: Availability) => all.filter((x) => x === a).length;
     const building = (this.input.jenkins?.snapshot?.data?.builds ?? []).filter((b) => b.building).length;
-    return { running: all.filter((s) => s.state === "running" || s.state === "reporting").length, total: all.length, building };
+    const [down, degraded, offRunning] = [count("down"), count("degraded"), count("offRunning")];
+    return { running: count("up"), total: all.length, building, off: count("off"), down, degraded, offRunning, unknown: count("unknown"), attention: down + degraded + offRunning };
   }
 
   hostCard(host: ServiceHost): HostCardVM {
@@ -690,13 +756,15 @@ function tileLines(ctx: Ctx, row: UsageRow | undefined, tier: number): TileLine[
 }
 
 export const STATE_LABEL: Record<ServiceState, string> = {
-  running: "Running",
+  running: "Up",
   degraded: "Degraded",
-  failing: "Failing",
-  stopped: "Stopped",
-  absent: "No container",
-  reporting: "Reporting",
+  failing: "Down",
+  stopped: "Down",
+  absent: "Down",
+  reporting: "Up",
   unknown: "Unknown",
+  off: "Off",
+  offRunning: "Off but running",
 };
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -788,6 +856,10 @@ function attention(ctx: Ctx): AttentionVM[] {
     } else if (s.state === "degraded") {
       const bad = rows.filter((x) => x.state !== "running" || x.health === "starting").map((x) => `${x.name} ${x.found ? (x.health === "starting" ? "is starting" : `is ${x.state}`) : "is missing"}`);
       out.push({ tone: "warn", tag: "Partial", title: `${svc.name} is degraded`, detail: bad.join(", "), href });
+    } else if (s.state === "absent") {
+      out.push({ tone: "bad", tag: "Down", title: `${svc.name} is down`, detail: `It is switched on, but none of ${svc.containers.join(", ")} exists on ${svc.host}.`, href });
+    } else if (s.state === "stopped") {
+      out.push({ tone: "bad", tag: "Down", title: `${svc.name} is down`, detail: "It is switched on, but its containers are stopped. The next deploy of its role starts it again.", href });
     }
   }
   for (const host of HOSTS) {
@@ -808,12 +880,15 @@ function attention(ctx: Ctx): AttentionVM[] {
   }
   for (const svc of ctx.input.manifest.services) {
     const s = ctx.summary(svc);
-    const href = `/services/${encodeURIComponent(svc.id)}`;
-    if (s.state === "stopped") {
-      out.push({ tone: "", tag: "Off", title: `${svc.name} is switched off`, detail: "The next deploy of its role starts it again.", href });
-    } else if (s.state === "absent") {
-      out.push({ tone: "", tag: "Missing", title: `${svc.name} has no container`, detail: `None of ${svc.containers.join(", ")} exists on ${svc.host}.`, href });
-    }
+    if (s.state !== "offRunning") continue;
+    const running = ctx.containerRows(svc).filter((r) => r.found && (r.state === "running" || r.state === "restarting")).map((r) => r.name);
+    out.push({
+      tone: "warn",
+      tag: "Off but running",
+      title: `${svc.name} is turned off but still running`,
+      detail: `${svc.id}_enabled is false, yet ${running.join(", ")} ${running.length === 1 ? "is" : "are"} running on ${svc.host}. The next s1-deploy stops it.`,
+      href: `/services/${encodeURIComponent(svc.id)}`,
+    });
   }
   return out;
 }
@@ -902,7 +977,10 @@ export function buildHosts(input: ViewInput, query: { host?: string; metric?: st
 export function buildServices(input: ViewInput): ServicesVM {
   const ctx = new Ctx(input);
   return {
-    rows: input.manifest.services.map((s) => ctx.summary(s)),
+    rows: input.manifest.services
+      .map((s, i) => ({ row: ctx.summary(s), i }))
+      .sort((a, b) => AVAILABILITY_RANK[availability(a.row.state)] - AVAILABILITY_RANK[availability(b.row.state)] || a.i - b.i)
+      .map((x) => x.row),
     up: ctx.up(),
     sources: { prom: ctx.promStatus(), docker: ctx.status.docker },
   };
@@ -971,6 +1049,7 @@ export interface JenkinsData {
   queue: JenkinsQueueData[];
   executors: { busy: number; total: number } | null;
   parameterized?: string[];
+  disabled?: string[];
 }
 
 export interface JenkinsView {
@@ -1048,6 +1127,8 @@ export interface JobRowVM {
   name: string;
   serviceId: string | null;
   serviceName: string | null;
+  off: boolean;
+  jenkinsDisabled: boolean | null;
   running: number;
   queued: number;
   last: BuildRowVM | null;
@@ -1308,14 +1389,18 @@ export function buildJobs(input: ViewInput, query: { job?: string; build?: strin
   const missing = data ? [...ctx.services.keys()].filter((j) => !known.has(j)).sort() : [];
   const jobs: JobRowVM[] = names.map((name) => {
     const runs = running.filter((r) => r.job === name).length;
+    const owner = ctx.owner(name);
+    const off = owner !== null && !owner.enabled;
     return {
       name,
-      serviceId: ctx.owner(name)?.id ?? null,
-      serviceName: ctx.owner(name)?.name ?? null,
+      serviceId: owner?.id ?? null,
+      serviceName: owner?.name ?? null,
+      off,
+      jenkinsDisabled: data?.disabled ? data.disabled.includes(name) : null,
       running: runs,
       queued: queue.filter((q) => q.job === name).length,
       last: rows.find((r) => r.job === name && !r.running) ?? null,
-      run: ctx.runAction(name, runs),
+      run: off ? null : ctx.runAction(name, runs),
       jenkinsHref: ctx.jobHref(name),
     };
   });

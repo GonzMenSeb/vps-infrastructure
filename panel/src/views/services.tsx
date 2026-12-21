@@ -1,7 +1,16 @@
 import { Layout } from "./layout";
 import { LiveFrame, SourceEmpty, SourceNote, StateChip, fmtCpu, fmtMem } from "./components";
-import { hasData, shortImage, type ServicesVM } from "./model";
+import { availability, hasData, shortImage, type Availability, type ServiceSummary, type ServicesVM } from "./model";
 import type { Chrome } from "./overview";
+
+const GROUP: Record<Availability, string> = {
+  down: "Needs attention",
+  offRunning: "Needs attention",
+  degraded: "Needs attention",
+  up: "Up",
+  unknown: "Unknown",
+  off: "Off on purpose",
+};
 
 export function ServicesFrame({ vm }: { vm: ServicesVM }) {
   return (
@@ -19,7 +28,7 @@ export function ServicesFrame({ vm }: { vm: ServicesVM }) {
             <thead>
               <tr>
                 <th>Service</th>
-                <th>Host</th>
+                <th class="hide-sm">Host</th>
                 <th>State</th>
                 <th>Running</th>
                 <th class="num">Memory</th>
@@ -28,17 +37,24 @@ export function ServicesFrame({ vm }: { vm: ServicesVM }) {
               </tr>
             </thead>
             <tbody>
-              {vm.rows.map((s) => (
-                <tr>
+              {vm.rows.flatMap((s, i) => [
+                i === 0 || GROUP[availability(vm.rows[i - 1]!.state)] !== GROUP[availability(s.state)] ? (
+                  <tr class={`group ${availability(s.state)}`}>
+                    <th colspan={7} scope="rowgroup">
+                      {GROUP[availability(s.state)]}
+                    </th>
+                  </tr>
+                ) : null,
+                <tr class={`state-${s.state}`}>
                   <td>
                     <a class="rowlink" href={`/services/${encodeURIComponent(s.id)}`}>
                       <b>{s.name}</b>
                     </a>
                     {s.hostname ? <div class="muted mono">{s.hostname}</div> : null}
                   </td>
-                  <td>{s.host}</td>
+                  <td class="hide-sm">{s.host}</td>
                   <td>
-                    <StateChip state={s.state} />
+                    <StateChip state={s.state} reason={s.reason} />
                   </td>
                   <td class="mono" title={s.image ?? undefined}>
                     {s.image ? shortImage(s.image) : "—"}
@@ -51,8 +67,8 @@ export function ServicesFrame({ vm }: { vm: ServicesVM }) {
                   <td class="sec nowrap" title={s.protection.detail ?? undefined}>
                     {s.protection.label}
                   </td>
-                </tr>
-              ))}
+                </tr>,
+              ])}
             </tbody>
           </table>
         </div>

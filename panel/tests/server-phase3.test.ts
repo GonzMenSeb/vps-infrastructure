@@ -86,18 +86,27 @@ describe("jobs routes", () => {
 
   test("run now needs origin and csrf, triggers the fake, audits, and flashes the result", async () => {
     const { post, db, app, cookie } = await rig();
-    expect((await post("/jobs/miplata-deploy/build", undefined, null)).status).toBe(403);
-    expect((await post("/jobs/miplata-deploy/build", "_csrf=bad")).status).toBe(403);
+    expect((await post("/jobs/judicabot-deploy/build", undefined, null)).status).toBe(403);
+    expect((await post("/jobs/judicabot-deploy/build", "_csrf=bad")).status).toBe(403);
     const before = jenkins.requests.filter((r) => r.method === "POST").length;
-    const res = await post("/jobs/miplata-deploy/build");
+    const res = await post("/jobs/judicabot-deploy/build");
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toMatch(/^\/jobs\?job=miplata-deploy&build=\d+$/);
+    expect(res.headers.get("location")).toMatch(/^\/jobs\?job=judicabot-deploy&build=\d+$/);
     expect(jenkins.requests.filter((r) => r.method === "POST").length).toBe(before + 1);
     const rows = db.query<{ outcome: string }, []>("SELECT outcome FROM audit WHERE action = 'jenkins.build' ORDER BY id").all().map((r) => r.outcome);
     expect(rows).toEqual(["requested", "verified"]);
     const flashCookie = (res.headers.get("set-cookie") ?? "").split(";")[0]!;
     const page = await (await app.request(res.headers.get("location")!, { headers: { cookie: `${cookie}; ${flashCookie}` } })).text();
     expect(page).toMatch(/build #\d+ started/);
+  });
+
+  test("run now on a job Jenkins has disabled (the job of an app turned off) is rejected without touching Jenkins", async () => {
+    const { post, db } = await rig();
+    const before = jenkins.requests.filter((r) => r.method === "POST").length;
+    const res = await post("/jobs/miplata-deploy/build");
+    expect(res.status).toBe(303);
+    expect(jenkins.requests.filter((r) => r.method === "POST").length).toBe(before);
+    expect(db.query<{ outcome: string }, []>("SELECT outcome FROM audit WHERE target = 'miplata-deploy' ORDER BY id DESC").get()?.outcome).toBe("rejected");
   });
 
   test("an unknown job is rejected without touching Jenkins", async () => {
