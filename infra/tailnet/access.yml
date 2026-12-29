@@ -31,6 +31,11 @@ tags:
     role: production
     owners: [group:admins]
     legacy: true
+  # Reserved for a managed client. Keep unassigned until stage 2 is verified.
+  tag:job-client:
+    role: integration
+    owners: [group:admins]
+    legacy: false
   tag:capy:
     role: integration
     owners: [group:admins]
@@ -191,6 +196,11 @@ tests:
     - {src: "tag:external", dst: "tag:agent", proto: tcp, port: 22}
     - {src: "tag:external", dst: "tag:external", proto: tcp, port: 22}
   deny:
+    - {src: "tag:job-client", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:job-client", dst: "tag:agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:job-client", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:job-client", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:agent", dst: "tag:job-client", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:agent", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
@@ -260,6 +270,9 @@ tests:
     - {src: "tag:external", dst: "tag:agent", user: ubuntu}
     - {src: "tag:external", dst: "tag:external", user: ubuntu}
   ssh_deny:
+    - {src: "tag:job-client", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:job-client", dst: "tag:production", user: ubuntu}
+    - {src: "tag:agent", dst: "tag:job-client", user: ubuntu}
     - {src: "group:operators", dst: "tag:agent", user: root}
     - {src: "group:operators", dst: "tag:production", user: root}
     - {src: "group:operators", dst: "tag:ci", user: root}

@@ -50,6 +50,26 @@ Model limits, so nobody over-reads a green run:
 - A grant to tcp/22 also opens OpenSSH on a host whose `ssh.mode` is `openssh`. The Unix user there is decided by `sshd`, not by this policy.
 - `autogroup:nonroot` is allowed in `users` but never counts as root. `autogroup:self`, `autogroup:internet` and other autogroups are not modeled and are rejected.
 
+## Managed job client
+
+The reserved `tag:job-client` has no grants or SSH rules. Keep it unassigned.
+The stage 1 wildcard still permits network traffic, even for a tag with no explicit grants.
+A passing offline test says nothing about the live rollout stage.
+
+Before enrollment, verify all of the following on the controller.
+
+1. The live policy matches stage 2. Check both directions for wildcard access.
+2. The client platform supports private networking and protected device state across restarts.
+   Verify revocation and removal on that platform before admitting a persistent device.
+3. The client will carry only this tag. Additional tags can grant additional access.
+   Leave the enrollment minting allowlist and existing server identities unchanged.
+4. A separate reviewed proposal names a dedicated job service, scopes its single required
+   port, adds an expiring integration exception and verifies application authentication.
+   Keep interactive SSH, production access and inbound connections disabled.
+
+Until those checks pass, use an existing approved workstation. A policy change alone
+does not install a client, enroll a device or provide an authenticated job service.
+
 ## Rollout stages
 
 - Stage 1 (default) renders the target matrix and the `legacy_rules`, and keeps any adopted live policy. Positive tests prove the intended access and SSH tests prove root is refused, while nothing the tailnet uses today is removed.

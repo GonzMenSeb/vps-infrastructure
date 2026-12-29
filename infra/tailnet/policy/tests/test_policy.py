@@ -216,6 +216,22 @@ class EvaluateTests(unittest.TestCase):
             for dst in ("tag:production", "tag:agent", "tag:external"):
                 self.assertEqual(tp.match_network(net, src, dst, "tcp", 443, overlap=True), [], (src, dst))
 
+    def test_job_client_has_no_routes_in_either_direction_after_narrowing(self):
+        access = real()
+        tag = "tag:job-client"
+        self.assertEqual(access["tags"][tag], {
+            "role": "integration", "owners": ["group:admins"], "legacy": False,
+        })
+        # Cover all protocols, ports and users, including broad selectors.
+        for rule in tp.network_rules(access, 2) + tp.ssh_rules(access):
+            for side in ("src", "dst"):
+                for selector in rule[side]:
+                    self.assertFalse(tp.overlaps(selector, tag), (rule["id"], side, selector))
+
+    def test_job_client_is_excluded_from_automated_enrollment(self):
+        allowed = (ACCESS.parent / "enroll" / "allowed-tags").read_text().split()
+        self.assertNotIn("tag:job-client", allowed)
+
     def test_retired_devices_reach_nothing_and_nothing_reaches_them(self):
         access = real()
         net = tp.network_rules(access, 2)
