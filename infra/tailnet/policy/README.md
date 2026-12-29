@@ -173,3 +173,28 @@ They prove that `access.yml` is internally consistent, that Terraform and Python
 ## Notes for CLAUDE.md
 
 Tailnet policy root (`infra/tailnet/policy/`): a separate, protected Terraform root that manages the tailnet policy from `infra/tailnet/access.yml`. State, plans, exports and snapshots live outside the working tree under `$XDG_STATE_HOME/tailnet-policy/`; the OAuth client (policy file scope only) lives in the controller's `~/.config/tailnet/policy.env` and nowhere else. No Jenkinsfile, JCasC, playbook, role or panel allowlist may reference it (`tests/test-isolation.sh`). Apply only through `make apply` after `make plan` and `make preflight`, never `terraform apply`: the provider writes without `If-Match`, so `make plan` records the live policy's ETag and body hash and fails closed if it cannot read them, and `make apply` refuses from CI or without a terminal, on a dirty tree or a `HEAD` that is not `origin/main`, on a plan whose sha256 was not typed, on any plan that replaces the ACL, and when the live policy changed since the plan, then writes with its own `If-Match` POST (a 412 leaves the live policy untouched). `bash tests/tailnet-policy-gate.sh` is the offline pre-merge bar.
+
+## Private cloud SSH pilot
+
+Keep both environments private. Each receives one source tag only.
+
+| Source | Sole destination tag | Service |
+| --- | --- | --- |
+| `tag:cloud-agent` | `tag:target-agent` | TCP 22, Tailscale SSH as ubuntu |
+| `tag:cloud-external` | `tag:target-external` | TCP 22, Tailscale SSH as ubuntu |
+
+1. Use the normal policy review and conditional apply. Before enrollment, confirm live stage 2, no broad grants to either source, and no unexpected existing tag holders. Stage 1 permits broad network access.
+2. Add each destination tag to exactly one verified machine, keeping existing tags. For a managed host, reconcile its desired tags in hosts.yml at rollout. Recheck ownership and lifecycle before assigning a replacement. Never give a cloud task its destination tag.
+3. In each Codex Cloud environment, configure the native VPN with its own reusable ephemeral auth key, tagged only for that source. Record renewal before expiry. Keep keys out of repositories and task scripts. Publish and start fresh tasks.
+4. Provide the expected SSH public host key from an independent authenticated inventory in a private known_hosts file. Use the matching IPv4 address for both the pin and destination. With OpenBSD netcat installed, run this identity check in the VPN-enabled task:
+
+```sh
+ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ForwardAgent=no \
+  -o ConnectTimeout=10 -o 'ProxyCommand=nc -X connect -x proxy:8088 %h %p' \
+  "ubuntu@${TARGET_IPV4:?}" 'id -un && hostname -s && tailscale ip -4'
+```
+
+5. Confirm the expected account and host. Repeat in a new task with the workstation offline. Check isolation in the live policy preview, including unrelated devices with shared role tags. Direct SSH rules do not constrain onward access from an interactive shell. Keep job dispatch separate.
+
+To retire access, revoke enrollment keys, terminate running environments, remove enrolled nodes and reverse the pilot rules and tags through the same review path. Exception expiry flags stale policy in the evaluator. It does not revoke live access.

@@ -7,6 +7,22 @@ groups:
     description: "interactive clients of the personal user"
 
 tags:
+  tag:cloud-agent:
+    role: integration
+    owners: [group:admins]
+    legacy: false
+  tag:target-agent:
+    role: agent
+    owners: [group:admins]
+    legacy: false
+  tag:cloud-external:
+    role: integration
+    owners: [group:admins]
+    legacy: false
+  tag:target-external:
+    role: external
+    owners: [group:admins]
+    legacy: false
   tag:production:
     role: production
     owners: [group:admins]
@@ -45,6 +61,18 @@ tags:
     legacy: false
 
 grants:
+  - id: cloud-agent-route
+    description: "dedicated cloud agent SSH route"
+    src: [tag:cloud-agent]
+    dst: [tag:target-agent]
+    proto: tcp
+    ports: [22]
+  - id: cloud-external-route
+    description: "dedicated cloud external SSH route"
+    src: [tag:cloud-external]
+    dst: [tag:target-external]
+    proto: tcp
+    ports: [22]
   - id: operators-ssh-agent
     description: "interactive clients reach the agent host over SSH"
     src: [group:operators]
@@ -95,6 +123,18 @@ grants:
     ports: [22]
 
 ssh_rules:
+  - id: cloud-agent-login
+    description: "dedicated cloud agent SSH login"
+    src: [tag:cloud-agent]
+    dst: [tag:target-agent]
+    users: [ubuntu]
+    action: accept
+  - id: cloud-external-login
+    description: "dedicated cloud external SSH login"
+    src: [tag:cloud-external]
+    dst: [tag:target-external]
+    users: [ubuntu]
+    action: accept
   - id: operators-ssh-agent-user
     description: "operators log in to the agent host as the intended account"
     src: [group:operators]
@@ -147,6 +187,22 @@ legacy_rules:
     ports: ["*"]
 
 exceptions:
+  - id: cloud-agent-login-pilot
+    rule: cloud-agent-login
+    reason: "isolated cloud SSH pilot for a single agent destination"
+    expires: "2027-03-31"
+  - id: cloud-agent-route-pilot
+    rule: cloud-agent-route
+    reason: "isolated cloud SSH pilot for a single agent destination"
+    expires: "2027-03-31"
+  - id: cloud-external-login-pilot
+    rule: cloud-external-login
+    reason: "isolated cloud SSH pilot for a single external destination"
+    expires: "2027-03-31"
+  - id: cloud-external-route-pilot
+    rule: cloud-external-route
+    reason: "isolated cloud SSH pilot for a single external destination"
+    expires: "2027-03-31"
   - id: capy-integration-route
     rule: capy-to-production-ssh
     reason: "private route used by the Capy integration"
@@ -174,6 +230,8 @@ exceptions:
 
 tests:
   accept:
+    - {src: "tag:cloud-agent", dst: "tag:target-agent", proto: tcp, port: 22}
+    - {src: "tag:cloud-external", dst: "tag:target-external", proto: tcp, port: 22}
     - {src: "group:operators", dst: "tag:agent", proto: tcp, port: 22}
     - {src: "group:admins", dst: "tag:production", proto: tcp, port: 22}
     - {src: "group:admins", dst: "tag:candidate", proto: tcp, port: 22}
@@ -191,6 +249,18 @@ tests:
     - {src: "tag:external", dst: "tag:agent", proto: tcp, port: 22}
     - {src: "tag:external", dst: "tag:external", proto: tcp, port: 22}
   deny:
+    - {src: "tag:cloud-agent", dst: "tag:cloud-external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-agent", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-agent", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-agent", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-agent", dst: "tag:target-external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-agent", dst: "tag:target-agent", proto: tcp, port: 443, from_stage: 2}
+    - {src: "tag:cloud-external", dst: "tag:cloud-agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-external", dst: "tag:agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-external", dst: "tag:external", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-external", dst: "tag:production", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-external", dst: "tag:target-agent", proto: tcp, port: 22, from_stage: 2}
+    - {src: "tag:cloud-external", dst: "tag:target-external", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:agent", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
@@ -244,6 +314,8 @@ tests:
     - {src: "tag:agent", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:external", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
   ssh_accept:
+    - {src: "tag:cloud-agent", dst: "tag:target-agent", user: ubuntu}
+    - {src: "tag:cloud-external", dst: "tag:target-external", user: ubuntu}
     - {src: "group:operators", dst: "tag:agent", user: ubuntu}
     - {src: "group:admins", dst: "tag:production", user: ubuntu}
     - {src: "group:admins", dst: "tag:candidate", user: ubuntu}
@@ -260,6 +332,18 @@ tests:
     - {src: "tag:external", dst: "tag:agent", user: ubuntu}
     - {src: "tag:external", dst: "tag:external", user: ubuntu}
   ssh_deny:
+    - {src: "tag:cloud-agent", dst: "tag:cloud-external", user: ubuntu}
+    - {src: "tag:cloud-agent", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:cloud-agent", dst: "tag:external", user: ubuntu}
+    - {src: "tag:cloud-agent", dst: "tag:production", user: ubuntu}
+    - {src: "tag:cloud-agent", dst: "tag:target-external", user: ubuntu}
+    - {src: "tag:cloud-agent", dst: "tag:target-agent", user: root}
+    - {src: "tag:cloud-external", dst: "tag:cloud-agent", user: ubuntu}
+    - {src: "tag:cloud-external", dst: "tag:agent", user: ubuntu}
+    - {src: "tag:cloud-external", dst: "tag:external", user: ubuntu}
+    - {src: "tag:cloud-external", dst: "tag:production", user: ubuntu}
+    - {src: "tag:cloud-external", dst: "tag:target-agent", user: ubuntu}
+    - {src: "tag:cloud-external", dst: "tag:target-external", user: root}
     - {src: "group:operators", dst: "tag:agent", user: root}
     - {src: "group:operators", dst: "tag:production", user: root}
     - {src: "group:operators", dst: "tag:ci", user: root}
