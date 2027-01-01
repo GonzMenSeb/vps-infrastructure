@@ -1,6 +1,7 @@
 mock_provider "tailscale" {}
 
 variables {
+  isolated_login = "fixture_user"
   group_members = {
     "group:admins"    = ["member-admin-1"]
     "group:operators" = ["member-operator-1"]
@@ -103,4 +104,34 @@ run "flags_a_member_shared_by_operators_and_admins" {
   }
 
   expect_failures = [check.operators_and_admins_are_separate]
+}
+
+run "rejects_missing_isolated_login" {
+  command = plan
+
+  variables {
+    isolated_login = ""
+  }
+
+  expect_failures = [var.isolated_login]
+}
+
+run "rejects_root_isolated_login" {
+  command = plan
+
+  variables {
+    isolated_login = "root"
+  }
+
+  expect_failures = [var.isolated_login]
+}
+
+run "rejects_wildcard_isolated_login" {
+  command = plan
+
+  variables {
+    isolated_login = "*"
+  }
+
+  expect_failures = [var.isolated_login]
 }

@@ -30,6 +30,8 @@ def terraform_policy(env, access, members, stage):
         "-var",
         f"rollout_stage={stage}",
         "-var",
+        "isolated_login=fixture_user",
+        "-var",
         f"access_file={access}",
         "-var",
         "group_members=" + json.dumps(json.loads(Path(members).read_text())),
@@ -68,7 +70,7 @@ def main():
             access = tp.load_access(access_path)
             members = json.loads(Path(members_path).read_text())
             for stage in tp.STAGES:
-                python_policy = tp.render_policy(access, stage, members)
+                python_policy = tp.render_policy(access, stage, members, "fixture_user")
                 tf_policy = terraform_policy(env, access_path, members_path, stage)
                 diff = sorted(k for k in set(python_policy) | set(tf_policy) if python_policy.get(k) != tf_policy.get(k))
                 if diff:

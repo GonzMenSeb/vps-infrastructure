@@ -34,7 +34,7 @@ locals {
   }]
 
   ssh = [for r in local.ssh_rules : merge(
-    { action = r.action, src = r.src, dst = r.dst, users = r.users },
+    { action = r.action, src = r.src, dst = r.dst, users = [for u in r.users : u == "@isolated-login" ? var.isolated_login : u] },
     { for k, v in { checkPeriod = try(r.check_period, "") } : k => v if v != "" }
   )]
 
@@ -49,8 +49,8 @@ locals {
     [for t in local.case_deny : { src = t.src, proto = try(t.proto, "tcp"), deny = ["${t.dst}:${t.port}"] }],
   )
   ssh_tests = concat(
-    [for t in local.case_ssh_ok : merge({ src = t.src, dst = [t.dst] }, { (try(t.action, "accept")) = [t.user] })],
-    [for t in local.case_ssh_deny : { src = t.src, dst = [t.dst], deny = [t.user] }],
+    [for t in local.case_ssh_ok : merge({ src = t.src, dst = [t.dst] }, { (try(t.action, "accept")) = [t.user == "@isolated-login" ? var.isolated_login : t.user] })],
+    [for t in local.case_ssh_deny : { src = t.src, dst = [t.dst], deny = [t.user == "@isolated-login" ? var.isolated_login : t.user] }],
   )
 
   policy_public = {

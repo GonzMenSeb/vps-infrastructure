@@ -1,6 +1,7 @@
 mock_provider "tailscale" {}
 
 variables {
+  isolated_login = "fixture_user"
   group_members = {
     "group:admins"    = ["member-admin-1"]
     "group:operators" = ["member-operator-1"]
@@ -67,8 +68,8 @@ run "stage_1_embeds_the_tests_from_access_yml" {
 
   assert {
     condition = jsondecode(tailscale_acl.this.acl).sshTests == concat(
-      [for t in yamldecode(file("../access.yml")).tests.ssh_accept : merge({ src = t.src, dst = [t.dst] }, { (try(t.action, "accept")) = [t.user] }) if try(t.from_stage, 1) <= var.rollout_stage],
-      [for t in yamldecode(file("../access.yml")).tests.ssh_deny : { src = t.src, dst = [t.dst], deny = [t.user] } if try(t.from_stage, 1) <= var.rollout_stage],
+      [for t in yamldecode(file("../access.yml")).tests.ssh_accept : merge({ src = t.src, dst = [t.dst] }, { (try(t.action, "accept")) = [t.user == "@isolated-login" ? "fixture_user" : t.user] }) if try(t.from_stage, 1) <= var.rollout_stage],
+      [for t in yamldecode(file("../access.yml")).tests.ssh_deny : { src = t.src, dst = [t.dst], deny = [t.user == "@isolated-login" ? "fixture_user" : t.user] } if try(t.from_stage, 1) <= var.rollout_stage],
     )
     error_message = "The embedded sshTests must equal the SSH tests in access.yml for stage 1."
   }
@@ -96,8 +97,8 @@ run "stage_2_embeds_the_tests_from_access_yml" {
 
   assert {
     condition = jsondecode(tailscale_acl.this.acl).sshTests == concat(
-      [for t in yamldecode(file("../access.yml")).tests.ssh_accept : merge({ src = t.src, dst = [t.dst] }, { (try(t.action, "accept")) = [t.user] }) if try(t.from_stage, 1) <= var.rollout_stage],
-      [for t in yamldecode(file("../access.yml")).tests.ssh_deny : { src = t.src, dst = [t.dst], deny = [t.user] } if try(t.from_stage, 1) <= var.rollout_stage],
+      [for t in yamldecode(file("../access.yml")).tests.ssh_accept : merge({ src = t.src, dst = [t.dst] }, { (try(t.action, "accept")) = [t.user == "@isolated-login" ? "fixture_user" : t.user] }) if try(t.from_stage, 1) <= var.rollout_stage],
+      [for t in yamldecode(file("../access.yml")).tests.ssh_deny : { src = t.src, dst = [t.dst], deny = [t.user == "@isolated-login" ? "fixture_user" : t.user] } if try(t.from_stage, 1) <= var.rollout_stage],
     )
     error_message = "The embedded sshTests must equal the SSH tests in access.yml for stage 2."
   }
@@ -146,7 +147,7 @@ run "group_members_stay_private" {
   }
 
   assert {
-    condition     = !issensitive(output.summary)
+    condition     = !issensitive(output.summary) && !strcontains(jsonencode(output.summary), "fixture_user")
     error_message = "The summary is members-free and should stay readable."
   }
 }

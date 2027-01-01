@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -34,7 +35,11 @@ def main(argv=None):
     if unknown:
         print(f"members name a group access.yml does not declare: {', '.join(sorted(unknown))}", file=sys.stderr)
         return 2
-    policy = tp.render_policy(access, int(args.stage), members)
+    try:
+        policy = tp.render_policy(access, int(args.stage), members, os.getenv("TF_VAR_isolated_login"))
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     print(tp.dump_json(policy, args.indent))
     return 0
 

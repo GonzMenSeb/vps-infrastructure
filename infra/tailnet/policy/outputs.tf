@@ -9,7 +9,7 @@ output "summary" {
     legacy_rule_ids     = [for r in local.legacy_rules : r.id]
     ssh_rule_ids        = [for r in local.ssh_rules : r.id]
     network_tests       = length(local.tests)
-    ssh_tests           = length(local.ssh_tests)
+    ssh_tests           = length(local.case_ssh_ok) + length(local.case_ssh_deny)
     adopted_live_policy = local.has_adopted
     rollback            = local.rollback_mode
   }

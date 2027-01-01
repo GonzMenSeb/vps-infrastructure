@@ -89,6 +89,14 @@ Copy `private.auto.tfvars.example` to `private.auto.tfvars` (gitignored). It car
 
 State is private and never committed. By default it lives in `${XDG_STATE_HOME:-$HOME/.local/state}/tailnet-policy/` (mode 0700), together with the saved plan, the exported live policy and `history/<timestamp>/` snapshots (mode 0600). The scripts refuse a state directory inside the working tree. To keep state in an encrypted remote bucket instead, copy `backend_override.tf.example` to `backend_override.tf` (gitignored) and put the bucket credentials in `policy.env`.
 
+## Temporary isolated SSH pair
+
+Assign the admin-owned tags `tag:isolated-client` and `tag:isolated-target` only to the intended source and target respectively. Keep existing role tags. Each additional assignment expands the set of allowed pairs. This adds TCP/22 and one account in the forward direction. Existing permissions still apply.
+
+Set `TF_VAR_isolated_login` in the controller's private environment file for both renderers. Do not override it in tfvars. Use the intended local account, never a personal identifier in tracked files. The marker `@isolated-login` models that single account in offline policy checks. Keep plans, rendered tests and diffs private. Compare the reviewed plan and preflight with identical inputs.
+
+Remove both rules, their tests and exceptions through the guarded workflow by 2027-03-31 and withdraw the dedicated tags. Expiry blocks the offline gate the next day. It cannot revoke an applied policy.
+
 ## First run: import, review, adopt, narrow
 
 Nothing here is automated, and an apply must never overwrite a live policy that has not been reviewed. Two things enforce that: every plan is bound to the live policy it was reviewed against (below), and the write itself is conditional on it. `overwrite_existing_content = false` and `reset_acl_on_destroy = false` stay set as a second line of defence for any run that bypasses the scripts.

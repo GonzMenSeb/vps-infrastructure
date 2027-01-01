@@ -7,6 +7,14 @@ groups:
     description: "interactive clients of the personal user"
 
 tags:
+  tag:isolated-target:
+    role: external
+    owners: [group:admins]
+    legacy: false
+  tag:isolated-client:
+    role: external
+    owners: [group:admins]
+    legacy: false
   tag:production:
     role: production
     owners: [group:admins]
@@ -45,6 +53,11 @@ tags:
     legacy: false
 
 grants:
+  - id: isolated-route
+    src: [tag:isolated-client]
+    dst: [tag:isolated-target]
+    proto: tcp
+    ports: [22]
   - id: operators-ssh-agent
     description: "interactive clients reach the agent host over SSH"
     src: [group:operators]
@@ -95,6 +108,11 @@ grants:
     ports: [22]
 
 ssh_rules:
+  - id: isolated-login
+    src: [tag:isolated-client]
+    dst: [tag:isolated-target]
+    users: ["@isolated-login"]
+    action: accept
   - id: operators-ssh-agent-user
     description: "operators log in to the agent host as the intended account"
     src: [group:operators]
@@ -147,6 +165,14 @@ legacy_rules:
     ports: ["*"]
 
 exceptions:
+  - id: isolated-login-exception
+    rule: isolated-login
+    reason: "Dedicated single-client to single-target SSH access within the temporary mesh window"
+    expires: "2027-03-31"
+  - id: isolated-route-exception
+    rule: isolated-route
+    reason: "Dedicated single-client to single-target SSH access within the temporary mesh window"
+    expires: "2027-03-31"
   - id: capy-integration-route
     rule: capy-to-production-ssh
     reason: "private route used by the Capy integration"
@@ -174,6 +200,7 @@ exceptions:
 
 tests:
   accept:
+    - {src: "tag:isolated-client", dst: "tag:isolated-target", proto: tcp, port: 22}
     - {src: "group:operators", dst: "tag:agent", proto: tcp, port: 22}
     - {src: "group:admins", dst: "tag:production", proto: tcp, port: 22}
     - {src: "group:admins", dst: "tag:candidate", proto: tcp, port: 22}
@@ -191,6 +218,7 @@ tests:
     - {src: "tag:external", dst: "tag:agent", proto: tcp, port: 22}
     - {src: "tag:external", dst: "tag:external", proto: tcp, port: 22}
   deny:
+    - {src: "tag:isolated-client", dst: "tag:isolated-target", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:agent", dst: "tag:production", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:agent", dst: "tag:ci", proto: tcp, port: 22, from_stage: 2}
     - {src: "tag:agent", dst: "tag:candidate", proto: tcp, port: 22, from_stage: 2}
@@ -244,6 +272,7 @@ tests:
     - {src: "tag:agent", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
     - {src: "tag:external", dst: "tag:external", proto: tcp, port: 443, from_stage: 2}
   ssh_accept:
+    - {src: "tag:isolated-client", dst: "tag:isolated-target", user: "@isolated-login"}
     - {src: "group:operators", dst: "tag:agent", user: ubuntu}
     - {src: "group:admins", dst: "tag:production", user: ubuntu}
     - {src: "group:admins", dst: "tag:candidate", user: ubuntu}
@@ -260,6 +289,8 @@ tests:
     - {src: "tag:external", dst: "tag:agent", user: ubuntu}
     - {src: "tag:external", dst: "tag:external", user: ubuntu}
   ssh_deny:
+    - {src: "tag:isolated-client", dst: "tag:isolated-target", user: root}
+    - {src: "tag:isolated-target", dst: "tag:isolated-client", user: "@isolated-login"}
     - {src: "group:operators", dst: "tag:agent", user: root}
     - {src: "group:operators", dst: "tag:production", user: root}
     - {src: "group:operators", dst: "tag:ci", user: root}

@@ -4,6 +4,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib-fake.sh"
 setup_tmp
 clean_env
+export TF_VAR_isolated_login=fixture_user
 install_curl_logger
 start_api
 
