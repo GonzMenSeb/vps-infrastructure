@@ -16,6 +16,22 @@ variable "group_members" {
   default     = {}
 }
 
+variable "isolated_login" {
+  description = "Single private local account for the isolated SSH pair. Set on the controller only."
+  type        = string
+  sensitive   = true
+  nullable    = false
+  default     = ""
+
+  validation {
+    condition = local.rollback_mode || !strcontains(local.access_text, "@isolated-login") || (
+      can(regex("^[a-z_][a-z0-9_-]{0,31}$", var.isolated_login)) &&
+      !contains(["root", "ubuntu"], var.isolated_login)
+    )
+    error_message = "Supply a dedicated non-root local account for the isolated SSH pair."
+  }
+}
+
 variable "tailnet" {
   description = "Tailnet ID. Private. Leave null to use TAILSCALE_TAILNET or the tailnet that owns the OAuth client."
   type        = string

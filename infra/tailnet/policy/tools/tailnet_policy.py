@@ -161,12 +161,20 @@ def active_tests(access, stage):
     }
 
 
-def render_policy(access, stage, members=None):
+def render_policy(access, stage, members=None, isolated_login=None):
+    def resolve(user):
+        if user != "@isolated-login":
+            return user
+        if (not isinstance(isolated_login, str) or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", isolated_login)
+                or isolated_login in ("root", "ubuntu")):
+            raise ValueError("Supply a dedicated non-root local account for the isolated SSH pair.")
+        return isolated_login
+
     members = members or {}
     tests = active_tests(access, stage)
     ssh = []
     for r in ssh_rules(access):
-        entry = {"action": r["action"], "src": r["src"], "dst": r["dst"], "users": r["users"]}
+        entry = {"action": r["action"], "src": r["src"], "dst": r["dst"], "users": [resolve(u) for u in r["users"]]}
         if r["check_period"] is not None:
             entry["checkPeriod"] = r["check_period"]
         ssh.append(entry)
@@ -181,10 +189,10 @@ def render_policy(access, stage, members=None):
         {
             "src": t["src"],
             "dst": [t["dst"]],
-            ("check" if t.get("action", "accept") == "check" else "accept"): [t["user"]],
+            ("check" if t.get("action", "accept") == "check" else "accept"): [resolve(t["user"])],
         }
         for t in tests["ssh_accept"]
-    ] + [{"src": t["src"], "dst": [t["dst"]], "deny": [t["user"]]} for t in tests["ssh_deny"]]
+    ] + [{"src": t["src"], "dst": [t["dst"]], "deny": [resolve(t["user"])]} for t in tests["ssh_deny"]]
     return {
         "groups": {g: list(members.get(g, [])) for g in access["groups"]},
         "tagOwners": {t: list(v["owners"]) for t, v in access["tags"].items()},
@@ -439,6 +447,12 @@ def check_static(access, today):
     exc_findings, active = exception_index(access, today)
     findings += exc_findings
     for r in access.get("ssh_rules") or []:
+        if r["id"] == "isolated-login":
+            if (r["users"] != ["@isolated-login"] or r["src"] != ["tag:isolated-client"]
+                    or r["dst"] != ["tag:isolated-target"] or r["action"] != "accept"):
+                findings.append(Finding("isolated-scope", "The private login requires the exact isolated pair."))
+            else:
+                continue
         for u in r["users"]:
             if u == "root" or u == "*":
                 findings.append(Finding("ssh-root", f"ssh_rules.{r['id']}: users must not contain {u}"))

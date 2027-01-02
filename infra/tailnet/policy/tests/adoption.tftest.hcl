@@ -1,6 +1,7 @@
 mock_provider "tailscale" {}
 
 variables {
+  isolated_login = "fixture_user"
   group_members = {
     "group:admins"    = ["member-admin-1"]
     "group:operators" = ["member-operator-1"]

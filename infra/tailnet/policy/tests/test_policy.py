@@ -1,6 +1,7 @@
 import copy
 import datetime
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -40,7 +41,8 @@ def codes(findings):
 
 def run_tool(name, *args):
     proc = subprocess.run(
-        [sys.executable, "-I", str(TOOLS / name), *args], capture_output=True, text=True, check=False
+        [sys.executable, "-I", str(TOOLS / name), *args], env=dict(os.environ, TF_VAR_isolated_login="fixture_user"),
+        capture_output=True, text=True, check=False
     )
     return proc.returncode, proc.stdout, proc.stderr
 
@@ -128,11 +130,59 @@ class SshUserTests(unittest.TestCase):
                 self.assertEqual(tp.match_ssh(rules, src, dst, "root", overlap=True), [])
 
 
+class IsolatedLoginTests(unittest.TestCase):
+    def test_missing_or_unsafe_input_cannot_render(self):
+        access = real()
+        for value in (None, "", "root", "*", "autogroup:nonroot", "ubuntu", "a,b", "x\n", "a" * 33):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                tp.render_policy(access, 2, isolated_login=value)
+
+    def test_render_is_deterministic_and_matches_concrete_policy(self):
+        access = real()
+        concrete = copy.deepcopy(access)
+        rule = next(r for r in concrete["ssh_rules"] if r["id"] == "isolated-login")
+        rule["users"] = ["fixture_user"]
+        for k in ("ssh_accept", "ssh_deny"):
+            for t in concrete["tests"][k]:
+                if t["user"] == "@isolated-login":
+                    t["user"] = "fixture_user"
+        for stage in tp.STAGES:
+            actual = tp.render_policy(access, stage, isolated_login="fixture_user")
+            self.assertEqual(actual, tp.render_policy(concrete, stage))
+            self.assertEqual(actual, tp.render_policy(access, stage, isolated_login="fixture_user"))
+            self.assertNotIn("@isolated-login", json.dumps(actual))
+            source = ["tag:external", "tag:isolated-client"]
+            target = ["tag:external", "tag:agent-capable", "tag:isolated-target"]
+
+            def allows(src, dst, user):
+                return bool(tp.ssh_permits(tp.network_rules(concrete, stage), tp.ssh_rules(concrete),
+                                           src, dst, user)[0])
+
+            self.assertTrue(allows(source, target, "fixture_user"))
+            self.assertTrue(allows(source, target, "ubuntu"))
+            self.assertFalse(allows(source, target, "root"))
+            self.assertFalse(allows(source, target, "other_user"))
+            for src, dst in [(target, source), (source[:1], target), (source, target[:-1]),
+                             (source, ["tag:agent"]), (source, ["tag:production"])]:
+                self.assertFalse(allows(src, dst, "fixture_user"))
+
+    def test_scope_and_expiry(self):
+        access = real()
+        last = datetime.date(2027, 3, 31)
+        self.assertFalse(tp.evaluate(access, tp.STAGES, last)[0])
+        findings = tp.evaluate(access, tp.STAGES, last + datetime.timedelta(days=1))[0]
+        for rule in ("isolated-login", "isolated-route"):
+            self.assertTrue(any(f.code == "exception-expired" and rule in f.message for f in findings))
+        rule = next(r for r in access["ssh_rules"] if r["id"] == "isolated-login")
+        rule["src"] = ["tag:external"]
+        self.assertIn("isolated-scope", codes(tp.evaluate(access, tp.STAGES, last)[0]))
+
+
 class RenderTests(unittest.TestCase):
     def test_stage_1_keeps_legacy_rules_and_stage_2_drops_them(self):
         access = real()
-        one = tp.render_policy(access, 1)
-        two = tp.render_policy(access, 2)
+        one = tp.render_policy(access, 1, isolated_login="fixture_user")
+        two = tp.render_policy(access, 2, isolated_login="fixture_user")
         self.assertEqual(len(one["grants"]), len(access["grants"]) + len(access["legacy_rules"]))
         self.assertEqual(len(two["grants"]), len(access["grants"]))
         self.assertIn(["*"], [g["ip"] for g in one["grants"]])
@@ -140,14 +190,14 @@ class RenderTests(unittest.TestCase):
 
     def test_from_stage_filters_embedded_tests(self):
         access = real()
-        one = tp.render_policy(access, 1)
-        two = tp.render_policy(access, 2)
+        one = tp.render_policy(access, 1, isolated_login="fixture_user")
+        two = tp.render_policy(access, 2, isolated_login="fixture_user")
         self.assertFalse([t for t in one["tests"] if "deny" in t])
         self.assertTrue([t for t in two["tests"] if "deny"in t])
         self.assertEqual(len(one["sshTests"]), len(two["sshTests"]))
 
     def test_check_action_and_period_render(self):
-        two = tp.render_policy(with_admin_check(), 2)
+        two = tp.render_policy(with_admin_check(), 2, isolated_login="fixture_user")
         check = [r for r in two["ssh"] if r["action"] == "check"]
         self.assertEqual(check[0]["checkPeriod"], "12h")
         self.assertTrue([t for t in two["sshTests"] if "check" in t])
@@ -156,7 +206,7 @@ class RenderTests(unittest.TestCase):
         access = real()
         text = ACCESS.read_text()
         self.assertNotIn("members", text.replace("group members", ""))
-        policy = tp.render_policy(access, 1, {"group:admins": ["member-x"]})
+        policy = tp.render_policy(access, 1, {"group:admins": ["member-x"]}, isolated_login="fixture_user")
         self.assertEqual(policy["groups"]["group:admins"], ["member-x"])
         self.assertEqual(policy["groups"]["group:operators"], [])
 
@@ -565,7 +615,7 @@ class CliTests(unittest.TestCase):
         members = FIXTURES / "members-access.json"
         rc, out, _ = run_tool("render_policy.py", "--stage", "2", "--members", str(members))
         self.assertEqual(rc, 0)
-        expected = tp.render_policy(real(), 2, json.loads(members.read_text()))
+        expected = tp.render_policy(real(), 2, json.loads(members.read_text()), isolated_login="fixture_user")
         self.assertEqual(json.loads(out), expected)
 
     def test_render_policy_rejects_members_for_an_unknown_group(self):
